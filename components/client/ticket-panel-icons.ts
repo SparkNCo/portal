@@ -11,7 +11,7 @@ export const TICKET_PANEL_ICONS: Record<string, LucideIcon> = {
   build_recently_created: Clock,
   // "Refinement": the backlog being refined.
   build_backlog: ListTodo,
-  // "Approved": finished.
+  // "Awaiting Deployment": approved, not deployed yet.
   build_done: CircleCheck,
   bugs_list: Bug,
 };

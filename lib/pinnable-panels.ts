@@ -9,6 +9,7 @@ export type PinnablePanelId =
   // Shown as "Refinement" (Backlog tickets); the id predates the rename and
   // stays, so panels people already pinned keep working.
   | "build_backlog"
+  // Shown as "Awaiting Deployment" (Approved tickets); same reason.
   | "build_done"
   | "bugs_list";
 
@@ -36,7 +37,7 @@ export const PINNABLE_PANELS: Record<
   },
   build_recently_created: { label: "Recently Created", sourceDashboard: "build", fullWidth: true },
   build_backlog: { label: "Refinement", sourceDashboard: "build", fullWidth: true },
-  build_done: { label: "Approved", sourceDashboard: "build", fullWidth: true },
+  build_done: { label: "Awaiting Deployment", sourceDashboard: "build", fullWidth: true },
   bugs_list: { label: "Bugs", sourceDashboard: "build", fullWidth: true },
 };
 

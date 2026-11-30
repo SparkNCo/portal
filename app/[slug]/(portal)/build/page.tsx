@@ -145,12 +145,12 @@ function BuildPageContent() {
     enabled: !!slug,
   });
 
-  // Finished tickets (Approved in UAT, then Done) get their own query: they
+  // Approved in UAT and not deployed yet (Done) get their own query: they
   // pile up the most, so sharing the 100-issue cap above would crowd out the
-  // active panels. Shown together in the "Approved" panel.
-  const { data: doneData, isLoading: doneLoading } = useQuery({
-    queryKey: ["linear-issues", slug, "Approved,Done"],
-    queryFn: () => fetchIssues(slug, ["Approved", "Done"]),
+  // active panels. The "Awaiting Deployment" panel.
+  const { data: approvedData, isLoading: approvedLoading } = useQuery({
+    queryKey: ["linear-issues", slug, "Approved"],
+    queryFn: () => fetchIssues(slug, ["Approved"]),
     enabled: !!slug,
   });
 
@@ -164,8 +164,8 @@ function BuildPageContent() {
 
   const allIssues: any[] = issuesData ?? [];
 
-  // Newest first, any status except finished ones (Done, Approved), which
-  // have their own "Approved" panel.
+  // Newest first, any status except finished ones: Done, and Approved, which
+  // has its own "Awaiting Deployment" panel.
   const recentIssues = (everyIssueData ?? []).filter((i: any) => !isClosedIssue(i)).sort(
     (a: any, b: any) =>
       new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
@@ -182,12 +182,12 @@ function BuildPageContent() {
       return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
     });
 
-  const doneIssues = (doneData ?? [])
-    .filter((i: any) => isClosedIssue(i))
+  // "Awaiting Deployment": Approved only (Done is deployed), last updated first.
+  const approvedIssues = (approvedData ?? [])
+    .filter((i: any) => i.state?.name === "Approved")
     .sort(
       (a: any, b: any) =>
-        new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() -
-        new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
+        new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
     );
 
   const businessReviewIssues = allIssues.filter(
@@ -211,7 +211,7 @@ function BuildPageContent() {
 
   const projects: { id: string; name: string }[] = Array.from(
     new Map(
-      [...bugIssues, ...businessReviewIssues, ...uatIssues, ...recentIssues, ...refinementIssues, ...doneIssues]
+      [...bugIssues, ...businessReviewIssues, ...uatIssues, ...recentIssues, ...refinementIssues, ...approvedIssues]
         .filter((i: any) => i.project?.id && i.project?.name)
         .map((i: any) => [
           i.project.id,
@@ -232,7 +232,8 @@ function BuildPageContent() {
     { panelId: "build_recently_created", title: "Recently Created", issues: recentIssues, loading: everyIssueLoading },
     // Id kept from when this panel was "Backlog" (pinned panels keep working).
     { panelId: "build_backlog", title: "Refinement", issues: refinementIssues, loading: issuesLoading },
-    { panelId: "build_done", title: "Approved", issues: doneIssues, loading: doneLoading },
+    // Id kept from when this panel also listed Done tickets.
+    { panelId: "build_done", title: "Awaiting Deployment", issues: approvedIssues, loading: approvedLoading },
   ];
 
   // The deep-linked issue isn't necessarily in one of the panels above — a
@@ -251,7 +252,7 @@ function BuildPageContent() {
   const fallbackIssue = useDeepLinkedIssueFallback({
     issueId: openIssueId,
     slug,
-    enabled: !!issuesData && !!doneData && !!everyIssueData && !inPanels && !linkOpen,
+    enabled: !!issuesData && !!approvedData && !!everyIssueData && !inPanels && !linkOpen,
     onUnavailable: clearDeepLink,
   });
   const foundIssue: Issue | undefined = inPanels ?? fallbackIssue;

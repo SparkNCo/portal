@@ -261,14 +261,14 @@ export function PinnedPanelRenderer({
     );
   }
 
+  // "Awaiting Deployment": Approved only (Done is deployed), last updated
+  // first (id kept from when it also listed Done tickets).
   if (panelId === "build_done") {
     const issues = allIssues
-      // Approved in UAT or Done: the "Approved" panel shows both.
-      .filter((i) => isClosedIssue(i) && matchesSelectedProject(i))
+      .filter((i) => i.state?.name === "Approved" && matchesSelectedProject(i))
       .sort(
         (a, b) =>
-          new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() -
-          new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
+          new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
       );
     return (
       <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
@@ -278,7 +278,7 @@ export function PinnedPanelRenderer({
           filterState={noopFilterState}
           onOpenChat={onOpenChat ?? (() => {})}
           onEditIssue={onEditIssue}
-          title="Approved"
+          title="Awaiting Deployment"
           slug={slug}
           viewMode="row"
           icon={TICKET_PANEL_ICONS[panelId]}

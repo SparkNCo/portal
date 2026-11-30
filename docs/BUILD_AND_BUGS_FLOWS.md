@@ -164,6 +164,10 @@ Created in `supabase/migrations/20260909120000_create_suggested_features.sql`.
 
 The first ticket panel on Build (`bugs_list`, also pinnable to the Dashboard): open tickets labeled `bug` (case-insensitive; Done and Approved are left out), by priority (Urgent first), oldest first within the same one. It has no filters of its own.
 
+## Awaiting Deployment row
+
+The last ticket panel (`build_done`, also pinnable to the Dashboard; it used to be "Approved" and list Done tickets too): tickets in **Approved** only, last updated first. Done tickets are in no Build panel.
+
 ---
 
 ## Shared component: `PriorityTasks`
