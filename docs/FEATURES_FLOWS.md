@@ -480,7 +480,7 @@ Shown as a non-blocking "Similar existing tickets" hint under the title field wh
 
 ### Backend — `supabase/functions/issues/similar` (routed inside `issues/index.ts`)
 
-`handleGetSimilarIssues` (`supabase/functions/issues/updateIsste.ts`) resolves `slug` (clientName) to the customer's real `linear_slug` via `resolveLinearSlug("portal", slug)` (`supabase/functions/utils/slug.ts` — see "`clientName` vs `linear_slug`" in `PORTAL_DOCS.md` §1), then calls `queryTopIssueMatches(linearSlug, q, 3, kind)` (`supabase/functions/lib/vector.ts`).
+`handleGetSimilarIssues` (`supabase/functions/issues/updateIsste.ts`) resolves `slug` (clientName) to the customer's real `linear_slug` via `resolveLinearSlug("portal", slug)` (`supabase/functions/utils/slug.ts` — see "`clientName` vs `linear_slug`" in `PORTAL_DOCS.md` §1), then calls `queryTopIssueMatches(linearSlug, q, 6, kind)` (`supabase/functions/lib/vector.ts`) and keeps the 3 best that still exist: the stored copies learn of a deletion late, so the matches are checked against Linear or Jira first (`withoutDeletedTickets`, `supabase/functions/lib/similarTickets.ts`). Trashed ones also lose their stored copy; ones the ticket system doesn't return are only hidden. If that check fails or takes over 3 seconds, the matches are shown unchecked. A failed search answers `502`, not an empty list.
 
 ### Vector search (pgvector)
 
@@ -528,7 +528,7 @@ Embeddings are written from three places:
   2. Fetches issues **trashed** (deleted) since that checkpoint — Linear soft-deletes, so a deleted ticket is still queryable via `includeArchived: true`; `trashed` is requested as an output field and filtered in JS (it isn't a filterable `IssueFilter` input). Without this step, a deleted ticket could keep surfacing as a "similar" match forever.
   3. Advances the checkpoint — to `syncStartedAt` when everything pending was processed, or, if the word budget left some behind, only up to the **last processed issue's own `updatedAt`**, so the next run picks up where this one stopped. It's only advanced if every write succeeded, so a failure is retried instead of aging out of the `since` window.
 
-  Worst-case staleness for a deletion is ~1 day (the cron interval) — accepted as a low-stakes tradeoff rather than adding a Linear webhook.
+  Worst-case staleness for a deletion is ~1 day (the cron interval) — accepted as a low-stakes tradeoff rather than adding a Linear webhook. The similar-tickets hint checks its matches itself, so it doesn't show them meanwhile (see above); the global query can.
 
 ### Backfilling embeddings
 

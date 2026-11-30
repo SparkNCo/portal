@@ -83,6 +83,23 @@ export function jiraTickets(customer: TicketCustomer, options: { token?: string 
       return issue ? mapIssue(issue, ctx) : null;
     },
 
+    // Which of these tickets are gone (see lib/similarTickets.ts). Jira's 404
+    // doesn't tell deleted from not visible, so they're all "missing".
+    async goneIssues(ids: string[]) {
+      const exists = await Promise.all(
+        ids.map(async (id) => {
+          try {
+            await jira.request("GET", `/rest/api/3/issue/${encodeURIComponent(nativeId(id))}?fields=status`);
+            return true;
+          } catch (err) {
+            if (err instanceof TicketError && err.status === 404) return false;
+            throw err;
+          }
+        }),
+      );
+      return { trashed: [], missing: ids.filter((_, i) => !exists[i]) };
+    },
+
     async setIssueState(issueId: string, stateName: string) {
       const key = nativeId(issueId);
       const current = await jira.request("GET", `/rest/api/3/issue/${encodeURIComponent(key)}?fields=status`);
