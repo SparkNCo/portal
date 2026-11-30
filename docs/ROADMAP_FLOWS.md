@@ -13,6 +13,22 @@ The URL follows the pattern `/{clientName}/monitor`.
 
 ---
 
+## Release cards
+
+At the top of Monitor (`components/roadmap/release-cards.tsx`): one card per **release number**, the number milestone titles start with ("2.1: MCP Auth" → 2.1; `releaseNumber`, `lib/releases.ts`), whatever their project, left to right by target date (the latest one when a number has several; undated last).
+
+| Target date | All its tickets Approved or Done | Card |
+|---|---|---|
+| Past | Yes (or no tickets) | Hidden until "Show past releases" (gray) |
+| Past | No | Red, Past due |
+| The next upcoming one | Yes | Green, Ready to deploy |
+| The next upcoming one | No (or no tickets) | Yellow, In progress |
+| Later, or none | Either | Not filled in, Planned |
+
+Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
+
+---
+
 ## Data loaded on mount
 
 Three independent queries fire when the page mounts:

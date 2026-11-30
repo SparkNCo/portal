@@ -20,6 +20,7 @@ function toIssue(issue: any): Issue {
     createdAt: issue.createdAt,
     dueDate: issue.dueDate ?? null,
     completedAt: issue.completedAt ?? null,
+    ...(issue.project && { project: issue.project }),
   };
 }
 
@@ -32,6 +33,11 @@ function toIssue(issue: any): Issue {
 // ones that aren't on its first page.
 function buildIssuesParams(sel: CycleSelection, after?: string | null) {
   const params = new URLSearchParams();
+  if (sel.milestoneIds?.length) {
+    params.set("milestoneIds", sel.milestoneIds.join(","));
+    if (after) params.set("after", after);
+    return params;
+  }
   if (sel.cycleKey) params.set("cycleId", sel.cycleKey);
   if (sel.milestoneId) params.set("milestoneId", sel.milestoneId);
   if (sel.projectId) params.set("projectId", sel.projectId);
@@ -54,6 +60,7 @@ export function useRoadmapIssues(slug: string, selection: CycleSelection | null,
       selection?.cycleKey ?? null,
       selection?.projectId ?? null,
       selection?.milestoneId ?? null,
+      selection?.milestoneIds ?? null,
     ],
     queryFn: async ({ pageParam }) => {
       const params = buildIssuesParams(selection!, pageParam);

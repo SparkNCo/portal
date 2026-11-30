@@ -590,7 +590,8 @@ test.describe('Projects Timeline', () => {
     await expect(page.getByRole('heading', { name: 'E2E Idle' }).nth(1)).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // The charts below take a moment to fit the new width.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
   test("the timeline still shows when the bars can't be loaded", async ({ page }) => {
@@ -600,4 +601,75 @@ test.describe('Projects Timeline', () => {
     await expect(page.getByRole('heading', { name: 'E2E Busy' })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('button', { name: /^View E2E Busy issues in / })).toHaveCount(0);
   });
+});
+
+// ── Monitor: release cards ───────────────────────────────────────────────────
+
+test('release cards: in date order with their status, past ones hidden, and one lists its tickets', async ({ page }) => {
+  const asked: string[] = [];
+  const day = (offset: number) => {
+    const d = new Date(Date.now() + offset * 24 * 60 * 60 * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const m = (id: string, name: string, offset: number, closed: number, total: number, projectName: string) => ({
+    id, name, targetDate: day(offset), closed, total, projectName,
+  });
+  await page.route(/\/functions\/v1\/roadmap\/?\?/, (route, request) => {
+    const params = new URL(request.url()).searchParams;
+    const answer = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    if (params.has('releases')) {
+      return answer({
+        releases: [
+          m('m-30', '3.0: Later', 60, 0, 2, 'E2E Two'),
+          m('m-20', '2.0: Next', 5, 1, 2, 'E2E One'),
+          m('m-21a', '2.1: Auth', 20, 0, 1, 'E2E One'),
+          m('m-21b', '2.1: Admin', 25, 0, 1, 'E2E Two'),
+          m('m-19', '1.9: Late', -5, 1, 2, 'E2E One'),
+          m('m-18', '1.8: Out', -30, 2, 2, 'E2E One'),
+        ],
+      });
+    }
+    if (params.get('milestoneIds')) {
+      asked.push(params.get('milestoneIds')!);
+      return answer({
+        nodes: [{ id: 'i-1', identifier: 'SPA-901', title: 'E2E release ticket', priorityLabel: 'Medium', state: { name: 'QA' }, project: { id: 'p', name: 'E2E Two' }, labels: { nodes: [] } }],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      });
+    }
+    const active = params.get('group') === 'active';
+    return answer({
+      initiative: { id: 'i', projects: { nodes: active ? [{ id: 'pr-1', name: 'E2E One', targetDate: null, status: { name: 'In Progress' }, projectMilestones: { nodes: [] } }] : [], pageInfo: { hasNextPage: false } } },
+      cycles: { nodes: active ? [{ id: 'cy-1', number: 1, startsAt: new Date().toISOString(), endsAt: new Date().toISOString(), isActive: true }] : [], pageInfo: { hasNextPage: false } },
+    });
+  });
+  const slug = await signInAsCustomer(page);
+  await page.goto(`/${slug}/monitor`);
+
+  const region = page.getByRole('region', { name: 'Releases' });
+  const cards = region.getByRole('button', { name: /^Release / });
+  await expect(cards).toHaveCount(4, { timeout: 20_000 });
+  await expect(cards.nth(0)).toContainText(/1\.9\s*Past due/);
+  await expect(cards.nth(1)).toContainText(/2\.0\s*In progress/);
+  await expect(cards.nth(2)).toContainText(/2\.1\s*Planned/);
+  await expect(cards.nth(3)).toContainText(/3\.0\s*Planned/);
+
+  await region.getByRole('button', { name: 'Show past releases (1)' }).click();
+  await expect(cards).toHaveCount(5);
+  await expect(cards.nth(0)).toContainText(/1\.8\s*Released/);
+
+  // Both projects' milestones, in one list.
+  await cards.filter({ hasText: '2.1' }).click();
+  await expect(page.getByRole('heading', { name: 'Release 2.1' })).toBeInViewport({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'E2E release ticket' })).toBeVisible();
+  expect(asked).toEqual(['m-21a,m-21b']);
+  await expect(cards.filter({ hasText: '2.1' })).toHaveAttribute('aria-pressed', 'true');
+
+  // The timeline takes over, and the card is let go.
+  await page.getByRole('button', { name: /E2E One tickets$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Release 2.1' })).toHaveCount(0);
+  await expect(cards.filter({ hasText: '2.1' })).toHaveAttribute('aria-pressed', 'false');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The charts below take a moment to fit the new width.
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });

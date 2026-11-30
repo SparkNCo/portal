@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
@@ -15,6 +15,8 @@ import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import type { FilterState, Issue, IssueViewMode } from "@/components/client/issues.types";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
+import type { Release } from "@/lib/releases";
 import type { ProjectGroupPaging } from "@/hooks/use-roadmap-data";
 import { CalendarRange, ChevronDown, ChevronRight, X } from "lucide-react";
 
@@ -95,6 +97,10 @@ type RoadmapTimelineProps = {
   // no ticket panel of its own. `label` names it ("Portal · Beta · #25").
   selection?: CycleSelection | null;
   onSelectionChange?: (selection: CycleSelection | null, label: string) => void;
+  // A release picked on the page (Monitor's release cards): the ticket panel
+  // lists its tickets, instead of what's picked on the timeline.
+  release?: Release | null;
+  onReleaseClose?: () => void;
 };
 
 function LoadMoreProjectsButton({
@@ -179,6 +185,8 @@ export function RoadmapTimeline({
   headerClassName,
   selection: controlledSelection,
   onSelectionChange,
+  release = null,
+  onReleaseClose,
 }: RoadmapTimelineProps) {
   const queryClient = useQueryClient();
   // Shown again with something already selected (minimized meanwhile): its
@@ -225,6 +233,8 @@ export function RoadmapTimeline({
   const setSelection = (next: CycleSelection | null) => {
     if (!onSelectionChange) {
       setOwnSelection(next);
+      // One or the other: the panel lists the last thing picked.
+      onReleaseClose?.();
       return;
     }
     const cycle = next?.cycleKey ? allBuckets.find((b) => b.key === next.cycleKey)?.label : null;
@@ -346,8 +356,36 @@ export function RoadmapTimeline({
     buckets.map((b) => b.key),
   );
 
+  // What the ticket panel lists.
+  const panelSelection: CycleSelection | null = useMemo(
+    () =>
+      release
+        ? {
+            projectName: "",
+            projectId: null,
+            milestoneName: null,
+            milestoneId: null,
+            cycleKey: null,
+            milestoneIds: release.milestoneIds,
+          }
+        : selection,
+    [release, selection],
+  );
+  const panelRef = useRef<HTMLDivElement>(null);
+  const releaseKey = release?.number ?? null;
+  useEffect(() => {
+    if (!releaseKey) return;
+    setOwnSelection(null);
+    // The cards are at the top of the page and the tickets below the timeline.
+    // 80px: under the sticky header.
+    return panelRef.current ? smoothScrollTo(panelRef.current, 80) : undefined;
+  }, [releaseKey]);
+
   // Not fetched here when the page shows the tickets itself.
-  const { issues: cycleIssues, query: cycleIssuesQuery } = useRoadmapIssues(slug, isControlled ? null : selection);
+  const { issues: cycleIssues, query: cycleIssuesQuery } = useRoadmapIssues(
+    slug,
+    isControlled ? null : panelSelection,
+  );
 
   // A different selection starts without the previous one's filters (a
   // refresh of the same one keeps them). The search is the ticket panel's
@@ -355,7 +393,7 @@ export function RoadmapTimeline({
   useEffect(() => {
     setStatusFilters([]);
     setPriorityFilters([]);
-  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId]);
+  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId, releaseKey]);
 
   const availableStatuses = useMemo(
     () =>
@@ -378,7 +416,11 @@ export function RoadmapTimeline({
   let selectionTitle = "";
   let selectionSubtitle = "";
   let selectionEmptyText = "";
-  if (selection) {
+  if (release) {
+    selectionTitle = `Release ${release.number}`;
+    selectionSubtitle = `Every issue in ${release.milestoneNames.join(", ")}`;
+    selectionEmptyText = "No issues in this release.";
+  } else if (selection) {
     if (selectedBucket) {
       const start = selectedBucket.start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
       const end = selectedBucket.end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -586,9 +628,13 @@ export function RoadmapTimeline({
       {/* The Developer page's ticket panel, with the tickets of what was
           clicked on the timeline. Keyed by it: another selection starts with
           an empty search and no ticket open. */}
-      {selection && !isControlled && (
+      {panelSelection && !isControlled && (
         <div
-          key={`${selection.cycleKey ?? ""}|${selection.projectId ?? ""}|${selection.milestoneId ?? ""}`}
+          key={
+            releaseKey ??
+            `${panelSelection.cycleKey ?? ""}|${panelSelection.projectId ?? ""}|${panelSelection.milestoneId ?? ""}`
+          }
+          ref={panelRef}
           className="relative"
         >
           <button
@@ -610,6 +656,7 @@ export function RoadmapTimeline({
             subtitle={selectionSubtitle}
             slug={slug}
             showDates
+            showProject={!!release}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             expanded={showAll.expanded}

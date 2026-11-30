@@ -7,6 +7,9 @@
 //       → { initiative: { id, projects: { pageInfo, nodes } }, cycles }
 //   ?projectCycles={ids}&cycles={ids}
 //       → { projectId: [ids of those cycles it has tickets in] }
+//   ?slug=&releases=1      → { releases: milestones that start with a number,
+//                             with their ticket counts } (the release cards)
+//   ?milestoneIds={ids}[&after=]                    → issues of several milestones
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
 //   ?milestoneId= | ?projectId= [&after=]           → issues of a milestone / project
 import { corsHeaders } from "../utils/headers.ts";
@@ -22,13 +25,20 @@ function json(data: unknown, status = 200) {
   });
 }
 
+const idList = (value: string | null) => (value ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+
 // An issue list: a cycle's (optionally narrowed), else a milestone's or a project's.
 async function issues(searchParams: URLSearchParams) {
   const after = searchParams.get("after");
   const cycleId = searchParams.get("cycleId");
   const projectId = searchParams.get("projectId");
   const milestoneId = searchParams.get("milestoneId");
+  const milestoneIds = idList(searchParams.get("milestoneIds"));
 
+  if (milestoneIds.length > 0) {
+    // One customer's milestones: all from the same ticket system.
+    return await (await roadmapForId(milestoneIds[0])).milestonesIssues(milestoneIds, after);
+  }
   if (cycleId) {
     return await (await roadmapForId(cycleId)).cycleIssues(cycleId, after, projectId, milestoneId);
   }
@@ -37,8 +47,6 @@ async function issues(searchParams: URLSearchParams) {
   }
   return await (await roadmapForId(projectId!)).projectIssues(projectId!, after);
 }
-
-const idList = (value: string | null) => (value ?? "").split(",").map((id) => id.trim()).filter(Boolean);
 
 async function projectCycles(searchParams: URLSearchParams) {
   const projectIds = idList(searchParams.get("projectCycles"));
@@ -61,6 +69,10 @@ async function projects(searchParams: URLSearchParams) {
   if (!customer.linear_slug) {
     console.error("[roadmap] customer has no linear_slug configured", { slug });
     return json({ error: "No Linear initiative configured" }, 400);
+  }
+
+  if (searchParams.has("releases")) {
+    return json({ releases: await roadmapForCustomer(customer).releases() });
   }
 
   const projectsAfter = searchParams.get("projectsAfter");
@@ -87,7 +99,7 @@ Deno.serve(async (req) => {
     if (searchParams.has("projectCycles")) {
       return json(await projectCycles(searchParams));
     }
-    if (searchParams.get("cycleId") || searchParams.get("milestoneId") || searchParams.get("projectId")) {
+    if (searchParams.get("milestoneIds") || searchParams.get("cycleId") || searchParams.get("milestoneId") || searchParams.get("projectId")) {
       return json(await issues(searchParams));
     }
     return await projects(searchParams);

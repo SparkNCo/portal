@@ -6,6 +6,8 @@ import { jiraId, parseTicketId } from "../ids.ts";
 import type { RoadmapAdapter } from "../linear/roadmap.ts";
 import { jiraSession } from "./client.ts";
 import { sprintToCycle } from "./map.ts";
+import { portalStateName } from "./status.ts";
+import { countReleaseTickets, mayBeRelease, type ReleaseMilestone } from "../releases.ts";
 import { GROUP_CATEGORY_ID, milestoneJql, roadmapCycle, roadmapIssue, roadmapProject, type RoadmapGroup } from "./roadmapMap.ts";
 
 const PROJECTS_PER_PAGE = 10;
@@ -118,6 +120,37 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
       if (projectId) clauses.push(`parent = "${nativeId(projectId)}"`);
       if (milestoneId) clauses.push(milestoneJql(nativeId(milestoneId)));
       return await issuePage(clauses.join(" AND "), after);
+    },
+
+    // Jira's versions that start with a number. They're the whole project's
+    // (not an epic's), so there's no project name.
+    async releases(): Promise<ReleaseMilestone[]> {
+      const versions = await jira.request("GET", `/rest/api/3/project/${encodeURIComponent(jira.projectKey)}/versions`);
+      const milestoneId = (versionId: string | number) => jiraId(jira.customerId, `version:${versionId}`);
+      const releases = (versions ?? []).filter((v: any) => !v.archived && mayBeRelease(v.name));
+      if (releases.length === 0) return [];
+      const issues = await jira.searchAll(
+        `${inProject()} AND fixVersion in (${releases.map((v: any) => Number(v.id)).join(", ")})`,
+        ["status", "fixVersions"],
+        2000,
+      );
+      const tickets = issues.flatMap((issue: any) => {
+        const state = portalStateName(issue.fields?.status);
+        return (issue.fields?.fixVersions ?? []).map((v: any) => ({
+          milestoneId: milestoneId(v.id),
+          state,
+          canceled: state === "Canceled",
+        }));
+      });
+      return countReleaseTickets(
+        releases.map((v: any) => ({ id: milestoneId(v.id), name: v.name, targetDate: v.releaseDate ?? null, projectName: null })),
+        tickets,
+      );
+    },
+
+    async milestonesIssues(milestoneIds: string[], after: string | null) {
+      const anyOf = milestoneIds.map((id) => `(${milestoneJql(nativeId(id))})`).join(" OR ");
+      return await issuePage(`${inProject()} AND (${anyOf})`, after);
     },
 
     async milestoneIssues(milestoneId: string, after: string | null) {

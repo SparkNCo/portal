@@ -23,6 +23,8 @@ export type CycleSelection = {
   // project/milestone itself was clicked directly rather than one of its
   // cycle cells.
   cycleKey: string | null;
+  // Several milestones at once (a release card), instead of all the above.
+  milestoneIds?: string[];
 };
 
 interface ProjectRowProps {
