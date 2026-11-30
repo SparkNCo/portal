@@ -473,9 +473,9 @@ Shown as a non-blocking "Similar existing tickets" hint under the title field wh
 ### Frontend behavior
 
 1. Nothing happens until the typed title reaches `MIN_QUERY_LENGTH` (7 characters) — too little text isn't meaningful to embed.
-2. After a **3 second debounce** (`DEBOUNCE_MS`) with no further typing, `GET /issues/similar?slug={slug}&q={title}&kind={bug|feature}` fires.
+2. After a **1 second debounce** (`DEBOUNCE_MS`) with no further typing (title or description; a small loader in the title's input shows from typing until it's done), `GET /issues/similar?slug={slug}&q={title}&kind={bug|feature}` fires.
 3. Results are filtered server-side (see "Similarity thresholds" below) — the frontend just renders whatever comes back, it no longer applies its own cutoff.
-4. Up to 3 matches render as `IssueCard`s (fetching each match's full issue via `GET /issues/by-id` for ticket code/labels). Clicking one opens `EditIssueModal` instead of continuing to create a new ticket.
+4. Up to 3 matches render as one-line rows (fetching each match's full issue via `GET /issues/by-id` for its code and status). Clicking one opens the ticket's regular detail modal. With none: "No similar tickets found". If the search fails, answers something unexpected or takes over 10 seconds (`SEARCH_TIMEOUT_MS`): "Couldn't check for similar tickets. You can still submit." with **Try again**.
 5. `kind` scopes matches to the same panel — a Bug Report never surfaces a Feature Request as "similar" or vice versa.
 
 ### Backend — `supabase/functions/issues/similar` (routed inside `issues/index.ts`)

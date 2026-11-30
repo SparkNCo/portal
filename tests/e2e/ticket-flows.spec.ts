@@ -192,6 +192,59 @@ test.describe('Creating tickets', () => {
     await expect(form.getByLabel('Title', { exact: true })).toHaveValue('E2E: keep my text');
   });
 
+  test('similar tickets: the loader stops when none are found, the search fails or it never answers', async ({ page }) => {
+    let mode: 'fail' | 'none' | 'malformed' | 'hang' = 'fail';
+    await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', []);
+    await page.route('**/functions/v1/issues/similar?*', async (route) => {
+      if (mode === 'hang') return; // never answered
+      if (mode === 'fail') {
+        await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: mode === 'none' ? '[]' : '{"oops":true}' });
+    });
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/build`);
+
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
+    const title = form.getByLabel('Title', { exact: true });
+    const loader = form.getByTitle('Looking for similar tickets…');
+    const failed = form.getByText("Couldn't check for similar tickets.");
+    const none = form.getByText('No similar tickets found');
+
+    await title.fill('Export the roadmap');
+    await expect(loader).toBeVisible();
+    await expect(failed).toBeVisible({ timeout: 10_000 });
+    await expect(loader).toHaveCount(0);
+    await expect(none).toHaveCount(0);
+    // It never blocks the form.
+    await expect(form.getByRole('button', { name: 'Continue' })).toBeEnabled();
+
+    mode = 'none';
+    await form.getByRole('button', { name: 'Try again' }).click();
+    await expect(loader).toBeVisible();
+    await expect(none).toBeVisible({ timeout: 10_000 });
+    await expect(failed).toHaveCount(0);
+    await expect(loader).toHaveCount(0);
+
+    mode = 'malformed';
+    await title.fill('Export the roadmap as PDF');
+    await expect(failed).toBeVisible({ timeout: 10_000 });
+    await expect(loader).toHaveCount(0);
+
+    // No answer at all: gives up by itself.
+    mode = 'hang';
+    await title.fill('Export the roadmap as a PDF file');
+    await expect(loader).toBeVisible();
+    await expect(failed).toBeVisible({ timeout: 20_000 });
+    await expect(loader).toHaveCount(0);
+
+    // Too short to search: nothing left on screen.
+    await title.fill('abc');
+    await expect(failed).toHaveCount(0);
+    await expect(loader).toHaveCount(0);
+  });
+
   test('one form at a time, by mouse or keyboard, and each keeps its draft', async ({ page }) => {
     await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
       { id: 'p-1', name: 'E2E One' },

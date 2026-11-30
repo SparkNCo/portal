@@ -141,8 +141,10 @@ test.describe('Developer — panels', () => {
 
     const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
     await form.getByLabel('Title', { exact: true }).fill('qzxv unmatched gibberish title 48213');
+    await expect(form.getByTitle('Looking for similar tickets…')).toBeVisible();
     // Searches 1s after typing stops (title and description).
     await expect(form.getByText('No similar tickets found')).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByTitle('Looking for similar tickets…')).toHaveCount(0);
   });
 
   // Only opens and switches the forms — never adds a version.

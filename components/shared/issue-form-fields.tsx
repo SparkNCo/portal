@@ -37,23 +37,37 @@ export function TitleContinueRow({
 }) {
   // Generated (here and below): Build has both forms on the same page.
   const titleId = useId();
+  const [searchingSimilar, setSearchingSimilar] = useState(false);
   return (
     <div className="space-y-2">
-      {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} kind={kind} />}
+      {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} kind={kind} onSearchingChange={setSearchingSimilar} />}
       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
         <div className="flex-1 space-y-1.5">
           <Label htmlFor={titleId} className="smalltext">Title</Label>
-          <Input
-            id={titleId}
-            placeholder="Brief summary..."
-            value={title}
-            onChange={(e) => onTitleChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !detailsRevealed && title.trim()) onContinue();
-            }}
-            className="bg-card border-0 text-card-foreground placeholder:text-card-foreground/40"
-            autoComplete="off"
-          />
+          <div className="relative">
+            <Input
+              id={titleId}
+              placeholder="Brief summary..."
+              value={title}
+              onChange={(e) => onTitleChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !detailsRevealed && title.trim()) onContinue();
+              }}
+              className="bg-card border-0 pr-9 text-card-foreground placeholder:text-card-foreground/40"
+              autoComplete="off"
+            />
+            {searchingSimilar && (
+              <span
+                title="Looking for similar tickets…"
+                className="absolute inset-y-0 right-3 z-10 flex items-center"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+              </span>
+            )}
+            <span role="status" className="sr-only">
+              {searchingSimilar ? "Looking for similar tickets…" : ""}
+            </span>
+          </div>
         </div>
         {!detailsRevealed && (
           <Button
