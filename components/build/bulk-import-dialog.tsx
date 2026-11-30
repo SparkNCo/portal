@@ -339,7 +339,7 @@ export function BulkImportDialog({
           </DialogTitle>
           <DialogDescription className="smalltext">
             {step === "paste"
-              ? "Paste your notes as they are. AI will split them into tickets and pick the project and milestone for each one. You'll review them before anything is created."
+              ? "Paste your notes as they are. AI will split them into tickets and pick the project and release for each one. You'll review them before anything is created."
               : `${tickets(rows.length)} found. Go through them with the arrows or the numbers, edit or untick any of them, then create. Closing this keeps your drafts.`}
           </DialogDescription>
         </DialogHeader>

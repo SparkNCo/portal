@@ -163,7 +163,7 @@ The timeline's x-axis is a window of **5 cycles** at a time (2 before + the acti
 
 ### Project rows
 
-Milestones are grouped by `projectName`. Each group renders as a **ProjectRow** with a header (project name, milestone count, Expand/Collapse toggle) and a row of cells — one per visible cycle column. A project with zero milestones still gets a row (backed by a placeholder milestone) so it isn't silently missing from the timeline.
+The UI calls milestones **"Releases"**; the code, the API and Linear keep the name milestone. Milestones are grouped by `projectName`. Each group renders as a **ProjectRow** with a header (project name, release count, Expand/Collapse toggle) and a row of cells — one per visible cycle column. A project with zero milestones still gets a row (backed by a placeholder milestone) so it isn't silently missing from the timeline.
 
 #### Collapsed view — `ProjectSummaryBar`
 

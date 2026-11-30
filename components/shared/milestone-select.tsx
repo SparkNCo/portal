@@ -21,7 +21,7 @@ export function MilestoneSelect({
     <Select value={value} onValueChange={onValueChange}>
       <SelectTrigger id={id} className="h-8 text-xs md:smalltext">
         <SelectValue
-          placeholder={milestones.length ? "Select a milestone…" : "No milestones for this project"}
+          placeholder={milestones.length ? "Select a release…" : "No releases for this project"}
         />
       </SelectTrigger>
       <SelectContent>

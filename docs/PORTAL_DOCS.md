@@ -434,10 +434,10 @@ The Create Issue dialog opens from any dashboard. A type-picker screen appears f
 | **Bug Report** | Something isn't working | Steps to reproduce, expected, actual |
 | **Feature Request** | Suggest an improvement | Description, requirements (optional), project (optional) |
 | **UAT Test Case** | Log a test with steps & results | Test steps, expected result, actual result |
-| **Project** | New project with goals | Description, due date, milestones (optional) |
-| **Milestone** | Add milestone to a project | Target date, description (optional) — requires project selection first |
+| **Project** | New project with goals | Description, due date, releases (optional) |
+| **Release** | Add a release (a Linear milestone) to a project | Target date, description (optional) — requires project selection first |
 
-On submit, all types except Milestone call `POST /issues/create` with `{ title, description, priority, slug, projectId? }`. Milestone calls `POST /issues/milestone`.
+On submit, all types except Release call `POST /issues/create` with `{ title, description, priority, slug, projectId? }`. Release calls `POST /issues/milestone`.
 
 A success toast shows the Linear identifier (e.g. `SPA-42`). The dialog closes and resets.
 

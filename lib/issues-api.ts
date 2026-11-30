@@ -114,11 +114,24 @@ export async function fetchProjects(slug: string) {
   return res.json() as Promise<{ id: string; name: string }[]>;
 }
 
+// Soonest target date first; the ones without a date go last, in the order
+// they came.
+export function sortByTargetDate<T extends { targetDate?: string | null }>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    if (!a.targetDate || !b.targetDate) {
+      return Number(!a.targetDate) - Number(!b.targetDate);
+    }
+    return a.targetDate.localeCompare(b.targetDate);
+  });
+}
+
+// A project's milestones, for the pickers. Shown as "Releases" in the UI;
+// the code, the API and Linear keep calling them milestones.
 export async function fetchMilestones(projectId: string) {
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/milestones?projectId=${encodeURIComponent(projectId)}`,
     { headers: API_HEADERS },
   );
-  if (!res.ok) throw new Error("Failed to fetch milestones");
-  return res.json() as Promise<{ id: string; name: string; targetDate: string | null }[]>;
+  if (!res.ok) throw new Error("Failed to fetch releases");
+  return sortByTargetDate((await res.json()) as { id: string; name: string; targetDate: string | null }[]);
 }

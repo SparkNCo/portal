@@ -113,7 +113,7 @@ export function MilestoneField({
   return (
     <div className="space-y-1.5">
       <Label htmlFor="issue-milestone" className="smalltext">
-        Milestone{" "}
+        Release{" "}
         <span className="text-muted-foreground font-normal">(optional)</span>
       </Label>
       <MilestoneSelect

@@ -218,7 +218,7 @@ export function MilestoneRow({
                     type="button"
                     onClick={() => onCycleClick(bucket.key)}
                     className="h-8 relative cursor-pointer"
-                    aria-label={`View ${data.name || "milestone"} issues in ${bucket.label}`}
+                    aria-label={`View ${data.name || "release"} issues in ${bucket.label}`}
                   >
                     <div
                       className={cn(

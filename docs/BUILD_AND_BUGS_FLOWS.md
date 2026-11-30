@@ -120,7 +120,7 @@ A single horizontally scrollable row of **Suggested Feature** cards on the Build
 | Card / modal | **Decline** | `POST /suggested-features/decline` → status `declined`. No Linear issue is created. The card disappears. |
 | Modal | Title and full description | As generated (or as left after overrides). |
 | Modal | **Project** picker | Popover listing the customer's projects (lazy `fetchProjects(slug)`, only loaded when opened). Selecting one calls `PATCH /suggested-features/project`. The backend checks that the project belongs to this customer's `customers.linear_projects` and **clears the milestone**, since the old one belonged to the previous project. |
-| Modal | **Milestone** picker | Popover listing the current project's milestones (lazy `fetchMilestones(projectId)`) plus a "No milestone" option. Calls `PATCH /suggested-features/milestone`. The backend checks that the milestone belongs to the suggestion's project (`null` clears it). |
+| Modal | **Release** picker | Popover listing the current project's releases (Linear milestones; lazy `fetchMilestones(projectId)`, soonest target date first, undated last) plus a "No release" option. Calls `PATCH /suggested-features/milestone`. The backend checks that the milestone belongs to the suggestion's project (`null` clears it). |
 | Modal | **Approve** | Doesn't approve on click. It opens a **"Set priority to approve"** popover (Urgent / High / Medium / Low), and choosing a priority is what triggers `POST /suggested-features/accept`. |
 
 **Accept flow** (`acceptSuggestion.ts`):

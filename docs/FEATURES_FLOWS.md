@@ -33,7 +33,7 @@ These permissions are derived from `profile.role` (UserContext) and evaluated as
 6. The issue is created in Linear and returns an identifier (e.g. `SPA-42`).
 7. A success toast shows the identifier. The dialog closes and resets.
 
-> The same flow applies to **Bug Report** and **UAT Test Case** types — only the form fields differ. **Milestone** goes through a separate `POST /issues/milestone` endpoint and requires a project to be selected first. **Project** goes through its own `POST /issues/project` endpoint — see section below.
+> The same flow applies to **Bug Report** and **UAT Test Case** types — only the form fields differ. **Release** (a Linear milestone) goes through a separate `POST /issues/milestone` endpoint and requires a project to be selected first. **Project** goes through its own `POST /issues/project` endpoint — see section below.
 
 **How the Project dropdown gets populated:** `CreateIssue` calls `GET /issues/projects?slug={slug}`, which reads the `linear_projects` array from `portal.customers` and fetches their names from Linear. This means the dropdown always reflects `customers.linear_projects` as the source of truth — including any projects created via the portal.
 

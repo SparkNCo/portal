@@ -207,10 +207,10 @@ export function SuggestedFeatureCard({
                   (generateSuggestion.ts's matchedMilestone check and
                   updateSuggestionMilestone.ts's re-validation). */}
               <div className="space-y-1.5 min-w-0">
-                <p className="smalltext font-medium text-muted-foreground">Milestone</p>
+                <p className="smalltext font-medium text-muted-foreground">Release</p>
                 <InlineSelect
                   {...PICKER_STYLE}
-                  label={feature.linear_milestone_name ?? "No milestone"}
+                  label={feature.linear_milestone_name ?? "No release"}
                   loading={loadingMilestones}
                   options={milestones.map((m) => ({ value: m.id, label: m.name }))}
                   value={feature.linear_milestone_id}
@@ -219,7 +219,7 @@ export function SuggestedFeatureCard({
                   disabled={pickersDisabled}
                   // A project change also clears the milestone server-side.
                   saving={milestoneMutation.isPending || projectMutation.isPending}
-                  clearLabel="No milestone"
+                  clearLabel="No release"
                   onClear={() => milestoneMutation.mutate(null)}
                 />
               </div>

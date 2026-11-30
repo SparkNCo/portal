@@ -280,7 +280,7 @@ export function RoadmapTimeline({
   // empty for it regardless of which window is showing. Those milestones
   // are dropped from the list entirely rather than shown as a permanently
   // blank row, but the project itself always stays — even if every one of
-  // its milestones gets filtered out, it still renders with "0 milestones"
+  // its milestones gets filtered out, it still renders with "0 releases"
   // (see ProjectRow's milestoneCount, which counts this filtered list).
   const sortedProjectEntries = useMemo(
     () =>
@@ -664,7 +664,7 @@ export function RoadmapTimeline({
                   {selectedBucket
                     ? "All issues in this cycle"
                     : selection.milestoneName
-                      ? "Every issue in this milestone, across all cycles"
+                      ? "Every issue in this release, across all cycles"
                       : "Every issue in this project, across all cycles"}
                   {" · opened from "}
                   {selection.projectName}
@@ -689,7 +689,7 @@ export function RoadmapTimeline({
                 {selectedBucket
                   ? "No issues in this cycle."
                   : selection.milestoneName
-                    ? "No issues in this milestone."
+                    ? "No issues in this release."
                     : "No issues found."}
               </p>
             ) : (

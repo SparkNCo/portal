@@ -259,7 +259,7 @@ function ProjectHeader({
           {projectName}
         </h3>
         <span className="shrink-0 rounded-md bg-muted/90 px-2 py-0.5 smalltext text-primary">
-          {milestoneCount} milestone{milestoneCount === 1 ? "" : "s"}
+          {milestoneCount} release{milestoneCount === 1 ? "" : "s"}
         </span>
       </div>
       {isExpandable &&
