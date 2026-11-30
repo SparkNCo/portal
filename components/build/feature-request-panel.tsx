@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ClipboardList, Lightbulb, Paperclip } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { BulkImportDialog } from "@/components/build/bulk-import-dialog";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
@@ -78,7 +77,17 @@ function buildFeatureDescription(description: string, criteria: string[]) {
     .join("\n\n");
 }
 
-export function FeatureRequestPanel({ slug }: { slug: string }) {
+// Its heading, and the button that opens Bulk Import, are in
+// TicketRequestForms' tabs.
+export function FeatureRequestPanel({
+  slug,
+  bulkImportOpen,
+  onBulkImportOpenChange,
+}: Readonly<{
+  slug: string;
+  bulkImportOpen: boolean;
+  onBulkImportOpenChange: (open: boolean) => void;
+}>) {
   const { profile } = useUser();
   const [detailsRevealed, setDetailsRevealed] = useState(false);
   const [title, setTitle] = useState("");
@@ -88,7 +97,6 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedMilestoneId, setSelectedMilestoneId] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: projects = [], isLoading: projectsLoading } = useQuery({
@@ -194,34 +202,27 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
     setAttachments((prev) => prev.filter((f) => f.name !== name));
   }
 
+  let submitHint: string | null = null;
+  if (!title.trim()) {
+    submitHint = "Add a title to submit.";
+  } else if (missingProject) {
+    submitHint = "Choose a project to submit.";
+  }
+  const submitError = "Failed to submit feature request. Your text is still here: try again.";
+
   function handleSubmit() {
     if (!title.trim() || missingProject) return;
     mutation.mutate();
   }
 
   return (
-    <Card
-      role="region"
-      aria-labelledby="request-feature-heading"
-      className="min-w-0 bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl"
-    >
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle id="request-feature-heading" level={2} className="body font-semibold flex items-center gap-2">
-          <Lightbulb className="h-4 w-4 text-primary" />
-          Request a Feature
-        </CardTitle>
-        <Button type="button" variant="outline" size="sm" onClick={() => setBulkImportOpen(true)}>
-          <ClipboardList className="h-3.5 w-3.5 mr-1.5" />
-          Bulk Import
-        </Button>
-      </CardHeader>
+    <div className="min-w-0 space-y-4">
       <BulkImportDialog
         slug={slug}
         projects={projects}
         open={bulkImportOpen}
-        onOpenChange={setBulkImportOpen}
+        onOpenChange={onBulkImportOpenChange}
       />
-      <CardContent className="space-y-4">
         <TitleContinueRow
           title={title}
           onTitleChange={setTitle}
@@ -234,8 +235,7 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
 
         {detailsRevealed && (
           <>
-            {/* One column while half a desktop page is too narrow for two. */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5 col-span-full">
                 <Label htmlFor="feature-description" className="smalltext">Description</Label>
                 <RichTextEditor
@@ -321,11 +321,12 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
               onClick={handleSubmit}
               disabled={!title.trim() || projectsLoading || missingProject || mutation.isPending}
               pending={mutation.isPending}
+              hint={submitHint}
+              error={mutation.isError ? submitError : null}
               label="Submit Feature Request"
             />
           </>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

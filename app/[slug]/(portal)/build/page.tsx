@@ -2,8 +2,7 @@
 
 import { Header } from "@/components/headerDashboard";
 import { PriorityTasks, IssueDetailModal } from "@/components/client/priority-tasks";
-import { FeatureRequestPanel } from "@/components/build/feature-request-panel";
-import { BugReportPanel } from "@/components/bugs/bug-report-panel";
+import { TicketRequestForms } from "@/components/build/ticket-request-forms";
 import { SuggestedFeaturesRow } from "@/components/build/suggested-features-row";
 import { TICKET_PANEL_ICONS } from "@/components/client/ticket-panel-icons";
 import { EditIssueModal } from "@/components/build/edit-issue-modal";
@@ -274,11 +273,9 @@ function BuildPageContent() {
       <Header title="Build" subtitle="Guide new features" subtitleClassName="smalltext" />
 
       <div className="p-4 md:p-6 space-y-6">
-        {/* Half each on desktop. items-start: opening one form doesn't
-            stretch the other. */}
-        <div className="-mx-4 sm:mx-0 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 items-start">
-          <FeatureRequestPanel slug={slug} />
-          <BugReportPanel slug={slug} />
+        {/* Keyed by the initiative: a draft isn't carried over to another. */}
+        <div className="-mx-4 sm:mx-0">
+          <TicketRequestForms key={slug} slug={slug} />
         </div>
 
         <div className="-mx-4 sm:mx-0">

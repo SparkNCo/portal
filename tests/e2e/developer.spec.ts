@@ -139,7 +139,7 @@ test.describe('Developer — panels', () => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
 
-    const form = page.getByRole('region', { name: 'Request a Feature' });
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
     await form.getByLabel('Title', { exact: true }).fill('qzxv unmatched gibberish title 48213');
     // Searches 1s after typing stops (title and description).
     await expect(form.getByText('No similar tickets found')).toBeVisible({ timeout: 20_000 });
@@ -284,8 +284,8 @@ test.describe('Developer — panels', () => {
     await page.goto(`/${slug}/bugs?from=e2e`);
     await expect(page).toHaveURL(new RegExp(`/${slug}/build\\?from=e2e$`), { timeout: 20_000 });
 
-    await expect(page.getByRole('region', { name: 'Request a Feature' })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('region', { name: 'Report a Bug' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Request a Feature' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('tab', { name: 'Report a Bug' })).toBeVisible();
     const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Business Reviews)$/ });
     await expect(panelTitles).toHaveText(['Bugs', 'Business Reviews'], { timeout: 15_000 });
     await expect(page.getByPlaceholder('Search by title or code...')).toHaveCount(1);

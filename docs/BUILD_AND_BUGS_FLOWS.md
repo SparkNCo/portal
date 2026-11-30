@@ -2,7 +2,7 @@
 
 > Reference for the Build page: `app/[slug]/(portal)/build/page.tsx` → `BuildPage`
 
-Bugs used to be a page of its own. It's now part of Build: **Report a Bug** sits next to **Request a Feature** (half the width each on desktop, stacked below `lg`), and **Bugs** is the first row of tickets. `/{slug}/bugs` redirects to `/{slug}/build` keeping the query string, so old links and notifications still open their ticket (`app/[slug]/(portal)/bugs/page.tsx`).
+Bugs used to be a page of its own. It's now part of Build: **Request a Feature** and **Report a Bug** share one full-width card (`components/build/ticket-request-forms.tsx`) with tabs to switch between them, one form at a time. Both stay mounted, so each keeps its draft (text and files) while switching; leaving the page or changing initiative drops them. And **Bugs** is the first row of tickets. `/{slug}/bugs` redirects to `/{slug}/build` keeping the query string, so old links and notifications still open their ticket (`app/[slug]/(portal)/bugs/page.tsx`).
 
 ---
 
@@ -223,7 +223,8 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 |---|---|
 | `app/[slug]/(portal)/build/page.tsx` | Build page — all issues, project/status/label/priority filters, updated/estimate sort |
 | `app/[slug]/(portal)/bugs/page.tsx` | Redirect from the old Bugs page to Build, keeping the query string |
-| `components/bugs/bug-report-panel.tsx` | Report a Bug, next to Request a Feature |
+| `components/build/ticket-request-forms.tsx` | The tabs (Request a Feature / Report a Bug) and the card around both forms |
+| `components/build/feature-request-panel.tsx` / `components/bugs/bug-report-panel.tsx` | The two forms |
 | `app/[slug]/(portal)/dashboard/page.tsx` | Defines `fetchIssues`, reused by both pages |
 | `components/client/priority-tasks.tsx` | Shared filter dropdown + issue list/grid rendering |
 | `components/client/issues.types.ts` | `Issue` and `FilterState` shared types, `STATUS_ORDER` |

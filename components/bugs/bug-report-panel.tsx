@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bug, Paperclip } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Paperclip } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/components/ui/button";
 import {
@@ -79,6 +78,7 @@ function buildBugDescription(steps: string[], expected: string, actual: string) 
     .join("\n\n");
 }
 
+// Its heading is in TicketRequestForms' tabs.
 export function BugReportPanel({ slug }: { slug: string }) {
   const { profile } = useUser();
   const [detailsRevealed, setDetailsRevealed] = useState(false);
@@ -194,25 +194,21 @@ export function BugReportPanel({ slug }: { slug: string }) {
     setAttachments((prev) => prev.filter((f) => f.name !== name));
   }
 
+  let submitHint: string | null = null;
+  if (!title.trim()) {
+    submitHint = "Add a title to submit.";
+  } else if (missingProject) {
+    submitHint = "Choose a project to submit.";
+  }
+  const submitError = "Failed to report bug. Your text is still here: try again.";
+
   function handleSubmit() {
     if (!title.trim() || missingProject) return;
     mutation.mutate();
   }
 
   return (
-    <Card
-      role="region"
-      aria-labelledby="report-bug-heading"
-      className="min-w-0 bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl"
-    >
-      <CardHeader>
-        {/* min-h-9: as tall as Request a Feature's header (its button). */}
-        <CardTitle id="report-bug-heading" level={2} className="body font-semibold flex min-h-9 items-center gap-2">
-          <Bug className="h-4 w-4 text-destructive" />
-          Report a Bug
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="min-w-0 space-y-4">
         <TitleContinueRow
           title={title}
           onTitleChange={setTitle}
@@ -225,8 +221,7 @@ export function BugReportPanel({ slug }: { slug: string }) {
 
         {detailsRevealed && (
           <>
-            {/* One column while half a desktop page is too narrow for two. */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="col-span-full">
                 <ListItemsField
                   label="Steps to Reproduce"
@@ -318,11 +313,12 @@ export function BugReportPanel({ slug }: { slug: string }) {
               onClick={handleSubmit}
               disabled={!title.trim() || projectsLoading || missingProject || mutation.isPending}
               pending={mutation.isPending}
+              hint={submitHint}
+              error={mutation.isError ? submitError : null}
               label="Submit Bug Report"
             />
           </>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

@@ -151,21 +151,47 @@ export function SubmitButton({
   disabled,
   pending,
   label,
+  hint,
+  error,
 }: {
   onClick: () => void;
   disabled: boolean;
   pending: boolean;
   label: string;
+  /** What's missing to be able to submit. */
+  hint?: string | null;
+  /** Why the last try failed (what was typed is kept). */
+  error?: string | null;
 }) {
+  const hintId = useId();
   return (
-    <div className="flex justify-end">
-      <Button
-        onClick={onClick}
-        disabled={disabled}
-        className="bg-primary text-primary-foreground hover:bg-primary/90"
-      >
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : label}
-      </Button>
+    <div className="space-y-2">
+      {error && !pending && (
+        <p role="alert" className="smalltext text-red-400 break-words">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+        {hint && !pending && (
+          <p id={hintId} className="smalltext text-muted-foreground">
+            {hint}
+          </p>
+        )}
+        <Button
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          aria-busy={pending}
+          aria-describedby={hint && !pending ? hintId : undefined}
+          className="bg-primary text-primary-foreground hover:bg-primary/90"
+        >
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {pending ? "Submitting…" : label}
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {pending ? "Submitting…" : ""}
+      </p>
     </div>
   );
 }

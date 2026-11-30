@@ -120,7 +120,7 @@ test.describe('Creating tickets', () => {
     const slug = await signInAsCustomer(page);
     await page.goto(`/${slug}/build`);
 
-    const form = page.getByRole('region', { name: 'Request a Feature' });
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
     await form.getByLabel('Title', { exact: true }).fill('E2E: export the roadmap as PDF');
     await form.getByRole('button', { name: 'Continue' }).click();
     await form.getByLabel('Description').first().click();
@@ -153,7 +153,8 @@ test.describe('Creating tickets', () => {
     const slug = await signInAsCustomer(page);
     await page.goto(`/${slug}/build`);
 
-    const form = page.getByRole('region', { name: 'Report a Bug' });
+    await page.getByRole('tab', { name: 'Report a Bug' }).click();
+    const form = page.getByRole('tabpanel', { name: 'Report a Bug' });
     await form.getByLabel('Title', { exact: true }).fill('E2E: login button does nothing');
     await form.getByRole('button', { name: 'Continue' }).click();
     await form.getByLabel('Step 1').fill('Open the login page');
@@ -181,13 +182,78 @@ test.describe('Creating tickets', () => {
 
     const slug = await signInAsCustomer(page);
     await page.goto(`/${slug}/build`);
-    const form = page.getByRole('region', { name: 'Request a Feature' });
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
     await form.getByLabel('Title', { exact: true }).fill('E2E: keep my text');
     await form.getByRole('button', { name: 'Continue' }).click();
     await form.getByRole('button', { name: 'Submit Feature Request' }).click();
 
     await expect(page.getByText('Failed to submit feature request. Please try again.')).toBeVisible({ timeout: 15_000 });
+    await expect(form.getByRole('alert')).toContainText('Failed to submit feature request');
     await expect(form.getByLabel('Title', { exact: true })).toHaveValue('E2E: keep my text');
+  });
+
+  test('one form at a time, by mouse or keyboard, and each keeps its draft', async ({ page }) => {
+    await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
+      { id: 'p-1', name: 'E2E One' },
+      { id: 'p-2', name: 'E2E Two' },
+    ]);
+    await mockJson(page, '**/functions/v1/issues/milestones?*', 'GET', []);
+    await mockJson(page, '**/functions/v1/issues/similar?*', 'GET', []);
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/build`);
+
+    const featureTab = page.getByRole('tab', { name: 'Request a Feature' });
+    const bugTab = page.getByRole('tab', { name: 'Report a Bug' });
+    const feature = page.getByRole('tabpanel', { name: 'Request a Feature' });
+    const bug = page.getByRole('tabpanel', { name: 'Report a Bug' });
+    await expect(featureTab).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+
+    await feature.getByLabel('Title', { exact: true }).fill('Draft feature');
+    await feature.getByRole('button', { name: 'Continue' }).click();
+    await feature.getByLabel('Description').first().click();
+    await page.keyboard.type('Draft description');
+    await feature.getByLabel('Criterion 1').fill('Draft criterion');
+    await feature.locator('input[type="file"]').setInputFiles({ name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    // Why it can't be sent yet.
+    await expect(feature.getByText('Choose a project to submit.')).toBeVisible();
+    await expect(feature.getByRole('button', { name: 'Submit Feature Request' })).toBeDisabled();
+
+    // Keyboard: one tab stop, arrows switch and move focus.
+    await featureTab.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(bugTab).toBeFocused();
+    await expect(bugTab).toHaveAttribute('aria-selected', 'true');
+    await expect(featureTab).toHaveAttribute('tabindex', '-1');
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    await expect(bug).toBeVisible();
+    // Bulk Import (features and bugs) is there with either form, and opens.
+    await page.getByRole('button', { name: 'Bulk Import' }).click();
+    await expect(page.getByRole('dialog', { name: 'Bulk Import' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await bug.getByLabel('Title', { exact: true }).fill('Draft bug');
+    await bug.getByRole('button', { name: 'Continue' }).click();
+    await bug.getByLabel('Step 1').fill('Draft step');
+
+    await featureTab.click();
+    await expect(feature.getByLabel('Title', { exact: true })).toHaveValue('Draft feature');
+    await expect(feature.getByText('Draft description')).toBeVisible();
+    await expect(feature.getByLabel('Criterion 1')).toHaveValue('Draft criterion');
+    await expect(feature.getByText('draft.txt')).toBeVisible();
+
+    await bugTab.click();
+    await expect(bug.getByLabel('Title', { exact: true })).toHaveValue('Draft bug');
+    await expect(bug.getByLabel('Step 1')).toHaveValue('Draft step');
+
+    // Phones: no sideways scroll with either form.
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const tab of [featureTab, bugTab]) {
+        await tab.click();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      }
+    }
   });
 });
 
