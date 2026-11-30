@@ -53,6 +53,10 @@ function getMilestoneBarColor(m: Milestone): string {
   return MILESTONE_STATUS_COLOR[m.status] ?? "bg-card/50";
 }
 
+// Shorter than the cycle's column, the same for projects and releases so they
+// line up.
+const BAR_WIDTH = "w-3/5";
+
 type ProjectCycleBarsProps = {
   projectName: string;
   // The cycles the project has tickets in.
@@ -63,8 +67,8 @@ type ProjectCycleBarsProps = {
 };
 
 // A project row's bars: one per cycle with tickets of the project, with or
-// without releases. One neutral color (a project has no status per cycle),
-// stronger for the current one. They sit over the row's own button, so only
+// without releases. Gray (a project has no status per cycle), lighter for the
+// current one, and taller than its releases' bars. They sit over the row's own button, so only
 // the bars take clicks; elsewhere it's still the row.
 export function ProjectCycleBars({
   projectName,
@@ -76,7 +80,7 @@ export function ProjectCycleBars({
   if (cycleIds.size === 0) return null;
   return (
     <div
-      className="pointer-events-none relative z-10 grid gap-px px-2 pb-2 sm:flex-1 sm:gap-0.5 sm:p-0"
+      className="pointer-events-none relative z-10 grid gap-px sm:flex-1 sm:gap-0.5"
       style={{ gridTemplateColumns: `repeat(${buckets.length || 1}, minmax(0, 1fr))` }}
     >
       {buckets.map((bucket) => {
@@ -93,12 +97,13 @@ export function ProjectCycleBars({
                   onClick={() => onCycleClick(bucket.key)}
                   aria-pressed={isSelected}
                   aria-label={`View ${projectName} issues in ${bucket.label}`}
-                  className="pointer-events-auto group/bar flex h-8 cursor-pointer items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="pointer-events-auto group/bar flex h-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span
                     className={cn(
-                      "h-5 w-full rounded-md transition-colors",
-                      bucket.isActive ? "bg-slate-600 group-hover/bar:bg-slate-700" : "bg-slate-400 group-hover/bar:bg-slate-500",
+                      "h-5 rounded-md transition-colors",
+                      BAR_WIDTH,
+                      bucket.isActive ? "bg-neutral-400 group-hover/bar:bg-neutral-300" : "bg-neutral-600 group-hover/bar:bg-neutral-500",
                       isSelected && "ring-2 ring-primary",
                     )}
                   />
@@ -145,8 +150,8 @@ export function MilestoneRow({
   onMilestoneClick,
 }: MilestoneRowProps) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md transition-colors sm:flex-row sm:items-center sm:gap-4">
-      <div className="w-full shrink-0 sm:w-[25ch]">
+    <div className="flex flex-col rounded-md transition-colors sm:flex-row sm:items-center">
+      <div className="w-full shrink-0 pl-6 pr-3 sm:w-[25ch]">
         {data.name && (
           <button
             type="button"
@@ -158,8 +163,8 @@ export function MilestoneRow({
             <Badge
               variant="outline"
               className={cn(
-                "max-w-full min-w-0 rounded-sm bg-card/90 px-3 py-1 smalltext font-semibold text-card-foreground transition-colors hover:bg-card",
-                isWholeMilestoneSelected ? "border-primary" : "border-transparent",
+                "max-w-full min-w-0 rounded-sm bg-transparent px-2 py-0.5 smalltext font-medium text-foreground transition-colors hover:border-foreground/30",
+                isWholeMilestoneSelected ? "border-primary" : "border-border",
               )}
             >
               <span className="block min-w-0 truncate">{capitalizeFirst(data.name)}</span>
@@ -183,12 +188,13 @@ export function MilestoneRow({
                   <button
                     type="button"
                     onClick={() => onCycleClick(bucket.key)}
-                    className="h-8 relative cursor-pointer"
+                    className="flex h-8 cursor-pointer items-center justify-center"
                     aria-label={`View ${data.name || "release"} issues in ${bucket.label}`}
                   >
-                    <div
+                    <span
                       className={cn(
-                        "absolute inset-y-1 inset-x-0 rounded-md",
+                        "h-2.5 rounded-full",
+                        BAR_WIDTH,
                         isInRange ? getMilestoneBarColor(data) : "bg-transparent",
                         isSelected && "ring-2 ring-accent",
                       )}

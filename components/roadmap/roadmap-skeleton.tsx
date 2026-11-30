@@ -33,12 +33,17 @@ export function RoadmapSkeleton({ headerClassName }: Readonly<{ headerClassName?
             </div>
           </div>
           {["w-32", "w-40", "w-24"].map((width) => (
-            <div
-              key={width}
-              className="mb-1 flex h-[48px] items-center gap-2.5 rounded-lg border border-border bg-muted-foreground/10 px-3"
-            >
-              <Bar className="h-3.5 w-3.5 rounded-full" />
-              <Bar className={`h-4 ${width}`} />
+            <div key={width} className="mb-1 flex h-[48px] items-center">
+              <div className="w-[25ch] shrink-0">
+                <Bar className={`h-9 rounded-lg ${width}`} />
+              </div>
+              <div className="hidden flex-1 grid-cols-5 gap-0.5 sm:grid">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex justify-center">
+                    {i === 2 && <Bar className="h-5 w-3/5 rounded-md" />}
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
           <div className="mt-3 flex h-[42px] items-center">

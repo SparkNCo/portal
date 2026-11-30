@@ -45,13 +45,16 @@ interface TimelineHeaderProps {
 
 export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, className }: TimelineHeaderProps) {
   return (
-    <CardHeader className={cn("flex flex-row flex-wrap justify-between gap-2", className)}>
-      <CardTitle className="body font-semibold flex items-center gap-2 text-foreground">
-        <Map className="h-4 w-4 text-primary" />
-        Projects Timeline
-      </CardTitle>
+    <CardHeader className={cn("flex flex-row items-start justify-between gap-2", className)}>
+      <div className="min-w-0">
+        <CardTitle className="body font-semibold flex items-center gap-2 text-foreground">
+          <Map className="h-4 w-4 text-primary" />
+          Projects Timeline
+        </CardTitle>
+        <p className="mt-1 smalltext text-muted-foreground">Project releases and work across cycles</p>
+      </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           size="icon"
           variant="ghost"

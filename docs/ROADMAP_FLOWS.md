@@ -185,7 +185,7 @@ The UI calls milestones **"Releases"**; the code, the API and Linear keep the na
 
 #### The project's own bars — `ProjectCycleBars`
 
-Every project row, open or not and with or without releases, has one bar per cycle it has tickets in (canceled ones don't count): one neutral color, stronger for the current cycle. They come from `GET /roadmap?projectCycles={ids}&cycles={ids}` (`useProjectCycles`, `hooks/use-project-cycles.ts`), asked for the cycles on screen and apart from the rest, so if it fails the timeline just shows without them. Clicking one opens the project's tickets in that cycle; the rest of the row opens the whole project. There's no release count on the row.
+Every project row, open or not and with or without releases, has one bar per cycle it has tickets in (canceled ones don't count): gray, lighter for the current cycle, shorter than the column and taller than the releases' own bars. Only the project's title has the light background. They come from `GET /roadmap?projectCycles={ids}&cycles={ids}` (`useProjectCycles`, `hooks/use-project-cycles.ts`), asked for the cycles on screen and apart from the rest, so if it fails the timeline just shows without them. Clicking one opens the project's tickets in that cycle; the rest of the row opens the whole project. There's no release count on the row.
 
 #### Expanded view — `MilestoneRow`
 

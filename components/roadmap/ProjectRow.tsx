@@ -238,12 +238,7 @@ function ProjectHeader({
   }
 
   return (
-    <div
-      className={cn(
-        "relative flex w-full flex-col rounded-lg border bg-card/90 transition-colors hover:bg-card/75 sm:flex-row sm:items-center",
-        selected ? "border-primary" : "border-border",
-      )}
-    >
+    <div className="group/row relative flex w-full flex-col rounded-lg transition-colors hover:bg-foreground/5 sm:flex-row sm:items-center">
       {/* As wide as the column left of the cycles (TimelineBucketsHeader); its
           click area (after:) is the whole row, under the bars' own buttons. */}
       <button
@@ -268,22 +263,30 @@ function ProjectHeader({
             onOpenAllIssues();
           }
         }}
-        className="flex min-w-0 items-center gap-2.5 px-3 py-2.5 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary sm:w-[25ch] sm:shrink-0"
+        className="flex min-w-0 py-1.5 pr-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary sm:w-[25ch] sm:shrink-0"
         aria-expanded={isExpandable ? expanded : undefined}
         aria-label={ariaLabel}
       >
-        <div
-          className="h-3.5 w-3.5 shrink-0 rounded-full bg-muted"
-          style={projectColor ? { backgroundColor: projectColor } : undefined}
-          aria-hidden="true"
-        />
-        <h3 className="line-clamp-2 min-w-0 break-words smalltext font-semibold text-card-foreground">{projectName}</h3>
-        {isExpandable &&
-          (expanded ? (
-            <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          ))}
+        {/* Only the title has the light background. */}
+        <span
+          className={cn(
+            "flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border bg-card/90 px-3 py-1 transition-colors group-hover/row:bg-card",
+            selected ? "border-primary" : "border-transparent",
+          )}
+        >
+          <span
+            className="h-3.5 w-3.5 shrink-0 rounded-full bg-muted"
+            style={projectColor ? { backgroundColor: projectColor } : undefined}
+            aria-hidden="true"
+          />
+          <h3 className="line-clamp-2 min-w-0 break-words smalltext font-semibold text-card-foreground">{projectName}</h3>
+          {isExpandable &&
+            (expanded ? (
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            ))}
+        </span>
       </button>
       <ProjectCycleBars
         projectName={projectName}
