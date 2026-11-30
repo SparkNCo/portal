@@ -304,6 +304,9 @@ export type PriorityTasksProps = {
   emptyState?: ReactNode;
   /** The tickets are still being fetched: show placeholders, not "no issues". */
   loading?: boolean;
+  /** Search text (title or code) owned by the page, shared by several panels
+   * (Build). With it, even empty, the panel has no search box of its own. */
+  searchQuery?: string;
   /** How many buttons the page puts in the card's top-right corner (pin,
    * expand, drag…): the header leaves room for them, level with the title.
    * E.g. PagePanel's toolbar="inside", the Dashboard's pinned panels. */

@@ -7,7 +7,8 @@ import { SuggestedFeaturesRow } from "@/components/build/suggested-features-row"
 import { TICKET_PANEL_ICONS } from "@/components/client/ticket-panel-icons";
 import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, useState } from "react";
+import { Search } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { useUser } from "context/UserContext";
@@ -19,6 +20,7 @@ import { usePanelShowAll } from "@/hooks/use-user-layout";
 import type { Issue } from "@/components/client/issues.types";
 import { isClosedIssue } from "@/components/client/issues.types";
 import { safeDecodeURIComponent } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -49,20 +51,16 @@ function BuildTicketsPanel({
   loading,
   issues,
   slug,
+  searchQuery,
   onEditIssue,
-  openIssueId,
-  openIssueTab,
-  onDeepLinkClose,
 }: Readonly<{
   panelId: string;
   title: string;
   loading: boolean;
   issues: Issue[];
   slug: string;
+  searchQuery: string;
   onEditIssue: (issue: Issue) => void;
-  openIssueId: ReturnType<typeof useIssueDeepLink>["openIssueId"];
-  openIssueTab: ReturnType<typeof useIssueDeepLink>["openIssueTab"];
-  onDeepLinkClose: () => void;
 }>) {
   const showAll = usePanelShowAll("build", panelId);
   return (
@@ -93,9 +91,7 @@ function BuildTicketsPanel({
         reserveTopRight={1}
         expanded={showAll.expanded}
         onExpandedChange={showAll.set}
-        openIssueId={openIssueId}
-        openIssueTab={openIssueTab}
-        onDeepLinkClose={onDeepLinkClose}
+        searchQuery={searchQuery}
       />
     </PagePanel>
   );
@@ -113,10 +109,8 @@ function BuildPageContent() {
   const { profile } = useUser();
   const customerSlug = useCustomerSlug();
   // Deep link from a notification (see components/notifications/
-  // NotificationBell.tsx). If the issue isn't in any of this page's panels,
-  // the fallback query further down fetches that one issue directly by id
-  // and opens it in its own modal instead of silently landing here with
-  // nothing open.
+  // NotificationBell.tsx). Opened further down, by
+  // the page rather than by the panels.
   const { openIssueId, openIssueTab, clearDeepLink } = useIssueDeepLink();
   // Aliased — this page already has its own `selectedProject` state below
   // for the Linear sub-project filter buttons, a different concept.
@@ -133,6 +127,8 @@ function BuildPageContent() {
   const slug = customerSlug ?? urlSlug ?? profile?.linear_slug ?? developerProject ?? "";
 
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
+  // One search for every ticket panel.
+  const [search, setSearch] = useState("");
   const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
 
   // Linear's issues query has no pagination and caps at 100 results — fetching
@@ -228,13 +224,32 @@ function BuildPageContent() {
   // issue directly by id (same lookup EditIssueModal's "similar issue" hint
   // already uses) and open it in its own modal instead of leaving the deep
   // link a no-op.
-  const foundInPanels = panels.some((p) => p.issues.some((i: any) => matchesIssueRef(i, openIssueId)));
+  // The page opens it itself, once: the same ticket can be in several panels
+  // (a Business Review is also in "Recently Created"), and each would open its own modal.
+  const [linkedIssue, setLinkedIssue] = useState<Issue | null>(null);
+  const linkOpen = !!linkedIssue && matchesIssueRef(linkedIssue, openIssueId);
+  const inPanels: Issue | undefined = openIssueId
+    ? panels.flatMap((p) => p.issues).find((i: any) => matchesIssueRef(i, openIssueId))
+    : undefined;
   const fallbackIssue = useDeepLinkedIssueFallback({
     issueId: openIssueId,
     slug,
-    enabled: !!issuesData && !!doneData && !!everyIssueData && !foundInPanels,
+    enabled: !!issuesData && !!doneData && !!everyIssueData && !inPanels && !linkOpen,
     onUnavailable: clearDeepLink,
   });
+  const foundIssue: Issue | undefined = inPanels ?? fallbackIssue;
+
+  // Kept from when it was found, so a refetch that moves it to another panel
+  // doesn't close or reload the open modal.
+  useEffect(() => {
+    if (!openIssueId) {
+      setLinkedIssue(null);
+      return;
+    }
+    if (foundIssue) {
+      setLinkedIssue((prev) => (prev && matchesIssueRef(prev, openIssueId) ? prev : foundIssue));
+    }
+  }, [openIssueId, foundIssue]);
 
   return (
     <div className="min-h-screen">
@@ -248,28 +263,45 @@ function BuildPageContent() {
         <div className="-mx-4 sm:mx-0">
           <SuggestedFeaturesRow slug={slug} />
         </div>
-        {projects.length > 0 && (
-          <Select
-            value={selectedProject ?? ALL_PROJECTS_VALUE}
-            onValueChange={(value) =>
-              setSelectedProject(value === ALL_PROJECTS_VALUE ? null : value)
-            }
-          >
-            <SelectTrigger className="h-8 w-[200px] smalltext">
-              <SelectValue placeholder="All Projects" />
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
-                All Projects
-              </SelectItem>
-              {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="smalltext">
-                  {p.name}
+        {/* Filters every ticket panel below. */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {projects.length > 0 && (
+            <Select
+              value={selectedProject ?? ALL_PROJECTS_VALUE}
+              onValueChange={(value) =>
+                setSelectedProject(value === ALL_PROJECTS_VALUE ? null : value)
+              }
+            >
+              <SelectTrigger className="h-8 w-full sm:w-[200px] smalltext" aria-label="Filter by project">
+                <SelectValue placeholder="All Projects" />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
+                  All Projects
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id} className="smalltext">
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              aria-label="Search every panel by title or issue code"
+              placeholder="Search by title or code..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 bg-surface border-surface-line text-foreground smalltext shadow-none"
+            />
+          </div>
+        </div>
 
         {/* One per row, the full width: a single row of tickets until "View
             all" shows every one in several rows (kept per user). The pin
@@ -285,20 +317,20 @@ function BuildPageContent() {
               loading={loading}
               issues={inSelectedProject(issues)}
               slug={slug}
+              searchQuery={search}
               onEditIssue={setEditingIssue}
-              openIssueId={openIssueId}
-              openIssueTab={openIssueTab}
-              onDeepLinkClose={clearDeepLink}
             />
           ))}
         </div>
       </div>
 
-      {fallbackIssue && (
+      {linkedIssue && linkOpen && (
         <IssueDetailModal
-          issue={fallbackIssue}
+          key={linkedIssue.id}
+          issue={linkedIssue}
           slug={slug}
           onClose={clearDeepLink}
+          onEdit={isClosedIssue(linkedIssue) ? undefined : () => setEditingIssue(linkedIssue)}
           initialTab={openIssueTab}
         />
       )}
