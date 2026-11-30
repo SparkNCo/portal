@@ -178,7 +178,6 @@ test.describe('Developer — panels', () => {
 
   test('sidebar shows the correct nav items for a developer', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Developer' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Monitor' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Demos' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Chat' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Documents' })).toBeVisible();
@@ -238,20 +237,36 @@ test.describe('Developer — panels', () => {
     await expect(page).toHaveURL(new RegExp(`/${slug}/developer$`), { timeout: 20_000 });
   });
 
-  test("the initiative's dashboard is not available to developers", async ({ page }) => {
-    const slug = new URL(page.url()).pathname.split('/')[1];
-    await page.goto(`/${slug}/dashboard`);
-    await expect(page.getByText("That page isn't available for your role")).toBeVisible({ timeout: 20_000 });
-    await expect(page).toHaveURL(new RegExp(`/${slug}/developer$`), { timeout: 20_000 });
-  });
+  for (const page_ of ['dashboard', 'monitor']) {
+    test(`the initiative's ${page_} is not available to developers`, async ({ page }) => {
+      const slug = new URL(page.url()).pathname.split('/')[1];
+      await page.goto(`/${slug}/${page_}`);
+      await expect(page.getByText("That page isn't available for your role")).toBeVisible({ timeout: 20_000 });
+      await expect(page).toHaveURL(new RegExp(`/${slug}/developer$`), { timeout: 20_000 });
+    });
+  }
 
-  test('Monitor opens for the selected project, with no Pin to Dashboard buttons', async ({ page }) => {
-    const slug = new URL(page.url()).pathname.split('/')[1];
-    await page.getByRole('link', { name: 'Monitor' }).click();
-    await expect(page).toHaveURL(new RegExp(`/${slug}/monitor$`), { timeout: 20_000 });
-    await expect(page.getByRole('heading', { name: 'Monitor', level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('SDLC Metrics').first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
+  // Opens and minimizes the roadmap (kept per user), leaving it minimized.
+  test('the roadmap starts minimized and filters the tickets below by what is clicked', async ({ page }) => {
+    await expect(page.getByRole('link', { name: 'Monitor' })).toHaveCount(0);
+    const minimize = page.getByRole('button', { name: 'Minimize roadmap' });
+    const show = page.getByRole('button', { name: /^Projects Timeline/ });
+    await expect(show.or(minimize)).toBeVisible({ timeout: 20_000 });
+    if (await show.isVisible()) await show.click();
+
+    const project = page.getByRole('button', { name: /^(Expand .+|Show .+ tickets)$/ }).first();
+    await project.waitFor({ timeout: 20_000 });
+    await project.click();
+    const clear = page.getByRole('button', { name: /^Clear roadmap filter: / });
+    await expect(clear).toBeVisible();
+    // Its tickets are the page's own list, not a second one.
+    await expect(page.getByRole('button', { name: 'Close cycle details' })).toHaveCount(0);
+
+    await minimize.click();
+    await expect(show).toBeVisible();
+    await expect(clear).toBeVisible();
+    await clear.click();
+    await expect(clear).toHaveCount(0);
   });
 
   test('Build has no Pin to Dashboard buttons', async ({ page }) => {

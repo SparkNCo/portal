@@ -101,7 +101,7 @@ The project is never chosen through the prompt: the search is already limited to
 
 | Type | Opens |
 |---|---|
-| Issue | `/{slug}/monitor?ticket=SPA-456`: Monitor with the ticket's modal open, the same link as the modal's "Copy link". |
+| Issue | `/{slug}/monitor?ticket=SPA-456`: Monitor with the ticket's modal open, the same link as the modal's "Copy link". Developers (no Monitor, they ask from their own page) get `/{slug}/developer?ticket=…` |
 | Document | `/{slug}/documents` |
 | Test case | Not a link (test cases have no page of their own) |
 

@@ -58,7 +58,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - Upload and view documents.
 - Must agree to company policies on first login (Policy Approval Modal).
 
-**Sidebar:** Developer, Monitor, Build, Demos, Chat, Documents
+**Sidebar:** Developer, Build, Demos, Chat, Documents
 
 ---
 
@@ -828,7 +828,7 @@ User lands on /{slug}/developer
 
 ### Who sees it
 
-`customer`, `stakeholder`, `developer` (their assigned initiatives; no pin buttons) and `admin` (when previewing a customer).
+`customer`, `stakeholder`, and `admin` (when previewing a customer). Not in the developer sidebar.
 
 ### 7.1 Data loaded on mount
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { TimelineHeader, TimelineBucketsHeader } from "./TimelineHeader";
@@ -10,10 +10,10 @@ import { ProjectRow } from "./ProjectRow";
 import type { CycleSelection } from "./ProjectRow";
 import { PriorityTasks } from "@/components/client/priority-tasks";
 import { EditIssueModal } from "@/components/build/edit-issue-modal";
+import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import type { FilterState, Issue, IssueViewMode } from "@/components/client/issues.types";
-import { API_JSON_HEADERS } from "@/lib/api-headers";
 import type { ProjectGroupPaging } from "@/hooks/use-roadmap-data";
 import { CalendarRange, ChevronDown, ChevronRight, X } from "lucide-react";
 
@@ -89,6 +89,11 @@ type RoadmapTimelineProps = {
   // Extra classes for the card header (e.g. right padding, so buttons a
   // page puts in the card's top-right corner don't cover anything).
   headerClassName?: string;
+  // What's selected, when the page keeps it: the timeline then only selects
+  // (e.g. the Developer page, which filters its own tickets by it) and shows
+  // no ticket panel of its own. `label` names it ("Portal · Beta · #25").
+  selection?: CycleSelection | null;
+  onSelectionChange?: (selection: CycleSelection | null, label: string) => void;
 };
 
 function LoadMoreProjectsButton({
@@ -108,25 +113,6 @@ function LoadMoreProjectsButton({
       </Button>
     </div>
   );
-}
-
-function toIssue(issue: any): Issue {
-  return {
-    id: issue.id,
-    branchName: issue.identifier ?? issue.id,
-    title: issue.title ?? "Untitled",
-    priorityLabel: issue.priorityLabel ?? "Low",
-    state: issue.state,
-    description: issue.description ?? null,
-    // The roadmap's queries don't ask for label ids; cards tell them apart by it.
-    labels: issue.labels && {
-      nodes: (issue.labels.nodes ?? []).map((l: any) => ({ ...l, id: l.id ?? l.name })),
-    },
-    estimate: issue.estimate ?? null,
-    createdAt: issue.createdAt,
-    dueDate: issue.dueDate ?? null,
-    completedAt: issue.completedAt ?? null,
-  };
 }
 
 // Low -> High escalates through the orange family (lightest to most
@@ -190,14 +176,20 @@ export function RoadmapTimeline({
   completedPaging,
   upcomingPaging,
   headerClassName,
+  selection: controlledSelection,
+  onSelectionChange,
 }: RoadmapTimelineProps) {
   const queryClient = useQueryClient();
-  const [expandedProjects, setExpandedProjects] = useState<
-    Record<string, boolean>
-  >({});
+  // Shown again with something already selected (minimized meanwhile): its
+  // project starts open, so the selected release is in sight.
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() =>
+    controlledSelection ? { [controlledSelection.projectName]: true } : {},
+  );
   const [showCompleted, setShowCompleted] = useState(false);
   const [showUpcoming, setShowUpcoming] = useState(false);
-  const [selection, setSelection] = useState<CycleSelection | null>(null);
+  const [ownSelection, setOwnSelection] = useState<CycleSelection | null>(null);
+  const isControlled = !!onSelectionChange;
+  const selection = isControlled ? (controlledSelection ?? null) : ownSelection;
   const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [priorityFilters, setPriorityFilters] = useState<string[]>([]);
@@ -228,6 +220,15 @@ export function RoadmapTimeline({
       (a, b) => a.start.getTime() - b.start.getTime(),
     );
   }, [rawCycles]);
+
+  const setSelection = (next: CycleSelection | null) => {
+    if (!onSelectionChange) {
+      setOwnSelection(next);
+      return;
+    }
+    const cycle = next?.cycleKey ? allBuckets.find((b) => b.key === next.cycleKey)?.label : null;
+    onSelectionChange(next, [next?.projectName, next?.milestoneName, cycle].filter(Boolean).join(" · "));
+  };
 
   const WINDOW_SIZE = 5; // 2 before + current + 2 after
 
@@ -338,58 +339,8 @@ export function RoadmapTimeline({
     [selection, buckets],
   );
 
-  // Builds the query for GET /roadmap: a specific cycle when one was
-  // clicked, or — when a project/milestone was clicked directly — every
-  // issue under it with no cycle restriction at all (the edge function
-  // branches on cycleId's absence to fetch that way, and milestoneId takes
-  // priority over projectId there since a milestone already implies one
-  // project). Milestone is always forwarded to the network — it used to be a
-  // client-side filter over the project's own (paginated, first: 25) fetch,
-  // but that silently showed "no issues" for any milestone whose issues
-  // hadn't happened to load onto that first page yet. A dedicated
-  // milestone-scoped Linear query doesn't have that gap.
-  function buildIssuesParams(sel: CycleSelection, after?: string | null) {
-    const params = new URLSearchParams();
-    if (sel.cycleKey) params.set("cycleId", sel.cycleKey);
-    if (sel.milestoneId) params.set("milestoneId", sel.milestoneId);
-    if (sel.projectId) params.set("projectId", sel.projectId);
-    if (after) params.set("after", after);
-    return params;
-  }
-
-  // Fetches the real, complete set of issues in the clicked cycle/milestone
-  // (or, with neither selected, the whole project) directly from Linear
-  // (team-wide) rather than pooling whatever happened to already be loaded
-  // via project milestones. Under the "roadmap" key on purpose: a status or
-  // priority change in the ticket modals refreshes every query under it, so
-  // these cards show the change without reloading the page.
-  const cycleIssuesQuery = useInfiniteQuery({
-    queryKey: [
-      "roadmap",
-      slug,
-      "issues",
-      selection?.cycleKey ?? null,
-      selection?.projectId ?? null,
-      selection?.milestoneId ?? null,
-    ],
-    queryFn: async ({ pageParam }) => {
-      const params = buildIssuesParams(selection!, pageParam);
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`,
-        { headers: API_JSON_HEADERS },
-      );
-      if (!res.ok) throw new Error("Failed to fetch cycle issues");
-      return res.json();
-    },
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage: any) =>
-      lastPage?.pageInfo?.hasNextPage ? (lastPage.pageInfo.endCursor ?? null) : null,
-    enabled: !!selection,
-  });
-  const cycleIssues: Issue[] = useMemo(
-    () => (cycleIssuesQuery.data?.pages ?? []).flatMap((page: any) => (page?.nodes ?? []).map(toIssue)),
-    [cycleIssuesQuery.data],
-  );
+  // Not fetched here when the page shows the tickets itself.
+  const { issues: cycleIssues, query: cycleIssuesQuery } = useRoadmapIssues(slug, isControlled ? null : selection);
 
   // A different selection starts without the previous one's filters (a
   // refresh of the same one keeps them). The search is the ticket panel's
@@ -623,7 +574,7 @@ export function RoadmapTimeline({
       {/* The Developer page's ticket panel, with the tickets of what was
           clicked on the timeline. Keyed by it: another selection starts with
           an empty search and no ticket open. */}
-      {selection && (
+      {selection && !isControlled && (
         <div
           key={`${selection.cycleKey ?? ""}|${selection.projectId ?? ""}|${selection.milestoneId ?? ""}`}
           className="relative"

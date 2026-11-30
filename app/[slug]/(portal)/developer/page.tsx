@@ -11,7 +11,7 @@ import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { LogHoursModal } from "@/components/developer/log-hours-modal";
 import { MyHoursModal } from "@/components/developer/my-hours-modal";
 import { Button } from "@/components/components/ui/button";
-import { Clock, History, RefreshCw } from "lucide-react";
+import { Clock, History, RefreshCw, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUser } from "context/UserContext";
 import { useSelectedProject } from "@/lib/selected-project-context";
@@ -21,6 +21,9 @@ import { safeDecodeURIComponent } from "@/lib/utils";
 import { AskProject } from "@/components/dashboard/ask-project";
 import { useState, useEffect, Suspense } from "react";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
+import { DeveloperRoadmap } from "@/components/developer/developer-roadmap";
+import type { CycleSelection } from "@/components/roadmap/ProjectRow";
+import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { fetchIssues, fetchPoliciesStatus } from "../dashboard/page";
@@ -130,10 +133,29 @@ function DeveloperDashboardContent() {
     ...new Set(allIssues.map((i: any) => i.priorityLabel).filter(Boolean)),
   ] as string[];
 
-  const projectIssues = selectedProject
+  const initiativeIssues = selectedProject
     ? allIssues.filter((i: any) => i._project === selectedProject)
     : allIssues;
 
+  // What's picked on the roadmap (a project, a release or a cycle of either)
+  // filters the list. Tied to the initiative it was picked in, so switching
+  // initiative drops it.
+  const [roadmapPick, setRoadmapPick] = useState<{
+    initiative: string;
+    selection: CycleSelection;
+    label: string;
+  } | null>(null);
+  const roadmapFilter = roadmapPick && roadmapPick.initiative === selectedProject ? roadmapPick : null;
+  const roadmapIssues = useRoadmapIssues(selectedProject ?? "", roadmapFilter?.selection ?? null, true);
+
+  // Its open tickets, as this page's own list has them (cycle, project, last
+  // update). One that isn't in it (the list is capped) still shows.
+  const initiativeIssueById = new Map(initiativeIssues.map((i: any) => [i.id, i]));
+  const projectIssues: any[] = roadmapFilter
+    ? roadmapIssues.issues
+        .filter((i) => !isClosedIssue(i))
+        .map((i) => initiativeIssueById.get(i.id) ?? { ...i, _project: selectedProject })
+    : initiativeIssues;
 
   const PRIORITY_ORDER = ["Urgent", "High", "Medium", "Low", "No priority"];
 
@@ -155,13 +177,24 @@ function DeveloperDashboardContent() {
     ? cycleFiltered.filter((i: any) => selectedPriorities.includes(i.priorityLabel))
     : cycleFiltered;
 
-  // A ticket link (?ticket=SPA-123&tab=…): copied links open on Monitor (see
-  // issueShareUrl), but ones to this page, or redirected here, work too.
-  // Opened from the list when it's on screen, else looked up by number in
-  // this initiative.
+  // A ticket link (?ticket=SPA-123&tab=…): developers have no Monitor, so a
+  // copied link sends them here (see issueShareUrl). Opened from the list
+  // when it's on screen, else looked up by number in this initiative.
   const { openIssueId, openIssueTab, clearDeepLink } = useIssueDeepLink();
   // "View all" kept per user (portal.user_layout).
   const showAll = usePanelShowAll("developer", "developer_tasks");
+
+  // Nothing to list because of the roadmap, not of the other filters.
+  let roadmapEmptyState: React.ReactNode;
+  if (roadmapFilter && roadmapIssues.query.isError) {
+    roadmapEmptyState = (
+      <p className="smalltext text-destructive p-2">Couldn't load the tickets of {roadmapFilter.label}.</p>
+    );
+  } else if (roadmapFilter && projectIssues.length === 0) {
+    roadmapEmptyState = (
+      <p className="smalltext text-muted-foreground italic p-2">No open tickets in {roadmapFilter.label}.</p>
+    );
+  }
 
   const visibleIssues = [...priorityFiltered].sort((a: any, b: any) => {
     if (sortBy === "priority")
@@ -248,6 +281,19 @@ function DeveloperDashboardContent() {
           </div>
         )}
 
+        {selectedProject && (
+          <div className="-mx-4 sm:mx-0">
+            <DeveloperRoadmap
+              key={selectedProject}
+              slug={selectedProject}
+              selection={roadmapFilter?.selection ?? null}
+              onSelectionChange={(selection, label) =>
+                setRoadmapPick(selection ? { initiative: selectedProject, selection, label } : null)
+              }
+            />
+          </div>
+        )}
+
         <div className="-mx-4 sm:mx-0 overflow-x-hidden">
           {projects.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border/40 p-10 text-center">
@@ -261,7 +307,8 @@ function DeveloperDashboardContent() {
             </div>
           ) : (
             <PriorityTasks
-              loading={issuesLoading}
+              loading={issuesLoading || (!!roadmapFilter && roadmapIssues.loading)}
+              emptyState={roadmapEmptyState}
               issuesData={visibleIssues}
               filterState={filterState}
               onOpenChat={() => {}}
@@ -285,7 +332,12 @@ function DeveloperDashboardContent() {
                   size="sm"
                   variant="outline"
                   className="h-7 smalltext gap-1.5"
-                  onClick={() => void refetchIssues()}
+                  onClick={() => {
+                    void refetchIssues();
+                    if (roadmapFilter) {
+                      void roadmapIssues.query.refetch();
+                    }
+                  }}
                   disabled={issuesFetching}
                   title="Refresh tickets"
                   aria-label="Refresh tickets"
@@ -293,6 +345,20 @@ function DeveloperDashboardContent() {
                   <RefreshCw className={`h-3 w-3 ${issuesFetching ? "animate-spin" : ""}`} aria-hidden="true" />
                   <span className="hidden sm:inline">{issuesFetching && !issuesLoading ? "Refreshing…" : "Refresh"}</span>
                 </Button>
+                {/* Also the way to drop it with the roadmap minimized. */}
+                {roadmapFilter && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 min-w-0 max-w-full smalltext gap-1.5 border-primary/40 text-primary"
+                    onClick={() => setRoadmapPick(null)}
+                    title={`Roadmap: ${roadmapFilter.label}. Click to show every ticket`}
+                    aria-label={`Clear roadmap filter: ${roadmapFilter.label}`}
+                  >
+                    <span className="truncate">{roadmapFilter.label}</span>
+                    <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </Button>
+                )}
                 </>
               }
             />
@@ -328,11 +394,12 @@ function DeveloperDashboardContent() {
           issue={editingIssue}
           slug={(editingIssue as any)._project ?? projects[0]?.clientName ?? ""}
           onClose={() => setEditingIssue(null)}
-          onSaved={() =>
+          onSaved={() => {
             queryClient.invalidateQueries({
               queryKey: ["linear-issues-developer", projects.map((p) => p.clientName)],
-            })
-          }
+            });
+            queryClient.invalidateQueries({ queryKey: ["roadmap"] });
+          }}
         />
       )}
 

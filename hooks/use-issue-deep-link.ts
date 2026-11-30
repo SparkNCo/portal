@@ -109,8 +109,9 @@ export function useDeepLinkedIssueFallback({
 
 // The link the detail modal's "Copy link" button copies (SPA-500 / SPA-600):
 // the initiative's Monitor page with the ticket's number and `tab`, e.g.
-// /acme/monitor?ticket=SPA-123&tab=decisions. Monitor opens it,
-// for every role. Someone signed
+// /acme/monitor?ticket=SPA-123&tab=decisions. Monitor opens it; developers,
+// who have no Monitor, are sent to their Developer page with the same
+// ticket (the portal layout carries `ticket` / `tab` over). Someone signed
 // out logs in first and comes back to it (AuthGate); the initiative's access
 // check and the fallback above decide whether it opens.
 export function issueShareUrl(origin: string, slug: string, ticketCode: string, tab?: IssueDetailTab) {

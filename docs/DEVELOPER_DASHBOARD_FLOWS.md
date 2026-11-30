@@ -43,6 +43,14 @@ Same as the client dashboard: fetches the number of unanswered decisions per iss
 
 ---
 
+## Roadmap
+
+Above the tickets, the **Projects Timeline** (`components/developer/developer-roadmap.tsx`; the same `RoadmapTimeline` as Monitor, which developers don't have). It starts minimized, only fetches once opened, and whether it's open is kept per user (`user_layout`, `developer:roadmap`).
+
+Clicking a project, a release or a cycle of either **filters the page's own tickets** by it, on top of the search and the other filters: no second list. A chip next to Refresh names it and clears it, also with the roadmap minimized; switching initiative drops it. All of the selection's tickets are loaded (`useRoadmapIssues`, `hooks/use-roadmap-issues.ts`), and like the rest of the list only the open ones show (not Approved or Done).
+
+---
+
 ## Policy Approval Modal
 
 When the dashboard loads, it checks whether the developer has agreed to the company policies via `GET /agreePolicies/check?user_id={id}`. If the response returns `approved: false`, a **blocking modal** appears immediately over the dashboard.
@@ -160,7 +168,7 @@ User lands on /{slug}/developer
           │
           ├── AuthGate checks Supabase session → if invalid, redirect to /
           │
-          ├── Sidebar renders with developer nav (Developer, Monitor, Build, Demos, Chat, Documents)
+          ├── Sidebar renders with developer nav (Developer, Build, Demos, Chat, Documents)
           │
           ├── profile.assignment_id[] resolved
           │     → projects list built [ { clientName, slug }, ... ]
@@ -226,4 +234,4 @@ allIssues (merged, Done removed, sorted by question count)
 | `components/ui/PolicyApprovalModal.tsx` | Blocking policy agreement modal shown on first access |
 | `context/UserContext.tsx` | Provides `profile` including `assignment_id[]` |
 
-> The developer sidebar also has **Monitor**, **Build**, **Demos** and **Documents** (`/{slug}/monitor`, `/{slug}/build`, `/{slug}/demos`, `/{slug}/documents`) — each scoped to the initiative in the URL. See `app/docs/BUILD_AND_BUGS_FLOWS.md` and `app/docs/DEMOS_FLOWS.md`.
+> The developer sidebar also has **Build**, **Demos** and **Documents** (`/{slug}/build`, `/{slug}/demos`, `/{slug}/documents`) — each scoped to the initiative in the URL. See `app/docs/BUILD_AND_BUGS_FLOWS.md` and `app/docs/DEMOS_FLOWS.md`.

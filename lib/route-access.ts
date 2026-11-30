@@ -28,9 +28,10 @@ const PAGE_ROLES: Record<string, string[]> = {
   // (and admins'): stakeholders view and approve, they don't manage the
   // account.
   settings: ["admin", "customer"],
-  // The client-facing overview page; developers work from their own
+  // The client-facing overview pages; developers work from their own
   // Developer page instead.
   dashboard: ["admin", "customer", "stakeholder"],
+  monitor: ["admin", "customer", "stakeholder"],
   // Connecting a client's own databases and querying them — admins only for now.
   query: ["admin"],
 };

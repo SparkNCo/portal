@@ -7,7 +7,7 @@
 
 ## Who sees this page
 
-The Roadmap is accessible to `customer`, `stakeholder`, `developer` (their assigned initiatives) and `admin` (when previewing a customer). It appears in the sidebar nav for those roles as **Monitor**. Developers get no pin buttons (they have no Dashboard), and can edit Code Coverage and Sonar Quality Gate once those have a value.
+The Roadmap is accessible to `customer`, `stakeholder`, and `admin` (when previewing a customer). It appears in the sidebar nav for those roles. Developers do not have a Roadmap link in their sidebar.
 
 The URL follows the pattern `/{clientName}/monitor`.
 

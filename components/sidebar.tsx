@@ -68,7 +68,6 @@ const clientNavItems = [
 // (see lib/developer-routes.ts).
 const developerNavItems = [
   { href: "developer", label: "Developer", icon: Code2 },
-  { href: "monitor", label: "Monitor", icon: Map },
   { href: "build", label: "Build", icon: Hammer },
   { href: "demos", label: "Demos", icon: Video },
   { href: "chat", label: "Chat", icon: MessageCircle },
