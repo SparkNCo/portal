@@ -228,7 +228,7 @@ The response contains two arrays:
 
 ### Filter bar
 
-Three controls let the user narrow the data:
+Under the title ("Cycle & Issue Metrics") and its subtitle, a panel holds the controls that narrow both charts:
 
 | Control | What it does |
 |---|---|
