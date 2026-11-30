@@ -2,7 +2,6 @@ import { cn, titleCase } from "@/lib/utils";
 import { Badge } from "../ui/badge";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Milestone, type MilestoneStatus } from "@/components/roadmap/roadmap-timeline";
-import type { ChainedMilestone } from "./ProjectRow";
 import { formatDate, type TimeBucket } from "./TimelineHeader";
 
 // Only the very first character gets capitalized — the rest of the name is
@@ -54,105 +53,72 @@ function getMilestoneBarColor(m: Milestone): string {
   return MILESTONE_STATUS_COLOR[m.status] ?? "bg-card/50";
 }
 
-// Most-urgent-first: if any milestone landing in this cycle bucket is
-// overdue, that should win over a merely "next" or "planned" one, etc. Only
-// shows completed's green when every milestone in the bucket is done.
-const MILESTONE_STATUS_PRIORITY: MilestoneStatus[] = [
-  "overdue",
-  "in-progress",
-  "next",
-  "planned",
-  "unstarted",
-  "completed",
-  "done",
-];
-
-function getBucketColor(milestonesInBucket: ChainedMilestone[]): string {
-  const statusesPresent = new Set(milestonesInBucket.map((m) => m.status));
-  const leadStatus = MILESTONE_STATUS_PRIORITY.find((s) => statusesPresent.has(s));
-  return leadStatus ? MILESTONE_STATUS_COLOR[leadStatus] : "bg-card/50";
-}
-
-type ProjectSummaryBarProps = {
+type ProjectCycleBarsProps = {
   projectName: string;
-  milestones: ChainedMilestone[];
+  // The cycles the project has tickets in.
+  cycleIds: Set<string>;
   buckets: TimeBucket[];
-  selectedCycleKey?: string | null;
+  selectedCycleKey: string | null;
   onCycleClick: (cycleKey: string) => void;
 };
 
-export function ProjectSummaryBar({
+// A project row's bars: one per cycle with tickets of the project, with or
+// without releases. One neutral color (a project has no status per cycle),
+// stronger for the current one. They sit over the row's own button, so only
+// the bars take clicks; elsewhere it's still the row.
+export function ProjectCycleBars({
   projectName,
-  milestones,
+  cycleIds,
   buckets,
   selectedCycleKey,
   onCycleClick,
-}: ProjectSummaryBarProps) {
+}: Readonly<ProjectCycleBarsProps>) {
+  if (cycleIds.size === 0) return null;
   return (
-    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-      <div className="hidden shrink-0 sm:block sm:w-[25ch]" />
-
-      <div
-        className="grid gap-px sm:flex-1 sm:gap-0.5"
-        style={{ gridTemplateColumns: `repeat(${buckets.length || 1}, minmax(0, 1fr))` }}
-      >
-        {buckets.map((bucket) => {
-          const milestonesInBucket = milestones.filter((m) => m.cycleIds.has(bucket.key));
-          const isInRange = milestonesInBucket.length > 0;
-          const isSelected = selectedCycleKey === bucket.key;
-
-          return (
-            <Tooltip.Provider key={bucket.key} delayDuration={150}>
-              <Tooltip.Root>
-                <Tooltip.Trigger asChild>
-                  <button
-                    type="button"
-                    onClick={() => onCycleClick(bucket.key)}
-                    className="h-8 relative cursor-pointer"
-                    aria-label={`View issues in ${bucket.label}`}
-                  >
-                    {isInRange && (
-                      <div
-                        className={cn(
-                          "absolute inset-y-2 inset-x-0 rounded-md",
-                          getBucketColor(milestonesInBucket),
-                          isSelected && "ring-2 ring-accent",
-                        )}
-                      />
+    <div
+      className="pointer-events-none relative z-10 grid gap-px px-2 pb-2 sm:flex-1 sm:gap-0.5 sm:p-0"
+      style={{ gridTemplateColumns: `repeat(${buckets.length || 1}, minmax(0, 1fr))` }}
+    >
+      {buckets.map((bucket) => {
+        if (!cycleIds.has(bucket.key)) {
+          return <div key={bucket.key} />;
+        }
+        const isSelected = selectedCycleKey === bucket.key;
+        return (
+          <Tooltip.Provider key={bucket.key} delayDuration={150}>
+            <Tooltip.Root>
+              <Tooltip.Trigger asChild>
+                <button
+                  type="button"
+                  onClick={() => onCycleClick(bucket.key)}
+                  aria-pressed={isSelected}
+                  aria-label={`View ${projectName} issues in ${bucket.label}`}
+                  className="pointer-events-auto group/bar flex h-8 cursor-pointer items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span
+                    className={cn(
+                      "h-5 w-full rounded-md transition-colors",
+                      bucket.isActive ? "bg-slate-600 group-hover/bar:bg-slate-700" : "bg-slate-400 group-hover/bar:bg-slate-500",
+                      isSelected && "ring-2 ring-primary",
                     )}
-                  </button>
-                </Tooltip.Trigger>
-
-                <Tooltip.Portal>
-                  <Tooltip.Content
-                    side="top"
-                    align="center"
-                    className="z-50 max-w-xs rounded-md bg-popover text-popover-foreground px-3 py-2 smalltext shadow-md"
-                  >
-                    <CycleTooltipHeader bucket={bucket} projectName={projectName} />
-                    {milestonesInBucket.length > 0 && (
-                      <div className="space-y-2">
-                        {milestonesInBucket.map((m) => (
-                          <div
-                            key={m?.projectName + m?.status}
-                            className="flex flex-col"
-                          >
-                            <span className="font-medium">{m.name}</span>
-                            <span className="smalltext text-popover-foreground/60">
-                              {titleCase(m.status)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <Tooltip.Arrow className="fill-popover" />
-                  </Tooltip.Content>
-                </Tooltip.Portal>
-              </Tooltip.Root>
-            </Tooltip.Provider>
-          );
-        })}
-      </div>
+                  />
+                </button>
+              </Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content
+                  side="top"
+                  align="center"
+                  className="z-50 max-w-xs rounded-md bg-popover text-popover-foreground px-3 py-2 smalltext shadow-md"
+                >
+                  <CycleTooltipHeader bucket={bucket} projectName={projectName} />
+                  <span>Has tickets in this cycle</span>
+                  <Tooltip.Arrow className="fill-popover" />
+                </Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        );
+      })}
     </div>
   );
 }

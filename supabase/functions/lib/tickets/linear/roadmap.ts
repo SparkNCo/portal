@@ -13,6 +13,7 @@ import {
   PROJECT_ISSUES_QUERY,
   PROJECT_TEAM_QUERY,
   PROJECTS_QUERY,
+  PROJECT_CYCLES_QUERY,
   TEAM_CYCLES_QUERY,
 } from "./roadmapQueries.ts";
 
@@ -68,6 +69,30 @@ export function linearRoadmap(customer: TicketCustomer | null) {
 
       const cyclesData = await linearRequest(TEAM_CYCLES_QUERY, { teamId });
       return cyclesData?.team?.cycles ?? EMPTY_PAGE;
+    },
+
+    // { projectId: ids of the given cycles it has tickets in }. Canceled
+    // tickets aren't work, so they don't count.
+    async projectCycles(projectIds: string[], cycleIds: string[]) {
+      const found: Record<string, Set<string>> = {};
+      let after: string | null = null;
+      do {
+        const data = await linearRequest(PROJECT_CYCLES_QUERY, {
+          filter: {
+            project: { id: { in: projectIds } },
+            cycle: { id: { in: cycleIds } },
+            state: { type: { neq: "canceled" } },
+          },
+          after,
+        });
+        for (const issue of data?.issues?.nodes ?? []) {
+          if (issue.project?.id && issue.cycle?.id) {
+            (found[issue.project.id] ??= new Set()).add(issue.cycle.id);
+          }
+        }
+        after = data?.issues?.pageInfo?.hasNextPage ? data.issues.pageInfo.endCursor : null;
+      } while (after);
+      return Object.fromEntries(Object.entries(found).map(([id, cycles]) => [id, [...cycles]]));
     },
 
     // A cycle clicked: its issues, optionally narrowed to a project and/or milestone.

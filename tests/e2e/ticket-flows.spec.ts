@@ -503,3 +503,68 @@ test.describe('Acceptance testing (UAT)', () => {
     });
   });
 });
+
+// ── Projects Timeline: a project's own bars ──────────────────────────────────
+
+test.describe('Projects Timeline', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const cycles = [1, 2, 3, 4, 5].map((n) => ({
+    id: `cy-${n}`,
+    number: n,
+    startsAt: new Date(Date.now() + (n - 3) * 14 * day - 7 * day).toISOString(),
+    endsAt: new Date(Date.now() + (n - 3) * 14 * day + 7 * day).toISOString(),
+    isActive: n === 3,
+  }));
+  const node = (id: string, name: string) => ({ id, name, targetDate: null, status: { name: 'In Progress', color: '#f00' }, projectMilestones: { nodes: [] } });
+
+  async function mockRoadmap(page: Page, projectCycles: 'ok' | 'fail', asked: string[]) {
+    await page.route(/\/functions\/v1\/roadmap\/?\?/, (route, request) => {
+      const params = new URL(request.url()).searchParams;
+      const answer = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (params.has('projectCycles')) {
+        return projectCycles === 'fail' ? answer({ error: 'down' }, 500) : answer({ 'pr-1': ['cy-2', 'cy-3'] });
+      }
+      if (params.get('cycleId')) {
+        asked.push(`${params.get('cycleId')} ${params.get('projectId')} ${params.get('milestoneId')}`);
+        return answer({ nodes: [], pageInfo: { hasNextPage: false, endCursor: null } });
+      }
+      const active = params.get('group') === 'active';
+      return answer({
+        initiative: { id: 'i', projects: { nodes: active ? [node('pr-1', 'E2E Busy'), node('pr-2', 'E2E Idle')] : [], pageInfo: { hasNextPage: false } } },
+        cycles: { nodes: active ? cycles : [], pageInfo: { hasNextPage: false } },
+      });
+    });
+  }
+
+  test('a project without releases shows bars for the cycles it has tickets in, and one filters by it', async ({ page }) => {
+    const asked: string[] = [];
+    await mockRoadmap(page, 'ok', asked);
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/monitor`);
+
+    const bars = page.getByRole('button', { name: /^View E2E Busy issues in / });
+    await expect(bars).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /^View E2E Idle issues in / })).toHaveCount(0);
+    await expect(page.getByText(/^\d+ releases?$/)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'View E2E Busy issues in #3' }).click();
+    await expect(page.getByRole('button', { name: 'Close cycle details' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'View E2E Busy issues in #3' })).toHaveAttribute('aria-pressed', 'true');
+    expect(asked).toContain('cy-3 pr-1 null');
+
+    // The rest of the row still opens the whole project.
+    await page.getByRole('button', { name: /E2E Idle tickets$/ }).click();
+    await expect(page.getByRole('heading', { name: 'E2E Idle' }).nth(1)).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("the timeline still shows when the bars can't be loaded", async ({ page }) => {
+    await mockRoadmap(page, 'fail', []);
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/monitor`);
+    await expect(page.getByRole('heading', { name: 'E2E Busy' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /^View E2E Busy issues in / })).toHaveCount(0);
+  });
+});

@@ -163,11 +163,11 @@ The timeline's x-axis is a window of **5 cycles** at a time (2 before + the acti
 
 ### Project rows
 
-The UI calls milestones **"Releases"**; the code, the API and Linear keep the name milestone. Milestones are grouped by `projectName`. Each group renders as a **ProjectRow** with a header (project name, release count, Expand/Collapse toggle) and a row of cells — one per visible cycle column. A project with zero milestones still gets a row (backed by a placeholder milestone) so it isn't silently missing from the timeline.
+The UI calls milestones **"Releases"**; the code, the API and Linear keep the name milestone. Milestones are grouped by `projectName`. Each group renders as a **ProjectRow** with a header (project name, one neutral bar per cycle the project has tickets in, with or without releases, Expand/Collapse toggle) and a row of cells — one per visible cycle column. A project with zero milestones still gets a row (backed by a placeholder milestone) so it isn't silently missing from the timeline.
 
-#### Collapsed view — `ProjectSummaryBar`
+#### The project's own bars — `ProjectCycleBars`
 
-When collapsed (the default), each cycle cell is highlighted if **any** of the project's milestones have an issue that belongs to that cycle — determined by real cycle membership (`issue.cycle.id`) pulled from the milestone's own issue list, not by comparing date ranges (many milestones have no `targetDate` at all, so date math isn't reliable here). Hovering a highlighted cell shows a tooltip listing which milestone(s) fall in that cycle and their status. Clicking a cell opens the cycle drill-down panel (see below) scoped to the whole project.
+Every project row, open or not and with or without releases, has one bar per cycle it has tickets in (canceled ones don't count): one neutral color, stronger for the current cycle. They come from `GET /roadmap?projectCycles={ids}&cycles={ids}` (`useProjectCycles`, `hooks/use-project-cycles.ts`), asked for the cycles on screen and apart from the rest, so if it fails the timeline just shows without them. Clicking one opens the project's tickets in that cycle; the rest of the row opens the whole project. There's no release count on the row.
 
 #### Expanded view — `MilestoneRow`
 

@@ -146,6 +146,20 @@ query CycleIssues($cycleId: String!, $after: String, $filter: IssueFilter) {
 }
 `;
 
+// Which of these cycles each project has tickets in (the project rows' bars).
+// A flat list, so it doesn't multiply PROJECTS_QUERY's complexity.
+export const PROJECT_CYCLES_QUERY = `
+query ProjectCycles($filter: IssueFilter, $after: String) {
+  issues(first: 250, filter: $filter, after: $after) {
+    nodes {
+      project { id }
+      cycle { id }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+`;
+
 // On project header click: every issue in the project. Same field shape as
 // the other issue queries so the results panel doesn't branch.
 export const PROJECT_ISSUES_QUERY = `

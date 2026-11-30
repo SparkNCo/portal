@@ -5,6 +5,7 @@ import { TicketError, type TicketCustomer } from "../errors.ts";
 import { jiraId, parseTicketId } from "../ids.ts";
 import type { RoadmapAdapter } from "../linear/roadmap.ts";
 import { jiraSession } from "./client.ts";
+import { sprintToCycle } from "./map.ts";
 import { GROUP_CATEGORY_ID, milestoneJql, roadmapCycle, roadmapIssue, roadmapProject, type RoadmapGroup } from "./roadmapMap.ts";
 
 const PROJECTS_PER_PAGE = 10;
@@ -85,6 +86,30 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
         throw err;
       }
       return asPage(sprints.map((s) => roadmapCycle(s, jira.customerId)), null);
+    },
+
+    // { projectId (epic): ids of the given cycles (sprints) it has tickets in }.
+    async projectCycles(projectIds: string[], cycleIds: string[]) {
+      const ctx = await jira.mapContext();
+      if (!ctx.sprintField) return {};
+      const keys = projectIds.map((id) => `"${nativeId(id)}"`).join(", ");
+      const sprints = cycleIds.map((id) => Number(nativeId(id).replace(/^sprint:/, ""))).filter(Number.isFinite);
+      if (sprints.length === 0) return {};
+      const issues = await jira.searchAll(
+        `parent in (${keys}) AND sprint in (${sprints.join(", ")})`,
+        ["parent", ctx.sprintField],
+        1000,
+      );
+      const wanted = new Set(cycleIds);
+      const found: Record<string, Set<string>> = {};
+      for (const issue of issues) {
+        const cycleId = sprintToCycle(issue.fields?.[ctx.sprintField], ctx.customerId)?.id;
+        const epic = issue.fields?.parent?.key;
+        if (epic && cycleId && wanted.has(cycleId)) {
+          (found[jiraId(jira.customerId, epic)] ??= new Set()).add(cycleId);
+        }
+      }
+      return Object.fromEntries(Object.entries(found).map(([id, cycles]) => [id, [...cycles]]));
     },
 
     async cycleIssues(cycleId: string, after: string | null, projectId: string | null, milestoneId: string | null) {

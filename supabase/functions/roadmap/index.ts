@@ -5,6 +5,8 @@
 //
 //   ?slug=&group=active|completed|upcoming[&projectsAfter=]
 //       → { initiative: { id, projects: { pageInfo, nodes } }, cycles }
+//   ?projectCycles={ids}&cycles={ids}
+//       → { projectId: [ids of those cycles it has tickets in] }
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
 //   ?milestoneId= | ?projectId= [&after=]           → issues of a milestone / project
 import { corsHeaders } from "../utils/headers.ts";
@@ -34,6 +36,16 @@ async function issues(searchParams: URLSearchParams) {
     return await (await roadmapForId(milestoneId)).milestoneIssues(milestoneId, after);
   }
   return await (await roadmapForId(projectId!)).projectIssues(projectId!, after);
+}
+
+const idList = (value: string | null) => (value ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+
+async function projectCycles(searchParams: URLSearchParams) {
+  const projectIds = idList(searchParams.get("projectCycles"));
+  const cycleIds = idList(searchParams.get("cycles"));
+  if (projectIds.length === 0 || cycleIds.length === 0) return {};
+  // One customer's projects: all from the same ticket system.
+  return await (await roadmapForId(projectIds[0])).projectCycles(projectIds, cycleIds);
 }
 
 async function projects(searchParams: URLSearchParams) {
@@ -72,6 +84,9 @@ Deno.serve(async (req) => {
 
   try {
     const { searchParams } = new URL(req.url);
+    if (searchParams.has("projectCycles")) {
+      return json(await projectCycles(searchParams));
+    }
     if (searchParams.get("cycleId") || searchParams.get("milestoneId") || searchParams.get("projectId")) {
       return json(await issues(searchParams));
     }

@@ -10,6 +10,7 @@ import { ProjectRow } from "./ProjectRow";
 import type { CycleSelection } from "./ProjectRow";
 import { PriorityTasks } from "@/components/client/priority-tasks";
 import { EditIssueModal } from "@/components/build/edit-issue-modal";
+import { useProjectCycles } from "@/hooks/use-project-cycles";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
@@ -278,8 +279,8 @@ export function RoadmapTimeline({
   // empty for it regardless of which window is showing. Those milestones
   // are dropped from the list entirely rather than shown as a permanently
   // blank row, but the project itself always stays — even if every one of
-  // its milestones gets filtered out, it still renders with "0 releases"
-  // (see ProjectRow's milestoneCount, which counts this filtered list).
+  // its milestones gets filtered out, it still renders, with nothing to expand
+  // into (see ProjectRow's isExpandable) but its own bars.
   const sortedProjectEntries = useMemo(
     () =>
       Object.entries(groupedMilestones)
@@ -337,6 +338,12 @@ export function RoadmapTimeline({
   const selectedBucket = useMemo(
     () => (selection ? buckets.find((b) => b.key === selection.cycleKey) ?? null : null),
     [selection, buckets],
+  );
+
+  const cyclesByProjectId = useProjectCycles(
+    slug,
+    Object.values(projectIdsByName),
+    buckets.map((b) => b.key),
   );
 
   // Not fetched here when the page shows the tickets itself.
@@ -429,6 +436,7 @@ export function RoadmapTimeline({
         projectId={projectIdsByName[projectName] ?? null}
         projectColor={projectColorByName[projectName]}
         milestones={milestones}
+        cycleIds={cyclesByProjectId[projectIdsByName[projectName] ?? ""] ?? []}
         buckets={buckets}
         expanded={!!expandedProjects[projectName]}
         onToggle={() =>
@@ -540,6 +548,10 @@ export function RoadmapTimeline({
                 })}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-4 pt-3 border-t border-border smalltext text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
+                    Project has tickets
+                  </span>
                   <span className="flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-full bg-success" />
                     Completed
