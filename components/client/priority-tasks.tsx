@@ -87,6 +87,7 @@ type IssueItemProps = {
   readonly hasUpdate: (issue: Issue) => boolean;
   readonly lightCard: boolean;
   readonly showProject: boolean;
+  readonly showDates: boolean;
 };
 
 const SCROLL_LIMIT = "max-h-[600px] overflow-y-auto";
@@ -203,6 +204,8 @@ function GridView({
           hasUpdate={item.hasUpdate(issue)}
           lightCard={item.lightCard}
           showProject={item.showProject}
+          dueDate={item.showDates ? issue.dueDate : undefined}
+          completedAt={item.showDates ? issue.completedAt : undefined}
         />
       ))}
     </div>
@@ -296,6 +299,9 @@ export function PriorityTasks({
   emptyState,
   loading = false,
   searchQuery,
+  subtitle,
+  footer,
+  showDates = false,
   reserveTopRight,
   icon,
   expanded: expandedProp,
@@ -378,6 +384,7 @@ export function PriorityTasks({
     hasUpdate: (issue) => hasUnseenUpdate(issue, profile?.email),
     lightCard,
     showProject,
+    showDates,
   };
 
   // Pages spanning multiple customers (the developer dashboard) don't pass a
@@ -473,6 +480,7 @@ export function PriorityTasks({
             </Button>
           </div>
         </div>
+        {subtitle && <p className="smalltext text-muted-foreground -mt-1">{subtitle}</p>}
         {(headerAction || (sortBy && onSortByChange) || hasFilterOptions(filterState) || activeFilters > 0 || onViewModeChange) && (
         <div className="flex items-center gap-2 flex-wrap">
           {headerAction}
@@ -517,7 +525,7 @@ export function PriorityTasks({
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                align="end"
+                align="start"
                 className="w-96 p-4 bg-background border-border text-foreground"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -545,6 +553,7 @@ export function PriorityTasks({
           scrollRef={scrollRef}
           {...itemProps}
         />
+        {footer}
       </CardContent>
       {modal}
     </Card>

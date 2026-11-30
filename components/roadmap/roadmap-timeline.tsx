@@ -1,26 +1,21 @@
 "use client";
 
-import { IssueSkeletons } from "@/components/client/issue-skeletons";
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TimelineHeader, TimelineBucketsHeader } from "./TimelineHeader";
 import type { TimeBucket } from "./TimelineHeader";
 import { ProjectRow } from "./ProjectRow";
 import type { CycleSelection } from "./ProjectRow";
-import { IssueDetailModal } from "@/components/client/issue-detail-modal";
+import { PriorityTasks } from "@/components/client/priority-tasks";
 import { EditIssueModal } from "@/components/build/edit-issue-modal";
-import { IssueCard } from "@/components/client/issue-cards";
-import { useIssueUpdateBadge } from "@/components/client/use-issue-update-badge";
-import { TaskFilterPanel, ActiveFilterChips } from "@/components/client/task-filter-panel";
-import { useUser } from "context/UserContext";
-import type { FilterState, Issue, IssueDetailTab } from "@/components/client/issues.types";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
+import { usePanelShowAll } from "@/hooks/use-user-layout";
+import type { FilterState, Issue, IssueViewMode } from "@/components/client/issues.types";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
 import type { ProjectGroupPaging } from "@/hooks/use-roadmap-data";
-import { X, Search, SlidersHorizontal, ChevronDown, ChevronRight } from "lucide-react";
+import { CalendarRange, ChevronDown, ChevronRight, X } from "lucide-react";
 
 export type MilestoneStatus =
   | "completed"
@@ -123,8 +118,14 @@ function toIssue(issue: any): Issue {
     priorityLabel: issue.priorityLabel ?? "Low",
     state: issue.state,
     description: issue.description ?? null,
-    labels: issue.labels,
+    // The roadmap's queries don't ask for label ids; cards tell them apart by it.
+    labels: issue.labels && {
+      nodes: (issue.labels.nodes ?? []).map((l: any) => ({ ...l, id: l.id ?? l.name })),
+    },
     estimate: issue.estimate ?? null,
+    createdAt: issue.createdAt,
+    dueDate: issue.dueDate ?? null,
+    completedAt: issue.completedAt ?? null,
   };
 }
 
@@ -191,22 +192,23 @@ export function RoadmapTimeline({
   headerClassName,
 }: RoadmapTimelineProps) {
   const queryClient = useQueryClient();
-  const { profile } = useUser();
-  const { hasUnseenUpdate, unseenUpdateTab } = useIssueUpdateBadge();
   const [expandedProjects, setExpandedProjects] = useState<
     Record<string, boolean>
   >({});
   const [showCompleted, setShowCompleted] = useState(false);
   const [showUpcoming, setShowUpcoming] = useState(false);
   const [selection, setSelection] = useState<CycleSelection | null>(null);
-  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
-  // Opened from a card with an unseen update: the tab it was made in.
-  const [selectedTab, setSelectedTab] = useState<IssueDetailTab | null>(null);
   const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
-  const [issueSearch, setIssueSearch] = useState("");
   const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [priorityFilters, setPriorityFilters] = useState<string[]>([]);
-  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+  // Remembered in this browser; a grid by default.
+  const [viewMode, setViewMode] = useStoredChoice<IssueViewMode>("roadmap-tickets-view", "grid", [
+    "grid",
+    "board",
+    "list",
+  ]);
+  // "View all" kept per user (portal.user_layout).
+  const showAll = usePanelShowAll("monitor", "roadmap_issues");
 
   // Every project in an initiative typically shares one team, so cycles from
   // all of them are pooled into a single deduped, chronological list.
@@ -384,16 +386,15 @@ export function RoadmapTimeline({
       lastPage?.pageInfo?.hasNextPage ? (lastPage.pageInfo.endCursor ?? null) : null,
     enabled: !!selection,
   });
-  const cycleIssues: any[] = useMemo(
-    () => (cycleIssuesQuery.data?.pages ?? []).flatMap((page: any) => page?.nodes ?? []),
+  const cycleIssues: Issue[] = useMemo(
+    () => (cycleIssuesQuery.data?.pages ?? []).flatMap((page: any) => (page?.nodes ?? []).map(toIssue)),
     [cycleIssuesQuery.data],
   );
-  const cycleIssuesLoading = cycleIssuesQuery.isLoading;
 
   // A different selection starts without the previous one's filters (a
-  // refresh of the same one keeps them).
+  // refresh of the same one keeps them). The search is the ticket panel's
+  // own, cleared by its key.
   useEffect(() => {
-    setIssueSearch("");
     setStatusFilters([]);
     setPriorityFilters([]);
   }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId]);
@@ -401,7 +402,7 @@ export function RoadmapTimeline({
   const availableStatuses = useMemo(
     () =>
       sortByFixedOrder(
-        Array.from(new Set(cycleIssues.map((i) => i.state?.name).filter(Boolean))),
+        Array.from(new Set(cycleIssues.map((i) => i.state?.name).filter((s) => !!s))) as string[],
         stateOrder,
       ),
     [cycleIssues],
@@ -409,25 +410,43 @@ export function RoadmapTimeline({
   const availablePriorities = useMemo(
     () =>
       sortByFixedOrder(
-        Array.from(new Set(cycleIssues.map((i) => i.priorityLabel).filter(Boolean))),
+        Array.from(new Set<string>(cycleIssues.map((i) => i.priorityLabel).filter(Boolean))),
         priorityOrder,
       ),
     [cycleIssues],
   );
 
-  const visibleIssues = cycleIssues.filter((issue) => {
-    if (statusFilters.length > 0 && !statusFilters.includes(issue.state?.name)) return false;
-    if (priorityFilters.length > 0 && !priorityFilters.includes(issue.priorityLabel)) return false;
-    if (issueSearch.trim()) {
-      const q = issueSearch.toLowerCase();
-      const matchesTitle = issue.title?.toLowerCase().includes(q);
-      const matchesIdentifier = issue.identifier?.toLowerCase().includes(q);
-      if (!matchesTitle && !matchesIdentifier) return false;
+  // The ticket panel's texts: what was clicked on the timeline.
+  let selectionTitle = "";
+  let selectionSubtitle = "";
+  let selectionEmptyText = "";
+  if (selection) {
+    if (selectedBucket) {
+      const start = selectedBucket.start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const end = selectedBucket.end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      selectionTitle = `${selectedBucket.label} · ${start} – ${end}`;
+      selectionSubtitle = "All issues in this cycle";
+      selectionEmptyText = "No issues in this cycle.";
+    } else if (selection.milestoneName) {
+      selectionTitle = selection.milestoneName;
+      selectionSubtitle = "Every issue in this release, across all cycles";
+      selectionEmptyText = "No issues in this release.";
+    } else {
+      selectionTitle = selection.projectName;
+      selectionSubtitle = "Every issue in this project, across all cycles";
+      selectionEmptyText = "No issues found.";
     }
-    return true;
-  });
+    selectionSubtitle += ` · opened from ${selection.projectName}`;
+    if (selection.milestoneName) {
+      selectionSubtitle += ` · ${selection.milestoneName}`;
+    }
+  }
 
-  const activeFilters = statusFilters.length + priorityFilters.length;
+  const filteredIssues = cycleIssues.filter(
+    (issue) =>
+      (statusFilters.length === 0 || statusFilters.includes(issue.state?.name ?? "")) &&
+      (priorityFilters.length === 0 || priorityFilters.includes(issue.priorityLabel)),
+  );
 
   const cycleIssuesFilterState: FilterState = {
     selectedStatuses: statusFilters,
@@ -601,162 +620,59 @@ export function RoadmapTimeline({
         </CardContent>
       </Card>
 
+      {/* The Developer page's ticket panel, with the tickets of what was
+          clicked on the timeline. Keyed by it: another selection starts with
+          an empty search and no ticket open. */}
       {selection && (
-        <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
-          <CardContent className="pt-4">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="body font-semibold">
-                  {selectedBucket ? (
-                    <>
-                      {selectedBucket.label}
-                      <span className="ml-2 smalltext font-normal text-muted-foreground">
-                        {selectedBucket.start.toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                        })}{" "}
-                        –{" "}
-                        {selectedBucket.end.toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </>
-                  ) : (
-                    selection.milestoneName ?? selection.projectName
-                  )}
-                </h3>
-                <p className="smalltext text-muted-foreground">
-                  {selectedBucket
-                    ? "All issues in this cycle"
-                    : selection.milestoneName
-                      ? "Every issue in this release, across all cycles"
-                      : "Every issue in this project, across all cycles"}
-                  {" · opened from "}
-                  {selection.projectName}
-                  {selection.milestoneName ? ` · ${selection.milestoneName}` : ""}
-                </p>
-              </div>
-              {/* Not on mobile — tapping the project/milestone again closes it there. */}
-              <button
-                type="button"
-                onClick={() => setSelection(null)}
-                className="hidden sm:inline-flex text-muted-foreground hover:text-foreground transition-colors"
-                aria-label="Close cycle details"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {cycleIssuesLoading ? (
-              <IssueSkeletons view="grid" count={3} />
-            ) : cycleIssues.length === 0 ? (
-              <p className="smalltext text-muted-foreground">
-                {selectedBucket
-                  ? "No issues in this cycle."
-                  : selection.milestoneName
-                    ? "No issues in this release."
-                    : "No issues found."}
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-col gap-2 mb-2 sm:flex-row sm:items-center sm:flex-wrap">
-                  <div className="relative flex-1 sm:max-w-[220px]">
-                    <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                    <Input
-                      type="text"
-                      aria-label="Search by title or ID"
-                      placeholder="Search by title or ID..."
-                      value={issueSearch}
-                      onChange={(e) => setIssueSearch(e.target.value)}
-                      className="h-7 pl-8 smalltext"
-                    />
-                  </div>
-                  {(availableStatuses.length > 0 || availablePriorities.length > 0) && (
-                    <Popover open={filterPopoverOpen} onOpenChange={setFilterPopoverOpen}>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 smalltext gap-1.5 relative"
-                        >
-                          <SlidersHorizontal className="h-3 w-3" />
-                          Filter
-                          {activeFilters > 0 && (
-                            <span className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
-                              {activeFilters}
-                            </span>
-                          )}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        align="start"
-                        className="w-96 p-4 bg-background border-border text-foreground"
-                      >
-                        <TaskFilterPanel
-                          filterState={cycleIssuesFilterState}
-                          activeFilters={activeFilters}
-                        />
-                      </PopoverContent>
-                    </Popover>
-                  )}
+        <div
+          key={`${selection.cycleKey ?? ""}|${selection.projectId ?? ""}|${selection.milestoneId ?? ""}`}
+          className="relative"
+        >
+          <button
+            type="button"
+            onClick={() => setSelection(null)}
+            className="absolute top-[15px] right-3 z-10 rounded-md p-1.5 text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Close cycle details"
+            title="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <PriorityTasks
+            loading={cycleIssuesQuery.isLoading}
+            issuesData={filteredIssues}
+            filterState={cycleIssuesFilterState}
+            onEditIssue={setEditingIssue}
+            title={selectionTitle}
+            icon={CalendarRange}
+            subtitle={selectionSubtitle}
+            slug={slug}
+            showDates
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            expanded={showAll.expanded}
+            onExpandedChange={showAll.set}
+            reserveTopRight={1}
+            emptyState={
+              cycleIssues.length === 0 ? (
+                <p className="smalltext text-muted-foreground p-2">{selectionEmptyText}</p>
+              ) : undefined
+            }
+            footer={
+              cycleIssuesQuery.hasNextPage && (
+                <div className="flex justify-center mt-3">
+                  <button
+                    type="button"
+                    onClick={() => cycleIssuesQuery.fetchNextPage()}
+                    disabled={cycleIssuesQuery.isFetching}
+                    className="smalltext px-3 py-1.5 rounded-md border border-border bg-muted/40 text-muted-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    {cycleIssuesQuery.isFetchingNextPage ? "Loading..." : "Load more issues"}
+                  </button>
                 </div>
-
-                {activeFilters > 0 && (
-                  <div className="mb-4">
-                    <ActiveFilterChips filterState={cycleIssuesFilterState} />
-                  </div>
-                )}
-
-                {visibleIssues.length === 0 ? (
-                  <p className="smalltext text-muted-foreground">
-                    No issues match the current filters.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {visibleIssues.map((issue: any, i: number) => (
-                      <IssueCard
-                        key={issue.id ?? i}
-                        issue={toIssue(issue)}
-                        onOpen={() => {
-                          setSelectedTab(unseenUpdateTab(issue, profile?.email));
-                          setSelectedIssue(toIssue(issue));
-                        }}
-                        onEdit={() => setEditingIssue(toIssue(issue))}
-                        dueDate={issue.dueDate}
-                        completedAt={issue.completedAt}
-                        hasUpdate={hasUnseenUpdate(issue, profile?.email)}
-                        lightCard
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {cycleIssuesQuery.hasNextPage && (
-                  <div className="flex justify-center mt-3">
-                    <button
-                      type="button"
-                      onClick={() => cycleIssuesQuery.fetchNextPage()}
-                      disabled={cycleIssuesQuery.isFetching}
-                      className="smalltext px-3 py-1.5 rounded-md border border-border bg-muted/40 text-muted-foreground hover:bg-muted disabled:opacity-50"
-                    >
-                      {cycleIssuesQuery.isFetchingNextPage ? "Loading..." : "Load more issues"}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
-      )}
-      {selectedIssue && (
-        <IssueDetailModal
-          issue={selectedIssue}
-          slug={slug}
-          onClose={() => setSelectedIssue(null)}
-          initialTab={selectedTab ?? undefined}
-        />
+              )
+            }
+          />
+        </div>
       )}
       {editingIssue && (
         <EditIssueModal

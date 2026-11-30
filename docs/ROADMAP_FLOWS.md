@@ -188,11 +188,11 @@ Clicking any cycle cell (project-level or milestone-level) opens a panel below t
 
 - **Pagination:** "Load more issues" appends the next page via the cursor Linear returns (`pageInfo.endCursor`/`hasNextPage`).
 - **Search + filters:** a text search (title or identifier) plus status and priority pill filters, all client-side over whatever's currently loaded — options are derived from the loaded issues themselves, so only statuses/priorities actually present in this cycle show up as filter buttons.
-- **Issue cards** show identifier, type icon (from labels), priority badge, title, estimate, status badge, other labels, assignee, due date, and completed date.
+- **Same panel as the Developer page** (`PriorityTasks`, `components/client/priority-tasks.tsx`): grid, board or list (remembered in the browser), search, filters and "View all" (kept per user). Cards also show the due and completed dates (`showDates`).
 
 ### Opening an issue from the timeline
 
-Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). A **pencil/edit button** on each card (new alongside the drill-down rework) opens `EditIssueModal` directly instead, and on save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
+Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). The **pencil** in that modal (open tickets only; cards have none) opens `EditIssueModal`, and on save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
 
 ---
 

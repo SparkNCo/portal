@@ -21,6 +21,7 @@ import { safeDecodeURIComponent } from "@/lib/utils";
 import { AskProject } from "@/components/dashboard/ask-project";
 import { useState, useEffect, Suspense } from "react";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { fetchIssues, fetchPoliciesStatus } from "../dashboard/page";
 import type { Issue, IssueViewMode } from "@/components/client/issues.types";
@@ -31,30 +32,6 @@ function capitalize(value: string) {
 }
 
 const NO_CYCLE_LABEL = "No cycle";
-
-// A small per-browser preference (falls back to `initial` when storage is
-// unavailable or holds something unexpected).
-function useStoredChoice<T extends string>(key: string, initial: T, allowed: readonly T[]) {
-  const [value, setValue] = useState<T>(initial);
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(key) as T | null;
-      if (stored && allowed.includes(stored)) setValue(stored);
-    } catch {
-      // Storage unavailable — keep the default.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const update = (next: T) => {
-    setValue(next);
-    try {
-      localStorage.setItem(key, next);
-    } catch {
-      // Not remembered, still applied.
-    }
-  };
-  return [value, update] as const;
-}
 
 // Reads a ticket link's params (useIssueDeepLink), which needs a Suspense
 // boundary around it.
