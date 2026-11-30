@@ -1,7 +1,7 @@
 "use client";
 import { Header } from "@/components/headerDashboard";
+import { RoadmapSkeleton } from "@/components/roadmap/roadmap-skeleton";
 import { RoadmapTimeline } from "@/components/roadmap/roadmap-timeline";
-import { Loader2 } from "lucide-react";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { useQuery } from "@tanstack/react-query";
@@ -93,12 +93,7 @@ export default function RoadmapPage() {
             <PinButton panelId="roadmap_timeline" inline />
           </div>
           <div>
-            {isLoading && (
-              <div className="w-full flex items-center justify-center py-16 text-muted-foreground">
-                <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                Loading roadmap…
-              </div>
-            )}
+            {isLoading && <RoadmapSkeleton headerClassName="pr-16" />}
             {!isLoading && error && (
               <p className="p-6 text-destructive">Failed to load roadmap</p>
             )}

@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Loader2, Map } from "lucide-react";
+import { ChevronDown, ChevronUp, Map } from "lucide-react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { RoadmapSkeleton } from "@/components/roadmap/roadmap-skeleton";
 import { RoadmapTimeline } from "@/components/roadmap/roadmap-timeline";
 import type { CycleSelection } from "@/components/roadmap/ProjectRow";
 import { useRoadmapData } from "@/hooks/use-roadmap-data";
@@ -59,14 +60,7 @@ function OpenRoadmap({ slug, selection, onSelectionChange }: Props) {
   const { isLoading, error, milestones, projectNames, onLoadMoreProjects, ...roadmap } = useRoadmapData(slug);
 
   if (isLoading) {
-    return (
-      <Card className="flex min-h-24 items-center justify-center bg-surface border-transparent sm:border-surface-line rounded-none sm:rounded-xl px-6">
-        <p className="flex items-center smalltext text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
-          Loading roadmap…
-        </p>
-      </Card>
-    );
+    return <RoadmapSkeleton headerClassName="pr-16" />;
   }
   if (error) {
     return (

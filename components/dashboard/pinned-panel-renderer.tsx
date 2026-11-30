@@ -4,6 +4,7 @@ import { isClosedIssue } from "@/components/client/issues.types";
 import type { ReactNode } from "react";
 import { ProgressPieChart } from "@/components/client/progress-pie-chart";
 import { SoftwareKPIs } from "@/components/roadmap/software-kpis";
+import { RoadmapSkeleton } from "@/components/roadmap/roadmap-skeleton";
 import { RoadmapTimeline } from "@/components/roadmap/roadmap-timeline";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
 import { PriorityTasks } from "@/components/client/priority-tasks";
@@ -363,7 +364,15 @@ function RoadmapTimelinePinned({
     onLoadMoreProjects,
     completedPaging,
     upcomingPaging,
+    isLoading,
   } = useRoadmapData(slug);
+  if (isLoading) {
+    return (
+      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
+        <RoadmapSkeleton />
+      </PinnedPanelShell>
+    );
+  }
   return (
     <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
       <RoadmapTimeline
