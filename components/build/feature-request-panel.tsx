@@ -7,6 +7,8 @@ import { Paperclip } from "lucide-react";
 import { BulkImportDialog } from "@/components/build/bulk-import-dialog";
 import { Button } from "@/components/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { ReleaseNumberWarning } from "@/components/shared/release-number-warning";
+import { releaseNumber } from "@/lib/releases";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { useUser } from "context/UserContext";
 import {
@@ -98,6 +100,8 @@ export function FeatureRequestPanel({
   const [selectedMilestoneId, setSelectedMilestoneId] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Non-empty: the "no release number" modal is open.
+  const [unnumberedReleases, setUnnumberedReleases] = useState<string[]>([]);
 
   const { data: projects = [], isLoading: projectsLoading } = useQuery({
     queryKey: ["projects", slug],
@@ -212,11 +216,25 @@ export function FeatureRequestPanel({
 
   function handleSubmit() {
     if (!title.trim() || missingProject) return;
+    // Asked first: a release without a number isn't in any release card.
+    const release = milestones.find((m) => m.id === selectedMilestoneId);
+    if (release && !releaseNumber(release.name)) {
+      setUnnumberedReleases([release.name]);
+      return;
+    }
     mutation.mutate();
   }
 
   return (
     <div className="min-w-0 space-y-4">
+      <ReleaseNumberWarning
+        releaseNames={unnumberedReleases}
+        onCancel={() => setUnnumberedReleases([])}
+        onConfirm={() => {
+          setUnnumberedReleases([]);
+          mutation.mutate();
+        }}
+      />
       <BulkImportDialog
         slug={slug}
         projects={projects}

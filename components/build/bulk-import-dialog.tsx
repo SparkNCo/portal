@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Bug,
@@ -29,6 +29,8 @@ import { useUser } from "context/UserContext";
 import { ExpandableDialogChrome } from "@/components/shared/expandable-dialog-chrome";
 import { ListItemsField, MilestoneField, PriorityField, ProjectField } from "@/components/shared/issue-form-fields";
 import { SimilarIssuesHint, plainSearchText } from "@/components/shared/similar-issues-hint";
+import { ReleaseNumberWarning } from "@/components/shared/release-number-warning";
+import { releaseNumber } from "@/lib/releases";
 import { fetchMilestones, isProjectRequired, postCreateIssue, rememberLastProject } from "@/lib/issues-api";
 import {
   MAX_BULK_NOTES_CHARS,
@@ -140,6 +142,9 @@ export function BulkImportDialog({
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [index, setIndex] = useState(0);
   const [creating, setCreating] = useState(false);
+  // Non-empty: the "no release number" modal is open.
+  const [unnumberedReleases, setUnnumberedReleases] = useState<string[]>([]);
+  const queryClient = useQueryClient();
   // Which inline "are you sure?" is showing.
   const [confirming, setConfirming] = useState<"start-over" | "reanalyze" | null>(null);
 
@@ -236,6 +241,42 @@ export function BulkImportDialog({
   const createdCount = rows.filter((r) => r.status === "created").length;
   const failedCount = rows.filter((r) => r.include && r.status === "failed").length;
 
+  // The picked releases whose title doesn't start with a number. The names
+  // come from each project's list (drafts not opened yet haven't loaded it);
+  // if it can't be loaded, there's nothing to warn about.
+  async function findUnnumberedReleases(): Promise<string[]> {
+    const withRelease = pendingRows.filter((r) => r.projectId && r.milestoneId);
+    const names = await Promise.all(
+      withRelease.map(async (row) => {
+        try {
+          const releases = await queryClient.fetchQuery({
+            queryKey: ["milestones", row.projectId],
+            queryFn: () => fetchMilestones(row.projectId),
+            staleTime: 5 * 60 * 1000,
+          });
+          const name = releases.find((m) => m.id === row.milestoneId)?.name;
+          return name && !releaseNumber(name) ? name : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return [...new Set(names.filter((n): n is string => !!n))];
+  }
+
+  // Asked first when a release has no number, like the one-ticket forms.
+  async function handleCreateClick() {
+    if (!pendingRows.length || missingProject || missingTitle) return;
+    setCreating(true);
+    const unnumbered = await findUnnumberedReleases();
+    setCreating(false);
+    if (unnumbered.length > 0) {
+      setUnnumberedReleases(unnumbered);
+      return;
+    }
+    await handleCreate();
+  }
+
   async function handleCreate() {
     if (!pendingRows.length || missingProject || missingTitle) return;
     setCreating(true);
@@ -322,6 +363,15 @@ export function BulkImportDialog({
   const tooLong = notes.length > MAX_BULK_NOTES_CHARS;
 
   return (
+    <>
+    <ReleaseNumberWarning
+      releaseNames={unnumberedReleases}
+      onCancel={() => setUnnumberedReleases([])}
+      onConfirm={() => {
+        setUnnumberedReleases([]);
+        void handleCreate();
+      }}
+    />
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* A column that doesn't scroll itself: header on top, the middle
           scrolls, the footer stays below it (a sticky footer inside the
@@ -499,7 +549,7 @@ export function BulkImportDialog({
                         </button>
                       )}
                       <Button
-                        onClick={handleCreate}
+                        onClick={handleCreateClick}
                         disabled={!pendingRows.length || missingProject || missingTitle || creating}
                         className="bg-primary text-primary-foreground hover:bg-primary/90"
                       >
@@ -514,6 +564,7 @@ export function BulkImportDialog({
         )}
       </DialogContent>
     </Dialog>
+    </>
   );
 }
 

@@ -322,6 +322,52 @@ test.describe('Creating tickets', () => {
     await expect(page.getByRole('option', { name: 'E2E Release' })).toBeVisible();
   });
 
+  for (const kind of ['Request a Feature', 'Report a Bug'] as const) {
+    test(`${kind}: a release without a number asks first, and can be created anyway`, async ({ page }) => {
+      const created: Captured[] = [];
+      await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [{ id: 'p-1', name: 'E2E Project' }]);
+      await mockJson(page, '**/functions/v1/issues/milestones?*', 'GET', [
+        { id: 'r-1', name: '2.1: Numbered', targetDate: null },
+        { id: 'r-2', name: 'Free Offer', targetDate: null },
+      ]);
+      await mockJson(page, '**/functions/v1/issues/similar?*', 'GET', []);
+      await mockJson(page, '**/functions/v1/issues/create', 'POST', { issue: { id: 'new-1', identifier: 'E2E-301' } }, created);
+      const slug = await signInAsCustomer(page);
+      await page.goto(`/${slug}/build`);
+      await page.getByRole('tab', { name: kind }).click();
+
+      const form = page.getByRole('tabpanel', { name: kind });
+      const send = async (release: string) => {
+        await form.getByLabel('Title', { exact: true }).fill('E2E: release number');
+        const more = form.getByRole('button', { name: 'Continue' });
+        if (await more.isVisible()) await more.click();
+        await form.getByLabel(/^Release/).click();
+        await page.getByRole('option', { name: release }).click();
+        await form.getByRole('button', { name: /^Submit/ }).click();
+      };
+      const modal = page.getByRole('alertdialog');
+
+      await send('Free Offer');
+      await expect(modal).toContainText('This release has no number');
+      await expect(modal).toContainText('Free Offer');
+      await modal.getByRole('button', { name: 'Go back' }).click();
+      await expect(modal).toHaveCount(0);
+      expect(created).toHaveLength(0);
+
+      await form.getByRole('button', { name: /^Submit/ }).click();
+      await modal.getByRole('button', { name: 'Create anyway' }).click();
+      await expect(page.getByText(/E2E-301/)).toBeVisible({ timeout: 15_000 });
+      expect(created).toHaveLength(1);
+      expect(created[0]!.body.projectMilestoneId).toBe('r-2');
+
+      // With a number: straight away.
+      await send('2.1: Numbered');
+      await expect.poll(() => created.length).toBe(2);
+      await expect(modal).toHaveCount(0);
+      expect(created[1]!.body.projectMilestoneId).toBe('r-1');
+    });
+  }
+
   test('one form at a time, by mouse or keyboard, and each keeps its draft', async ({ page }) => {
     await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
       { id: 'p-1', name: 'E2E One' },
