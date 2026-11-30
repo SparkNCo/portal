@@ -622,7 +622,7 @@ function DraftCard({
   wide: boolean;
   onChange: (patch: Partial<DraftRow>) => void;
 }>) {
-  const { data: milestones = [] } = useQuery({
+  const { data: milestones = [], isLoading: milestonesLoading, isError: milestonesFailed } = useQuery({
     queryKey: ["milestones", row.projectId],
     queryFn: () => fetchMilestones(row.projectId),
     enabled: !!row.projectId,
@@ -771,6 +771,8 @@ function DraftCard({
             milestones={milestones}
             value={row.milestoneId}
             onValueChange={(milestoneId) => onChange({ milestoneId })}
+            loading={milestonesLoading}
+            failed={milestonesFailed}
           />
         ) : (
           <div className="hidden sm:block" />

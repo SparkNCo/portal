@@ -122,10 +122,14 @@ export function MilestoneField({
   milestones,
   value,
   onValueChange,
+  loading,
+  failed,
 }: {
   milestones: { id: string; name: string; targetDate: string | null }[];
   value: string;
   onValueChange: (value: string) => void;
+  loading?: boolean;
+  failed?: boolean;
 }) {
   const id = useId();
   return (
@@ -139,6 +143,8 @@ export function MilestoneField({
         milestones={milestones}
         value={value}
         onValueChange={onValueChange}
+        loading={loading}
+        failed={failed}
       />
     </div>
   );

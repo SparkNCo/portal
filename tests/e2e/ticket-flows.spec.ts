@@ -289,6 +289,39 @@ test.describe('Creating tickets', () => {
     await expectPanels(names);
   });
 
+  test('the release picker is disabled for a project without releases', async ({ page }) => {
+    await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
+      { id: 'p-none', name: 'E2E No releases' },
+      { id: 'p-some', name: 'E2E With releases' },
+    ]);
+    await page.route('**/functions/v1/issues/milestones?*', (route, request) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(request.url().includes('p-some') ? [{ id: 'r-1', name: 'E2E Release', targetDate: null }] : []),
+      }),
+    );
+    await mockJson(page, '**/functions/v1/issues/similar?*', 'GET', []);
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/build`);
+
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
+    await form.getByLabel('Title', { exact: true }).fill('E2E: releases');
+    await form.getByRole('button', { name: 'Continue' }).click();
+    const release = form.getByLabel(/^Release/);
+
+    await form.getByLabel('Project').click();
+    await page.getByRole('option', { name: 'E2E No releases' }).click();
+    await expect(release).toContainText('No releases for this project');
+    await expect(release).toBeDisabled();
+
+    await form.getByLabel('Project').click();
+    await page.getByRole('option', { name: 'E2E With releases' }).click();
+    await expect(release).toBeEnabled();
+    await release.click();
+    await expect(page.getByRole('option', { name: 'E2E Release' })).toBeVisible();
+  });
+
   test('one form at a time, by mouse or keyboard, and each keeps its draft', async ({ page }) => {
     await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
       { id: 'p-1', name: 'E2E One' },

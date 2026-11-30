@@ -110,7 +110,7 @@ export function BugReportPanel({ slug }: { slug: string }) {
     if (pick) setSelectedProjectId(pick);
   }, [projects, selectedProjectId, slug, profile?.id]);
 
-  const { data: milestones = [] } = useQuery({
+  const { data: milestones = [], isLoading: milestonesLoading, isError: milestonesFailed } = useQuery({
     queryKey: ["milestones", selectedProjectId],
     queryFn: () => fetchMilestones(selectedProjectId),
     enabled: !!selectedProjectId,
@@ -271,6 +271,8 @@ export function BugReportPanel({ slug }: { slug: string }) {
                   milestones={milestones}
                   value={selectedMilestoneId}
                   onValueChange={setSelectedMilestoneId}
+                  loading={milestonesLoading}
+                  failed={milestonesFailed}
                 />
               )}
 
