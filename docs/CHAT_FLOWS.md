@@ -121,7 +121,7 @@ A chat with messages the user hasn't seen shows an orange dot and a bold title i
 There is no separate "last read" data. Every chat message already leaves each recipient **one unread bell notification per chat** (`portal.notifications` → `portal.events` with `object_type = 'chat'` and `object_id` = the chat's id: a `portal.chats` id on Realtime, the group's guid on CometChat — written by the `notify_chat_message` trigger and the `cometchat` webhook). So:
 
 - **Unread** = the user has an unread chat notification for that chat (`useUnreadChats`, kept live with a Postgres Changes subscription on the user's notifications).
-- **Reading** = the chat being open marks that notification read (`useMarkOpenChatRead`) — on opening it, and again if a message arrives while it's open. That also clears it from the bell; conversely, clearing it in the bell ("Clear all") clears the dot.
+- **Reading** = the chat being open marks that notification read (`useMarkOpenChatRead`) — on opening it, and again if a message arrives while it's open. That also clears it from the bell; conversely, clearing it in the bell ("Mark all as read") clears the dot.
 - The same applies to a ticket's chat tab (`IssueRealtimeChat` / `IssueGroupChat`): reading the chat there marks it read.
 
 It's an indicator, not a message count (there's one notification per chat, however many messages). Direct chats with the AI agent aren't tracked and are hidden while the Unread filter is on. The sender never gets a notification for their own message, so their own chat never shows as unread to them.

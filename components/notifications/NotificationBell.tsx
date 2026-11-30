@@ -4,8 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { toast } from "sonner";
 import {
   Bell,
+  CheckCheck,
+  Loader2,
   MessageCircle,
   AtSign,
   CornerUpLeft,
@@ -371,12 +374,15 @@ function AllNotificationsModal({
   open,
   onOpenChange,
   onOpen,
+  onMarkAllRead,
   isAdmin,
   startTab = "unread",
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onOpen: (n: Notification) => void;
+  // Resolves to whether it was saved.
+  readonly onMarkAllRead: () => Promise<boolean>;
   readonly isAdmin: boolean;
   // Tab the modal opens on; "seen" when there's nothing unread.
   readonly startTab?: NotificationsTab;
@@ -384,6 +390,7 @@ function AllNotificationsModal({
   const [all, setAll] = useState<Notification[]>([]);
   const [chatSlugs, setChatSlugs] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
   const [query, setQuery] = useState("");
   const [customerFilter, setCustomerFilter] = useState(ALL_CUSTOMERS);
   const [typeFilter, setTypeFilter] = useState(ALL_TYPES);
@@ -469,6 +476,16 @@ function AllNotificationsModal({
   // Only worth a filter with more than one type to tell apart.
   const showTypeFilter = typeOptions.length > 1;
 
+  const handleMarkAllRead = async () => {
+    setMarkingAll(true);
+    const saved = await onMarkAllRead();
+    setMarkingAll(false);
+    // Only the unread ones go: they may have switched to Seen meanwhile.
+    if (saved) {
+      setAll((prev) => prev.filter((n) => n.read));
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -491,14 +508,35 @@ function AllNotificationsModal({
           {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </button>
         <div className="flex-shrink-0 border-b px-4 pt-4 pb-3 pr-12 lg:pr-20">
-          <DialogTitle className="text-lg font-semibold">
-            All notifications
-            {!loading && (
-              <span className="ml-2 smalltext font-normal text-card/70">
-                {all.length} {tab === "seen" ? "seen" : "unread"}
-              </span>
+          <div className="flex items-center justify-between gap-3">
+            <DialogTitle className="text-lg font-semibold">
+              All notifications
+              {!loading && (
+                <span className="ml-2 smalltext font-normal text-card/70">
+                  {all.length} {tab === "seen" ? "seen" : "unread"}
+                </span>
+              )}
+            </DialogTitle>
+            {/* Every unread one, whatever the search and filters show. Just
+                the icon on phones, where the title takes the row. */}
+            {tab === "unread" && !loading && all.length > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                disabled={markingAll}
+                aria-label="Mark all as read"
+                title={isFiltering ? "Mark all as read (every unread one, not just these)" : "Mark all as read"}
+                className="inline-flex flex-shrink-0 items-center gap-1.5 smalltext font-medium text-card/70 hover:text-primary transition-colors disabled:opacity-50"
+              >
+                {markingAll ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span className="max-sm:hidden">Mark all as read</span>
+              </button>
             )}
-          </DialogTitle>
+          </div>
           {/* Every role: Unread, or Seen to find one they already opened. */}
           <div role="tablist" aria-label="Notification status" className="mt-3 -mb-3 flex gap-4">
               {(["unread", "seen"] as const).map((t) => (
@@ -655,6 +693,14 @@ export function NotificationBell() {
     );
   };
 
+  const handleMarkAllRead = async () => {
+    const saved = await markAllAsRead();
+    if (!saved) {
+      toast.error("Couldn't mark notifications as read. Please try again.");
+    }
+    return saved;
+  };
+
   const isSmallScreen = useIsSmallScreen();
   const hasNotifications = !loading && notifications.length > 0;
   const isAdmin = profile?.role === "admin";
@@ -681,6 +727,7 @@ export function NotificationBell() {
       open={seeAllOpen}
       onOpenChange={setSeeAllOpen}
       onOpen={handleOpen}
+      onMarkAllRead={handleMarkAllRead}
       isAdmin={isAdmin}
       startTab={totalUnreadCount === 0 ? "seen" : "unread"}
     />
@@ -698,9 +745,14 @@ export function NotificationBell() {
     </button>
   );
 
-  const clearAllButton = (
-    <button onClick={markAllAsRead} className="smalltext text-popover-foreground/70 hover:text-primary">
-      Clear all
+  const markAllReadButton = (
+    <button
+      type="button"
+      onClick={handleMarkAllRead}
+      className="inline-flex items-center gap-1.5 smalltext text-popover-foreground/70 hover:text-primary"
+    >
+      <CheckCheck className="h-4 w-4" aria-hidden="true" />
+      Mark all as read
     </button>
   );
 
@@ -733,7 +785,7 @@ export function NotificationBell() {
                   )}
                 </div>
                 <div className="flex items-center gap-3">
-                  {hasNotifications && clearAllButton}
+                  {hasNotifications && markAllReadButton}
                   <DialogClose
                     aria-label="Close notifications"
                     className="rounded-md p-1.5 text-muted-foreground hover:bg-background hover:text-primary"
@@ -760,7 +812,7 @@ export function NotificationBell() {
           {hasNotifications && (
             <div className="flex items-center justify-between px-3 py-1.5 bg-accent/5">
               <span className="smalltext text-popover-foreground/70">{totalUnreadCount} new</span>
-              {clearAllButton}
+              {markAllReadButton}
             </div>
           )}
           <div className="max-h-96 overflow-y-auto">{list}</div>

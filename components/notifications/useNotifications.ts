@@ -196,11 +196,13 @@ export function useNotifications() {
   };
 
   // Marks every unread row, not just the PAGE_SIZE loaded into
-  // `notifications` — otherwise "Clear all" with 10 unread only cleared the
-  // 3 visible ones and left the rest behind the "See all" button.
-  const markAllAsRead = async () => {
-    if (!profile?.id) return;
+  // `notifications` — otherwise "Mark all as read" with 10 unread only
+  // cleared the 3 visible ones and left the rest behind the "See all" button.
+  // False if it couldn't be saved (the list is put back).
+  const markAllAsRead = async (): Promise<boolean> => {
+    if (!profile?.id) return false;
 
+    const before = notifications;
     setNotifications([]);
 
     const { error } = await supabase
@@ -209,7 +211,12 @@ export function useNotifications() {
       .update({ read: true })
       .eq("user_id", profile.id)
       .eq("read", false);
-    if (error) console.error("Mark all notifications read error:", error);
+    if (error) {
+      console.error("Mark all notifications read error:", error);
+      setNotifications(before);
+      return false;
+    }
+    return true;
   };
 
   return { notifications, totalUnreadCount, loading, markAsRead, markAllAsRead };
