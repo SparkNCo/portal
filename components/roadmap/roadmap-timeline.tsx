@@ -2,7 +2,7 @@
 
 import { IssueSkeletons } from "@/components/client/issue-skeletons";
 import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -207,11 +207,6 @@ export function RoadmapTimeline({
   const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [priorityFilters, setPriorityFilters] = useState<string[]>([]);
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
-  const [cycleIssues, setCycleIssues] = useState<any[]>([]);
-  const [cycleIssuesLoading, setCycleIssuesLoading] = useState(false);
-  const [cycleIssuesCursor, setCycleIssuesCursor] = useState<string | null>(null);
-  const [hasMoreCycleIssues, setHasMoreCycleIssues] = useState(false);
-  const [loadingMoreCycleIssues, setLoadingMoreCycleIssues] = useState(false);
 
   // Every project in an initiative typically shares one team, so cycles from
   // all of them are pooled into a single deduped, chronological list.
@@ -363,73 +358,45 @@ export function RoadmapTimeline({
   // Fetches the real, complete set of issues in the clicked cycle/milestone
   // (or, with neither selected, the whole project) directly from Linear
   // (team-wide) rather than pooling whatever happened to already be loaded
-  // via project milestones.
-  useEffect(() => {
-    if (!selection) {
-      setCycleIssues([]);
-      setCycleIssuesCursor(null);
-      setHasMoreCycleIssues(false);
-      return;
-    }
-
-    let cancelled = false;
-    setIssueSearch("");
-    setStatusFilters([]);
-    setPriorityFilters([]);
-    setCycleIssuesLoading(true);
-
-    const params = buildIssuesParams(selection);
-
-    fetch(
-      `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`,
-      { headers: API_JSON_HEADERS },
-    )
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch cycle issues");
-        return res.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setCycleIssues(data.nodes ?? []);
-        setCycleIssuesCursor(data.pageInfo?.endCursor ?? null);
-        setHasMoreCycleIssues(data.pageInfo?.hasNextPage ?? false);
-      })
-      .catch((err) => {
-        console.error("Failed to load cycle issues:", err);
-        if (!cancelled) {
-          setCycleIssues([]);
-          setHasMoreCycleIssues(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setCycleIssuesLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId]);
-
-  async function handleLoadMoreCycleIssues() {
-    if (!selection || loadingMoreCycleIssues) return;
-    setLoadingMoreCycleIssues(true);
-    try {
-      const params = buildIssuesParams(selection, cycleIssuesCursor);
+  // via project milestones. Under the "roadmap" key on purpose: a status or
+  // priority change in the ticket modals refreshes every query under it, so
+  // these cards show the change without reloading the page.
+  const cycleIssuesQuery = useInfiniteQuery({
+    queryKey: [
+      "roadmap",
+      slug,
+      "issues",
+      selection?.cycleKey ?? null,
+      selection?.projectId ?? null,
+      selection?.milestoneId ?? null,
+    ],
+    queryFn: async ({ pageParam }) => {
+      const params = buildIssuesParams(selection!, pageParam);
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`,
         { headers: API_JSON_HEADERS },
       );
-      if (!res.ok) throw new Error("Failed to load more issues");
-      const data = await res.json();
-      setCycleIssues((prev) => [...prev, ...(data.nodes ?? [])]);
-      setHasMoreCycleIssues(data.pageInfo?.hasNextPage ?? false);
-      setCycleIssuesCursor(data.pageInfo?.endCursor ?? null);
-    } catch (err) {
-      console.error("Failed to load more cycle issues:", err);
-    } finally {
-      setLoadingMoreCycleIssues(false);
-    }
-  }
+      if (!res.ok) throw new Error("Failed to fetch cycle issues");
+      return res.json();
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage: any) =>
+      lastPage?.pageInfo?.hasNextPage ? (lastPage.pageInfo.endCursor ?? null) : null,
+    enabled: !!selection,
+  });
+  const cycleIssues: any[] = useMemo(
+    () => (cycleIssuesQuery.data?.pages ?? []).flatMap((page: any) => page?.nodes ?? []),
+    [cycleIssuesQuery.data],
+  );
+  const cycleIssuesLoading = cycleIssuesQuery.isLoading;
+
+  // A different selection starts without the previous one's filters (a
+  // refresh of the same one keeps them).
+  useEffect(() => {
+    setIssueSearch("");
+    setStatusFilters([]);
+    setPriorityFilters([]);
+  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId]);
 
   const availableStatuses = useMemo(
     () =>
@@ -766,15 +733,15 @@ export function RoadmapTimeline({
                   </div>
                 )}
 
-                {hasMoreCycleIssues && (
+                {cycleIssuesQuery.hasNextPage && (
                   <div className="flex justify-center mt-3">
                     <button
                       type="button"
-                      onClick={handleLoadMoreCycleIssues}
-                      disabled={loadingMoreCycleIssues}
+                      onClick={() => cycleIssuesQuery.fetchNextPage()}
+                      disabled={cycleIssuesQuery.isFetching}
                       className="smalltext px-3 py-1.5 rounded-md border border-border bg-muted/40 text-muted-foreground hover:bg-muted disabled:opacity-50"
                     >
-                      {loadingMoreCycleIssues ? "Loading..." : "Load more issues"}
+                      {cycleIssuesQuery.isFetchingNextPage ? "Loading..." : "Load more issues"}
                     </button>
                   </div>
                 )}
