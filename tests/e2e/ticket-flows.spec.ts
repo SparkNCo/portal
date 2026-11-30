@@ -245,6 +245,50 @@ test.describe('Creating tickets', () => {
     await expect(loader).toHaveCount(0);
   });
 
+  test('Build search hides the panels without matches, sums up what it found and clears', async ({ page }) => {
+    const br = { ...fixtureIssue('e2e-s1', 'Business Review', 'Export the report'), branchName: 'feat/spa-11-x', identifier: 'SPA-11' };
+    const uat = { ...fixtureIssue('e2e-s2', 'UAT', 'Login on mobile'), branchName: 'feat/spa-22-x', identifier: 'SPA-22' };
+    await mockTicket(page, br);
+    // Each list only answers with its own statuses, like the real one.
+    await page.route('**/functions/v1/issues?*', (route, request) => {
+      if (request.method() !== 'GET') return route.fallback();
+      const statuses = (new URL(request.url()).searchParams.get('ticket_statuses') ?? '').split(',').filter(Boolean);
+      const list = [br, uat].filter((i) => statuses.length === 0 || statuses.includes(i.state.name));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(list) });
+    });
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/build`);
+
+    const panel = (name: string) => page.getByRole('main').getByRole('heading', { level: 3, name, exact: true });
+    const names = ['Bugs', 'Business Reviews', 'Acceptance Testing', 'Recently Created', 'Refinement', 'Awaiting Deployment'];
+    const expectPanels = async (shown: string[]) => {
+      for (const name of names) {
+        await expect(panel(name)).toBeVisible({ visible: shown.includes(name), timeout: 15_000 });
+      }
+    };
+    // No search: all of them, empty or not.
+    await expectPanels(names);
+
+    const search = page.getByPlaceholder('Search by title or code...');
+    await search.fill('spa-22');
+    await expectPanels(['Acceptance Testing', 'Recently Created']);
+    // In two panels, but one ticket.
+    await expect(page.getByText('1 ticket in 2 panels')).toBeVisible();
+
+    await search.fill('zzzz');
+    await expectPanels([]);
+    await expect(page.getByText('No tickets match “zzzz”.')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear search' }).click();
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expectPanels(names);
+
+    await search.fill('export');
+    await expect(page.getByText('1 ticket in 2 panels')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expectPanels(names);
+  });
+
   test('one form at a time, by mouse or keyboard, and each keeps its draft', async ({ page }) => {
     await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
       { id: 'p-1', name: 'E2E One' },

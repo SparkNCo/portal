@@ -50,7 +50,7 @@ One bar above the panels, for **every** ticket panel at once:
 | Filter | UI | Behavior |
 |---|---|---|
 | **Project** | Dropdown (`All Projects` + one per project found in the tickets) | Single-select, by `issue.project.id` |
-| **Search** | "Search by title or code..." next to it | Part of the title or the ticket code, any case (`searchQuery` in `PriorityTasks`, which then has no search box of its own) |
+| **Search** | "Search by title or code..." next to it | Part of the title or the ticket code, any case (`searchQuery` in `PriorityTasks`, which then has no search box of its own). Applies 200 ms after the last key. While searching, panels without matches hide (they stay mounted) and a summary shows next to it ("4 tickets in 2 panels", each ticket counted once) with **Clear**; with no match at all, one message with **Clear search**. With no search every panel shows, empty or not |
 
 ### Sort
 

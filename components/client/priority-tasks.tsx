@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useUser } from "context/UserContext";
-import { getIssueCode } from "@/lib/utils";
+import { matchesIssueSearch } from "@/lib/issue-search";
 import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors, isClosedIssue } from "./issues.types";
 import { IssueDetailModal } from "./issue-detail-modal";
 import { IssueCard, IssueListRow } from "./issue-cards";
@@ -367,14 +367,7 @@ export function PriorityTasks({
 
   // The page's search (shared by its panels), or this panel's own box.
   const hasOwnSearch = searchQuery === undefined;
-  const query = (searchQuery ?? titleFilter).trim().toLowerCase();
-  const visibleIssues = query
-    ? issuesData.filter(
-        (i) =>
-          i.title.toLowerCase().includes(query) ||
-          getIssueCode(i.branchName).toLowerCase().includes(query),
-      )
-    : issuesData;
+  const visibleIssues = issuesData.filter((i) => matchesIssueSearch(i, searchQuery ?? titleFilter));
 
   const itemProps: IssueItemProps = {
     onOpen: (issue) => {
