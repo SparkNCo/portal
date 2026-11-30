@@ -29,7 +29,7 @@ function LayoutContent({ children }: { readonly children: React.ReactNode }) {
   // Who may open this initiative and page (lib/route-access.ts): admins any
   // initiative; customers their own; stakeholders and developers their
   // assignments. Some pages are role-specific (Developer: developers only;
-  // Settings: not developers). Users without a usable profile/role see
+  // Settings and Dashboard: not developers). Users without a usable profile/role see
   // "account not set up". Front-end only — the API doesn't check yet.
   const page = pathname.split("/")[2] ?? null;
   const access = loading ? null : checkSlugAccess(profile, urlSlug, selectedProject, page);
@@ -38,8 +38,8 @@ function LayoutContent({ children }: { readonly children: React.ReactNode }) {
 
   useEffect(() => {
     if (!redirectTo) return;
-    // A ticket link (/{slug}/monitor?ticket=…, see issueShareUrl) opened by
-    // someone without that page — a developer: their page opens the same
+    // A ticket link to a page their role doesn't have (e.g. a developer
+    // opening /{slug}/dashboard?issueId=…): their own page opens the same
     // ticket, so the link's params come along and it isn't an error.
     const linkParams = new URLSearchParams(window.location.search);
     const ticket = linkParams.get("ticket") ?? linkParams.get("issueId");

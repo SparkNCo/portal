@@ -178,9 +178,10 @@ function DeveloperDashboardContent() {
     ? cycleFiltered.filter((i: any) => selectedPriorities.includes(i.priorityLabel))
     : cycleFiltered;
 
-  // A ticket link (?ticket=SPA-123&tab=…): developers have no Monitor, so a
-  // copied link sends them here (see issueShareUrl). Opened from the list
-  // when it's on screen, else looked up by number in this initiative.
+  // A ticket link (?ticket=SPA-123&tab=…): copied links open on Monitor (see
+  // issueShareUrl), but ones to this page, or redirected here, work too.
+  // Opened from the list when it's on screen, else looked up by number in
+  // this initiative.
   const { openIssueId, openIssueTab, clearDeepLink } = useIssueDeepLink();
   // "View all" kept per user (portal.user_layout).
   const showAll = usePanelShowAll("developer", "developer_tasks");

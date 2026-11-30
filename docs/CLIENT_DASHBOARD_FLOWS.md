@@ -42,7 +42,7 @@ The sidebar renders a different set of links depending on the logged-in user's r
 |---|---|
 | `customer` | Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings |
 | `stakeholder` | Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are managed by the customer and admins) |
-| `developer` | Developer, Build, Bugs, Demos, Chat, Documents |
+| `developer` | Developer, Monitor, Build, Bugs, Demos, Chat, Documents |
 | `admin` | The selected initiative's pages (the customer's, plus Query), then an **Admin** section with Users |
 
 The active link is highlighted based on the current URL path. On mobile, the sidebar closes automatically when a link is clicked.

@@ -9,8 +9,7 @@ import { safeDecodeURIComponent } from "@/lib/utils";
 import { issueCodeOf, issueShareUrl } from "@/hooks/use-issue-deep-link";
 
 // The button next to a ticket chat's title that opens the ticket, with its
-// detail modal open: the same link the modal's "Copy link" gives (Monitor;
-// developers end up on their Developer page). Shown
+// detail modal open: the same link the modal's "Copy link" gives (Monitor). Shown
 // only once the ticket is found for this initiative (issues/by-id checks it's
 // this customer's), so a deleted ticket or another customer's never links.
 export function ChatTicketLink({

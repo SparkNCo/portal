@@ -287,7 +287,7 @@ The link icon at the top right of a ticket's detail modal copies a link to it (`
 
 - **`ticket`** is the ticket's readable number (Linear identifier / Jira key; `issueCodeOf`). `tab` is optional (`description` is left out): `chat`, `decisions`, `demo`, `design`, `tests`…
 - **Monitor** opens it: from its own issues when the ticket is there, else looked up by number within that initiative (`GET /issues/by-id?code=SPA-123&slug=…`, which also checks it's that customer's ticket). Not found or not theirs → "That ticket isn't available".
-- **Developers** have no Monitor (`PAGE_ROLES`): the portal layout sends them to `/{slug}/developer` with the same `ticket` / `tab` (no "page isn't available" toast), and the Developer page opens it the same way.
+- **Developers** open it on Monitor too. `/{slug}/developer?ticket=…` still works, and a ticket link to a page their role doesn't have (Dashboard) goes there with the same `ticket` / `tab`, without the "page isn't available" toast.
 - **Signed out:** they log in first and come back to the link (`AuthGate`), then the initiative's access check decides.
 - The chat's ticket button (`ChatTicketLink`) uses the same link.
 

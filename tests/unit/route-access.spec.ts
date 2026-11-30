@@ -101,14 +101,24 @@ test.describe('checkSlugAccess — which page', () => {
     });
   });
 
-  test('developers use their own page instead of Settings, Dashboard and Monitor', () => {
-    for (const page of ['settings', 'dashboard', 'monitor']) {
+  test('developers use their own page instead of Settings and Dashboard', () => {
+    for (const page of ['settings', 'dashboard']) {
       expect(checkSlugAccess(developer, 'acme', null, page)).toEqual({
         kind: 'redirect',
         to: '/acme/developer',
         reason: 'page',
       });
     }
+  });
+
+  test('every role opens Monitor, only on its own initiatives', () => {
+    for (const profile of [admin, customer, stakeholder, developer]) {
+      expect(checkSlugAccess(profile, 'acme', null, 'monitor')).toEqual({ kind: 'allowed' });
+    }
+    expect(checkSlugAccess(developer, 'not-theirs', null, 'monitor')).toMatchObject({
+      kind: 'redirect',
+      reason: 'initiative',
+    });
   });
 
   test('Settings is for customers and admins, not stakeholders', () => {

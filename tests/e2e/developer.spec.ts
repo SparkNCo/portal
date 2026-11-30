@@ -178,6 +178,7 @@ test.describe('Developer — panels', () => {
 
   test('sidebar shows the correct nav items for a developer', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Developer' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Monitor' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Demos' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Chat' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Documents' })).toBeVisible();
@@ -237,14 +238,21 @@ test.describe('Developer — panels', () => {
     await expect(page).toHaveURL(new RegExp(`/${slug}/developer$`), { timeout: 20_000 });
   });
 
-  for (const page_ of ['dashboard', 'monitor']) {
-    test(`the initiative's ${page_} is not available to developers`, async ({ page }) => {
-      const slug = new URL(page.url()).pathname.split('/')[1];
-      await page.goto(`/${slug}/${page_}`);
-      await expect(page.getByText("That page isn't available for your role")).toBeVisible({ timeout: 20_000 });
-      await expect(page).toHaveURL(new RegExp(`/${slug}/developer$`), { timeout: 20_000 });
-    });
-  }
+  test("the initiative's dashboard is not available to developers", async ({ page }) => {
+    const slug = new URL(page.url()).pathname.split('/')[1];
+    await page.goto(`/${slug}/dashboard`);
+    await expect(page.getByText("That page isn't available for your role")).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`/${slug}/developer$`), { timeout: 20_000 });
+  });
+
+  test('Monitor opens for the selected project, with no Pin to Dashboard buttons', async ({ page }) => {
+    const slug = new URL(page.url()).pathname.split('/')[1];
+    await page.getByRole('link', { name: 'Monitor' }).click();
+    await expect(page).toHaveURL(new RegExp(`/${slug}/monitor$`), { timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Monitor', level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('SDLC Metrics').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
+  });
 
   test('Build and Bugs have no Pin to Dashboard buttons', async ({ page }) => {
     await page.getByRole('link', { name: 'Build' }).click();
