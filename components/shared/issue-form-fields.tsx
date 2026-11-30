@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,14 +35,16 @@ export function TitleContinueRow({
   // The rest of the form's text (description, steps…), searched with the title.
   searchText?: string;
 }) {
+  // Generated (here and below): Build has both forms on the same page.
+  const titleId = useId();
   return (
     <div className="space-y-2">
       {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} kind={kind} />}
       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
         <div className="flex-1 space-y-1.5">
-          <Label htmlFor="issue-title" className="smalltext">Title</Label>
+          <Label htmlFor={titleId} className="smalltext">Title</Label>
           <Input
-            id="issue-title"
+            id={titleId}
             placeholder="Brief summary..."
             value={title}
             onChange={(e) => onTitleChange(e.target.value)}
@@ -78,9 +80,10 @@ export function ProjectField({
   onValueChange: (value: string) => void;
   required?: boolean;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="issue-project" className="smalltext">
+      <Label htmlFor={id} className="smalltext">
         Project
         {!required && (
           <>
@@ -90,7 +93,7 @@ export function ProjectField({
         )}
       </Label>
       <ProjectSelect
-        id="issue-project"
+        id={id}
         projects={projects}
         value={value}
         onValueChange={onValueChange}
@@ -110,14 +113,15 @@ export function MilestoneField({
   value: string;
   onValueChange: (value: string) => void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="issue-milestone" className="smalltext">
+      <Label htmlFor={id} className="smalltext">
         Release{" "}
         <span className="text-muted-foreground font-normal">(optional)</span>
       </Label>
       <MilestoneSelect
-        id="issue-milestone"
+        id={id}
         milestones={milestones}
         value={value}
         onValueChange={onValueChange}
@@ -133,10 +137,11 @@ export function PriorityField({
   value: string;
   onValueChange: (value: string) => void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="issue-priority" className="smalltext">Priority</Label>
-      <PrioritySelect id="issue-priority" value={value} onValueChange={onValueChange} />
+      <Label htmlFor={id} className="smalltext">Priority</Label>
+      <PrioritySelect id={id} value={value} onValueChange={onValueChange} />
     </div>
   );
 }

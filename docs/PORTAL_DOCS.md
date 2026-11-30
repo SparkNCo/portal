@@ -39,10 +39,10 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 **What they can do:**
 - Access the **Admin Panel** (`/users`) to create and manage all other users (developers, customers, stakeholders).
 - Assign developers and stakeholders to customers.
-- Open any customer's full portal (Dashboard, Monitor, Build, Bugs, Documents, Settings) by picking it from the sidebar's **Initiative** dropdown — the same picker developers use, listing every customer. Switching customer keeps the current page (e.g. `/lualink/build` → `/beassured/build`).
+- Open any customer's full portal (Dashboard, Monitor, Build, Documents, Settings) by picking it from the sidebar's **Initiative** dropdown — the same picker developers use, listing every customer. Switching customer keeps the current page (e.g. `/lualink/build` → `/beassured/build`).
 - Ask questions on issues (same permissions as developers). Cannot change issue state directly (see 4.2).
 
-**Sidebar:** Initiative dropdown; the selected customer's pages (Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings); then an **Admin** section with Users (`/admin/users`), reachable from anywhere. There is no separate Dashboards page — "Add Customer" lives on `/admin/users`.
+**Sidebar:** Initiative dropdown; the selected customer's pages (Dashboard, Monitor, Build, Demos, Documents, Chat, Settings); then an **Admin** section with Users (`/admin/users`), reachable from anywhere. There is no separate Dashboards page — "Add Customer" lives on `/admin/users`.
 
 ---
 
@@ -58,7 +58,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - Upload and view documents.
 - Must agree to company policies on first login (Policy Approval Modal).
 
-**Sidebar:** Developer, Monitor, Build, Bugs, Demos, Chat, Documents
+**Sidebar:** Developer, Monitor, Build, Demos, Chat, Documents
 
 ---
 
@@ -75,7 +75,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - View project stats, SDLC metrics, roadmap, and documents.
 - Manage billing and staffing in Settings.
 
-**Sidebar:** Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings
+**Sidebar:** Dashboard, Monitor, Build, Demos, Documents, Chat, Settings
 
 ---
 
@@ -90,7 +90,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - Cannot access Settings (no billing or staffing panels).
 - Typically a secondary contact on the client side who reviews and approves but is not the primary account owner.
 
-**Sidebar:** Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are the customer's and admins' — `stakeholderNavItems` in `components/sidebar.tsx`, `PAGE_ROLES` in `lib/route-access.ts`)
+**Sidebar:** Dashboard, Monitor, Build, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are the customer's and admins' — `stakeholderNavItems` in `components/sidebar.tsx`, `PAGE_ROLES` in `lib/route-access.ts`)
 
 ---
 

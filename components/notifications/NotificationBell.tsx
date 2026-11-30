@@ -163,9 +163,8 @@ function resolveChatBasePath(role: string | undefined, ownSlug: string | undefin
   return "/chat";
 }
 
-// build/page.tsx and bugs/page.tsx each read `?issueId=`/`&tab=` and, once
-// their own issues list has loaded, open that issue's detail modal straight
-// on the right tab — the notification wouldn't be worth much if it just
+// build/page.tsx reads `?issueId=`/`&tab=` and, once its issues have loaded,
+// opens that issue's detail modal straight on the right tab — the notification wouldn't be worth much if it just
 // dropped you on the dashboard to go find the ticket yourself.
 const OBJECT_TYPE_TABS: Record<string, string> = {
   issue_decision: "decisions",
@@ -174,9 +173,9 @@ const OBJECT_TYPE_TABS: Record<string, string> = {
   design_resource: "design",
 };
 
-// `event.link` is baked in server-side as `/${projectSlug}/build`,
-// `/${projectSlug}/bugs`, or `/${projectSlug}/documents` (see
-// resolveIssueDashboardLink/resolveDocumentsLink in
+// `event.link` is baked in server-side as `/${projectSlug}/build` or
+// `/${projectSlug}/documents` (older ones of bugs: `/${projectSlug}/bugs`,
+// which redirects to Build; see resolveIssueDashboardLink/resolveDocumentsLink in
 // supabase/functions/utils/notify.ts). Every role, developers included, uses
 // those /{slug} pages, so the link is used as-is; the sidebar's "Working on"
 // dropdown follows the slug when a developer lands there.

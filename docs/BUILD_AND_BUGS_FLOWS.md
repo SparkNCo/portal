@@ -1,10 +1,8 @@
-# Build & Bugs Pages — Flows & How They Work
+# Build Page (features and bugs) — Flows & How It Works
 
-> Reference for the two single-purpose issue list pages in the portal.  
-> Build: `app/[slug]/(portal)/build/page.tsx` → `BuildPage`  
-> Bugs: `app/[slug]/(portal)/bugs/page.tsx` → `BugsPage`
+> Reference for the Build page: `app/[slug]/(portal)/build/page.tsx` → `BuildPage`
 
-Both pages reuse the same data source (`fetchIssues` from the Client dashboard) and the same list component (`PriorityTasks`), but apply different filtering, sorting, and entry points on top.
+Bugs used to be a page of its own. It's now part of Build: **Report a Bug** sits next to **Request a Feature** (half the width each on desktop, stacked below `lg`), and **Bugs** is the first row of tickets. `/{slug}/bugs` redirects to `/{slug}/build` keeping the query string, so old links and notifications still open their ticket (`app/[slug]/(portal)/bugs/page.tsx`).
 
 ---
 
@@ -31,7 +29,7 @@ GET /issues?slug={slug}
 via `fetchIssues` (defined in `app/[slug]/(portal)/dashboard/page.tsx` and reused here). The full, unfiltered list is stored as `allIssues`.
 
 - **Build page** shows all issues (no label filter).
-- **Bugs page** filters `allIssues` down to issues that have a label named `"bug"` (case-insensitive) → `bugIssues`.
+- The **Bugs** row filters them down to issues that have a label named `"bug"` (case-insensitive) → `bugIssues`.
 
 **Linear or Jira:** the `issues` function goes through the ticket-system wrapper (`docs/TICKET_SYSTEMS.md`), so these pages work the same for a customer whose tickets are in Jira. For Jira:
 - Bugs and stories come back with a `bug` / `feature` label taken from their issue type, so the filter above still works.
@@ -47,14 +45,12 @@ via `fetchIssues` (defined in `app/[slug]/(portal)/dashboard/page.tsx` and reuse
 
 ### Filters
 
+One bar above the panels, for **every** ticket panel at once:
+
 | Filter | UI | Behavior |
 |---|---|---|
-| **Project** | Button row above the list (`All Projects` + one per project found in the issues) | Single-select. Filters `allIssues` by `issue.project.id` |
-| **Status** | Dropdown chip group | Multi-select |
-| **Labels** | Dropdown chip group | Multi-select — matches any of `issue.labels.nodes[].name` |
-| **Priority** | Dropdown chip group | Multi-select — matches `issue.priorityLabel` |
-
-Filters are applied in this order: project → status → labels → priority.
+| **Project** | Dropdown (`All Projects` + one per project found in the tickets) | Single-select, by `issue.project.id` |
+| **Search** | "Search by title or code..." next to it | Part of the title or the ticket code, any case (`searchQuery` in `PriorityTasks`, which then has no search box of its own) |
 
 ### Sort
 
@@ -164,35 +160,9 @@ Created in `supabase/migrations/20260909120000_create_suggested_features.sql`.
 
 ---
 
-## Bugs Page
+## Bugs row
 
-**Title:** "Bugs" — subtitle "Tickets labeled as bugs"
-
-### Filters
-
-| Filter | UI | Behavior |
-|---|---|---|
-| **Project** | Button row above the list (`All Projects` + one per project found among bug-labeled issues) | Single-select |
-| **Status** | Dropdown chip group | Multi-select |
-| **Priority** | Dropdown chip group | Multi-select |
-| **Date** | Dropdown date-range inputs (`from` / `to`) | Filters by `issue.createdAt`; the `to` date is inclusive (end of day) |
-
-Filters are applied in this order: project → status → priority → date.
-
-> Bugs has no Labels filter in its dropdown (the label filter is implicit — only `bug`-labeled issues are shown at all).
-
-### Sort
-
-Two-tier sort, designed so the list reads as a worklist (most urgent, oldest-first within a tier):
-
-1. **Priority descending** — `Urgent (4) → High (3) → Medium (2) → Low (1) → none (0)`, via a local `PRIORITY_RANK` map.
-2. Within the same priority, a **"Sort by"** button row (identical UI/labels to Build):
-   - `updated` (default) — **Last Updated**, `updatedAt` descending
-   - `estimate` — **Estimate Value**, `estimate` descending
-
-### Create entry point
-
-`CreateIssue` (compact mode) with `defaultType="bug"`, labeled **"Bug Report"**.
+The first ticket panel on Build (`bugs_list`, also pinnable to the Dashboard): open tickets labeled `bug` (case-insensitive; Done and Approved are left out), by priority (Urgent first), oldest first within the same one. It has no filters of its own.
 
 ---
 
@@ -203,7 +173,7 @@ Two-tier sort, designed so the list reads as a worklist (most urgent, oldest-fir
 Both pages pass their filtered/sorted list into the same `PriorityTasks` component via `issuesData` + a `filterState` object (`components/client/issues.types.ts` → `FilterState`). The component owns:
 
 - The **Filter** dropdown UI (Status / Priority / Labels / Date sections — each section only renders if its corresponding `available*` array / handler is passed in).
-- A **title search box** (client-side substring match, independent of `filterState`).
+- A **title search box** (client-side substring match, independent of `filterState`), unless the page passes `searchQuery` (Build: one search for every panel).
 - The **grid/list rendering** of issue cards, and the **Issue Detail Modal** on click.
 
 Because `FilterState` fields are optional, each page only needs to supply the filters it actually uses — Build omits `dateFrom`/`dateTo`, Bugs omits `selectedLabels`/`availableLabels`.
@@ -248,7 +218,8 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | File | Responsibility |
 |---|---|
 | `app/[slug]/(portal)/build/page.tsx` | Build page — all issues, project/status/label/priority filters, updated/estimate sort |
-| `app/[slug]/(portal)/bugs/page.tsx` | Bugs page — bug-labeled issues only, project/status/priority/date filters, priority+updated/estimate sort |
+| `app/[slug]/(portal)/bugs/page.tsx` | Redirect from the old Bugs page to Build, keeping the query string |
+| `components/bugs/bug-report-panel.tsx` | Report a Bug, next to Request a Feature |
 | `app/[slug]/(portal)/dashboard/page.tsx` | Defines `fetchIssues`, reused by both pages |
 | `components/client/priority-tasks.tsx` | Shared filter dropdown + issue list/grid rendering |
 | `components/client/issues.types.ts` | `Issue` and `FilterState` shared types, `STATUS_ORDER` |
@@ -291,5 +262,5 @@ The link icon at the top right of a ticket's detail modal copies a link to it (`
 - **Signed out:** they log in first and come back to the link (`AuthGate`), then the initiative's access check decides.
 - The chat's ticket button (`ChatTicketLink`) uses the same link.
 
-`?issueId={id}&tab=…` (the ticket's internal id) still works on Build, Bugs, Monitor and the Developer page. Notifications about a ticket keep using it, on Build or Bugs (`resolveLink` in `components/notifications/NotificationBell.tsx`); so do older links.
+`?issueId={id}&tab=…` (the ticket's internal id) still works on Build, Monitor and the Developer page. Notifications about a ticket keep using it, on Build (`resolveLink` in `components/notifications/NotificationBell.tsx`); so do older links.
 

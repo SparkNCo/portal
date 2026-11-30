@@ -15,9 +15,9 @@ The pinned panels (which ones, their order and full width) are kept per **owner*
 
 | Role | Whose panels | Can change them |
 |---|---|---|
-| `customer` | Their own | Yes: pin / unpin (from Monitor, Build, Bugs), reorder, full width, "Add default panels" |
+| `customer` | Their own | Yes: pin / unpin (from Monitor, Build), reorder, full width, "Add default panels" |
 | `admin` (viewing the initiative) | The customer's (the layout passes the initiative's slug) | Yes, the same — changes show for the customer too, and the other way round |
-| `stakeholder` | The customer of the initiative in the URL (from their own assignment for it; a stakeholder can have several) | **No, read-only** (`useDashboardReadOnly`): no drag / width / unpin buttons, no "Add default panels", and no Pin to Dashboard buttons on Monitor, Build or Bugs. Viewing and approving is their part; the dashboard is the customer's |
+| `stakeholder` | The customer of the initiative in the URL (from their own assignment for it; a stakeholder can have several) | **No, read-only** (`useDashboardReadOnly`): no drag / width / unpin buttons, no "Add default panels", and no Pin to Dashboard buttons on Monitor or Build. Viewing and approving is their part; the dashboard is the customer's |
 
 What is per user for everyone: the sidebar order (`user_layout.nav_order`) and the expand button of the panels on Build / Monitor (`user_layout.expanded_panels`, see "Expanding panels on other pages").
 
@@ -40,9 +40,9 @@ The sidebar renders a different set of links depending on the logged-in user's r
 
 | Role | Navigation items (default order) |
 |---|---|
-| `customer` | Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings |
-| `stakeholder` | Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are managed by the customer and admins) |
-| `developer` | Developer, Monitor, Build, Bugs, Demos, Chat, Documents |
+| `customer` | Dashboard, Monitor, Build, Demos, Documents, Chat, Settings |
+| `stakeholder` | Dashboard, Monitor, Build, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are managed by the customer and admins) |
+| `developer` | Developer, Monitor, Build, Demos, Chat, Documents |
 | `admin` | The selected initiative's pages (the customer's, plus Query), then an **Admin** section with Users |
 
 The active link is highlighted based on the current URL path. On mobile, the sidebar closes automatically when a link is clicked.

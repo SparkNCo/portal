@@ -13,12 +13,12 @@ export type PinnablePanelId =
   | "bugs_list";
 
 // `fullWidth`: the width a panel is pinned with — as it shows on its own page.
-// Ticket panels (Build, Bugs) take the whole width there, so they're pinned
+// Ticket panels (Build) take the whole width there, so they're pinned
 // full width; Monitor's charts sit two per row, so they're pinned half width.
 // Only the starting width: it can still be changed on the Dashboard.
 export const PINNABLE_PANELS: Record<
   PinnablePanelId,
-  { label: string; sourceDashboard: "monitor" | "build" | "bugs"; fullWidth: boolean }
+  { label: string; sourceDashboard: "monitor" | "build"; fullWidth: boolean }
 > = {
   progress_pie_chart: { label: "Project Status", sourceDashboard: "monitor", fullWidth: false },
   software_kpis: { label: "SDLC Metrics", sourceDashboard: "monitor", fullWidth: false },
@@ -37,7 +37,7 @@ export const PINNABLE_PANELS: Record<
   build_recently_created: { label: "Recently Created", sourceDashboard: "build", fullWidth: true },
   build_backlog: { label: "Refinement", sourceDashboard: "build", fullWidth: true },
   build_done: { label: "Approved", sourceDashboard: "build", fullWidth: true },
-  bugs_list: { label: "Bugs", sourceDashboard: "bugs", fullWidth: true },
+  bugs_list: { label: "Bugs", sourceDashboard: "build", fullWidth: true },
 };
 
 // The width a panel is pinned with (unknown ids: half, as before).

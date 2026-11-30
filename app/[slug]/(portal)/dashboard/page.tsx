@@ -247,7 +247,7 @@ export default function ClientDashboard() {
             <p className="text-sm text-muted-foreground">
               {dashboardReadOnly
                 ? "No panels on this dashboard yet. They're added by the project's owner."
-                : "Pin your favorite panels from Monitor, Build, or Bugs to see them here."}
+                : "Pin your favorite panels from Monitor or Build to see them here."}
             </p>
             {!dashboardReadOnly && missingDefaultPanels.length > 0 && (
               <Button

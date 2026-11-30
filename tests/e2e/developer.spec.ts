@@ -139,10 +139,10 @@ test.describe('Developer — panels', () => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
 
-    // The feature panel is the only issue form on Build.
-    await page.locator('#issue-title').first().fill('qzxv unmatched gibberish title 48213');
+    const form = page.getByRole('region', { name: 'Request a Feature' });
+    await form.getByLabel('Title', { exact: true }).fill('qzxv unmatched gibberish title 48213');
     // Searches 1s after typing stops (title and description).
-    await expect(page.getByText('No similar tickets found')).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByText('No similar tickets found')).toBeVisible({ timeout: 20_000 });
   });
 
   // Only opens and switches the forms — never adds a version.
@@ -254,15 +254,26 @@ test.describe('Developer — panels', () => {
     await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
   });
 
-  test('Build and Bugs have no Pin to Dashboard buttons', async ({ page }) => {
+  test('Build has no Pin to Dashboard buttons', async ({ page }) => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Refinement').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
+  });
 
-    await page.getByRole('link', { name: 'Bugs' }).click();
-    await expect(page.getByRole('heading', { name: 'Bugs', level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
+  // Read-only: no form is submitted.
+  test('Bugs is part of Build: both forms, the Bugs row first and one search for every panel', async ({ page }) => {
+    await expect(page.getByRole('link', { name: 'Bugs', exact: true })).toHaveCount(0);
+    const slug = new URL(page.url()).pathname.split('/')[1];
+    // Old links keep working, with their query string.
+    await page.goto(`/${slug}/bugs?from=e2e`);
+    await expect(page).toHaveURL(new RegExp(`/${slug}/build\\?from=e2e$`), { timeout: 20_000 });
+
+    await expect(page.getByRole('region', { name: 'Request a Feature' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('region', { name: 'Report a Bug' })).toBeVisible();
+    const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Business Reviews)$/ });
+    await expect(panelTitles).toHaveText(['Bugs', 'Business Reviews'], { timeout: 15_000 });
+    await expect(page.getByPlaceholder('Search by title or code...')).toHaveCount(1);
   });
 
   // ── Chat panel ─────────────────────────────────────────────────────────────

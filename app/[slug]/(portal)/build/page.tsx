@@ -3,6 +3,7 @@
 import { Header } from "@/components/headerDashboard";
 import { PriorityTasks, IssueDetailModal } from "@/components/client/priority-tasks";
 import { FeatureRequestPanel } from "@/components/build/feature-request-panel";
+import { BugReportPanel } from "@/components/bugs/bug-report-panel";
 import { SuggestedFeaturesRow } from "@/components/build/suggested-features-row";
 import { TICKET_PANEL_ICONS } from "@/components/client/ticket-panel-icons";
 import { EditIssueModal } from "@/components/build/edit-issue-modal";
@@ -19,7 +20,7 @@ import { PagePanel } from "@/components/dashboard/page-panel";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import type { Issue } from "@/components/client/issues.types";
 import { isClosedIssue } from "@/components/client/issues.types";
-import { safeDecodeURIComponent } from "@/lib/utils";
+import { deriveIssueKind, safeDecodeURIComponent } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -32,6 +33,9 @@ import {
 // Radix Select reserves the empty string for "no value" internally, so "no
 // project selected" (show every project) needs its own sentinel instead.
 const ALL_PROJECTS_VALUE = "__all__";
+
+// Bugs are listed as a worklist: most urgent first.
+const PRIORITY_RANK: Record<string, number> = { Urgent: 4, High: 3, Medium: 2, Low: 1 };
 
 // Build's panels have no status filters.
 const noopFilterState = {
@@ -109,7 +113,7 @@ function BuildPageContent() {
   const { profile } = useUser();
   const customerSlug = useCustomerSlug();
   // Deep link from a notification (see components/notifications/
-  // NotificationBell.tsx). Opened further down, by
+  // NotificationBell.tsx), features and bugs alike. Opened further down, by
   // the page rather than by the panels.
   const { openIssueId, openIssueTab, clearDeepLink } = useIssueDeepLink();
   // Aliased — this page already has its own `selectedProject` state below
@@ -150,8 +154,8 @@ function BuildPageContent() {
     enabled: !!slug,
   });
 
-  // "Recently Created": tickets of every status. Same query (and cache) as
-  // the Dashboard's, Monitor's and Bugs' pages.
+  // "Bugs" and "Recently Created": tickets of every status. Same query (and
+  // cache) as the Dashboard's and Monitor's pages.
   const { data: everyIssueData, isLoading: everyIssueLoading } = useQuery({
     queryKey: ["linear-issues", slug],
     queryFn: () => fetchIssues(slug),
@@ -166,6 +170,17 @@ function BuildPageContent() {
     (a: any, b: any) =>
       new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
   );
+
+  // Open bugs: by priority, oldest first within the same one.
+  const bugIssues = (everyIssueData ?? [])
+    .filter((i: any) => deriveIssueKind(i.labels?.nodes) === "bug" && !isClosedIssue(i))
+    .sort((a: any, b: any) => {
+      const byPriority = (PRIORITY_RANK[b.priorityLabel] ?? 0) - (PRIORITY_RANK[a.priorityLabel] ?? 0);
+      if (byPriority !== 0) {
+        return byPriority;
+      }
+      return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
+    });
 
   const doneIssues = (doneData ?? [])
     .filter((i: any) => isClosedIssue(i))
@@ -196,7 +211,7 @@ function BuildPageContent() {
 
   const projects: { id: string; name: string }[] = Array.from(
     new Map(
-      [...businessReviewIssues, ...uatIssues, ...recentIssues, ...refinementIssues, ...doneIssues]
+      [...bugIssues, ...businessReviewIssues, ...uatIssues, ...recentIssues, ...refinementIssues, ...doneIssues]
         .filter((i: any) => i.project?.id && i.project?.name)
         .map((i: any) => [
           i.project.id,
@@ -210,6 +225,8 @@ function BuildPageContent() {
 
   // Top to bottom, each a full-width row of cards scrolling sideways.
   const panels: { panelId: string; title: string; issues: any[]; loading: boolean }[] = [
+    // Id kept from when Bugs was its own page (pinned panels keep working).
+    { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
     { panelId: "build_product_decisions", title: "Business Reviews", issues: businessReviewIssues, loading: issuesLoading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: uatIssues, loading: issuesLoading },
     { panelId: "build_recently_created", title: "Recently Created", issues: recentIssues, loading: everyIssueLoading },
@@ -225,7 +242,7 @@ function BuildPageContent() {
   // already uses) and open it in its own modal instead of leaving the deep
   // link a no-op.
   // The page opens it itself, once: the same ticket can be in several panels
-  // (a Business Review is also in "Recently Created"), and each would open its own modal.
+  // (a bug is also in "Recently Created"), and each would open its own modal.
   const [linkedIssue, setLinkedIssue] = useState<Issue | null>(null);
   const linkOpen = !!linkedIssue && matchesIssueRef(linkedIssue, openIssueId);
   const inPanels: Issue | undefined = openIssueId
@@ -256,8 +273,11 @@ function BuildPageContent() {
       <Header title="Build" subtitle="Guide new features" subtitleClassName="smalltext" />
 
       <div className="p-4 md:p-6 space-y-6">
-        <div className="-mx-4 sm:mx-0">
+        {/* Half each on desktop. items-start: opening one form doesn't
+            stretch the other. */}
+        <div className="-mx-4 sm:mx-0 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 items-start">
           <FeatureRequestPanel slug={slug} />
+          <BugReportPanel slug={slug} />
         </div>
 
         <div className="-mx-4 sm:mx-0">

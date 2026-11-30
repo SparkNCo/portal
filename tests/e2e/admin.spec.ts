@@ -78,7 +78,7 @@ test.describe('Admin — panels', () => {
     await page.reload();
 
     const nav = page.locator('aside nav');
-    for (const label of ['Dashboard', 'Monitor', 'Build', 'Bugs', 'Demos', 'Documents', 'Chat', 'Settings']) {
+    for (const label of ['Dashboard', 'Monitor', 'Build', 'Demos', 'Documents', 'Chat', 'Settings']) {
       await expect(nav.getByText(label, { exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     }

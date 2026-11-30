@@ -200,9 +200,14 @@ export function BugReportPanel({ slug }: { slug: string }) {
   }
 
   return (
-    <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+    <Card
+      role="region"
+      aria-labelledby="report-bug-heading"
+      className="min-w-0 bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl"
+    >
       <CardHeader>
-        <CardTitle className="body font-semibold flex items-center gap-2">
+        {/* min-h-9: as tall as Request a Feature's header (its button). */}
+        <CardTitle id="report-bug-heading" level={2} className="body font-semibold flex min-h-9 items-center gap-2">
           <Bug className="h-4 w-4 text-destructive" />
           Report a Bug
         </CardTitle>
@@ -220,8 +225,9 @@ export function BugReportPanel({ slug }: { slug: string }) {
 
         {detailsRevealed && (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2">
+            {/* One column while half a desktop page is too narrow for two. */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
+              <div className="col-span-full">
                 <ListItemsField
                   label="Steps to Reproduce"
                   items={steps}

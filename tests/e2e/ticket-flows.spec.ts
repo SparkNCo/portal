@@ -120,12 +120,13 @@ test.describe('Creating tickets', () => {
     const slug = await signInAsCustomer(page);
     await page.goto(`/${slug}/build`);
 
-    await page.locator('#issue-title').fill('E2E: export the roadmap as PDF');
-    await page.getByRole('button', { name: 'Continue' }).first().click();
-    await page.getByLabel('Description').first().click();
+    const form = page.getByRole('region', { name: 'Request a Feature' });
+    await form.getByLabel('Title', { exact: true }).fill('E2E: export the roadmap as PDF');
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await form.getByLabel('Description').first().click();
     await page.keyboard.type('Let clients download the roadmap.');
-    await page.getByLabel('Criterion 1').fill('A PDF downloads with every milestone');
-    await page.getByRole('button', { name: 'Submit Feature Request' }).click();
+    await form.getByLabel('Criterion 1').fill('A PDF downloads with every milestone');
+    await form.getByRole('button', { name: 'Submit Feature Request' }).click();
 
     await expect(page.getByText('Feature request submitted: E2E-101')).toBeVisible({ timeout: 15_000 });
     expect(created).toHaveLength(1);
@@ -150,16 +151,17 @@ test.describe('Creating tickets', () => {
     await mockJson(page, '**/functions/v1/issues/create', 'POST', { issue: { id: 'new-2', identifier: 'E2E-202' } }, created);
 
     const slug = await signInAsCustomer(page);
-    await page.goto(`/${slug}/bugs`);
+    await page.goto(`/${slug}/build`);
 
-    await page.locator('#issue-title').fill('E2E: login button does nothing');
-    await page.getByRole('button', { name: 'Continue' }).first().click();
-    await page.getByLabel('Step 1').fill('Open the login page');
-    await page.getByLabel('Expected').first().click();
+    const form = page.getByRole('region', { name: 'Report a Bug' });
+    await form.getByLabel('Title', { exact: true }).fill('E2E: login button does nothing');
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await form.getByLabel('Step 1').fill('Open the login page');
+    await form.getByLabel('Expected').first().click();
     await page.keyboard.type('I am signed in');
-    await page.getByLabel('Actual').first().click();
+    await form.getByLabel('Actual').first().click();
     await page.keyboard.type('Nothing happens');
-    await page.getByRole('button', { name: 'Submit Bug Report' }).click();
+    await form.getByRole('button', { name: 'Submit Bug Report' }).click();
 
     await expect(page.getByText('Bug reported: E2E-202')).toBeVisible({ timeout: 15_000 });
     expect(created).toHaveLength(1);
@@ -179,12 +181,13 @@ test.describe('Creating tickets', () => {
 
     const slug = await signInAsCustomer(page);
     await page.goto(`/${slug}/build`);
-    await page.locator('#issue-title').fill('E2E: keep my text');
-    await page.getByRole('button', { name: 'Continue' }).first().click();
-    await page.getByRole('button', { name: 'Submit Feature Request' }).click();
+    const form = page.getByRole('region', { name: 'Request a Feature' });
+    await form.getByLabel('Title', { exact: true }).fill('E2E: keep my text');
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await form.getByRole('button', { name: 'Submit Feature Request' }).click();
 
     await expect(page.getByText('Failed to submit feature request. Please try again.')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('#issue-title')).toHaveValue('E2E: keep my text');
+    await expect(form.getByLabel('Title', { exact: true })).toHaveValue('E2E: keep my text');
   });
 });
 

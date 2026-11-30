@@ -160,7 +160,7 @@ User lands on /{slug}/developer
           │
           ├── AuthGate checks Supabase session → if invalid, redirect to /
           │
-          ├── Sidebar renders with developer nav (Developer, Monitor, Build, Bugs, Demos, Chat, Documents)
+          ├── Sidebar renders with developer nav (Developer, Monitor, Build, Demos, Chat, Documents)
           │
           ├── profile.assignment_id[] resolved
           │     → projects list built [ { clientName, slug }, ... ]
@@ -226,4 +226,4 @@ allIssues (merged, Done removed, sorted by question count)
 | `components/ui/PolicyApprovalModal.tsx` | Blocking policy agreement modal shown on first access |
 | `context/UserContext.tsx` | Provides `profile` including `assignment_id[]` |
 
-> The developer sidebar also has **Monitor**, **Build**, **Bugs**, **Demos** and **Documents** (`/{slug}/monitor`, `/{slug}/build`, `/{slug}/bugs`, `/{slug}/demos`, `/{slug}/documents`) — each scoped to the initiative in the URL. See `app/docs/BUILD_AND_BUGS_FLOWS.md` and `app/docs/DEMOS_FLOWS.md`.
+> The developer sidebar also has **Monitor**, **Build**, **Demos** and **Documents** (`/{slug}/monitor`, `/{slug}/build`, `/{slug}/demos`, `/{slug}/documents`) — each scoped to the initiative in the URL. See `app/docs/BUILD_AND_BUGS_FLOWS.md` and `app/docs/DEMOS_FLOWS.md`.

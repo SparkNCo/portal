@@ -200,9 +200,13 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
   }
 
   return (
-    <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+    <Card
+      role="region"
+      aria-labelledby="request-feature-heading"
+      className="min-w-0 bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl"
+    >
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle level={2} className="body font-semibold flex items-center gap-2">
+        <CardTitle id="request-feature-heading" level={2} className="body font-semibold flex items-center gap-2">
           <Lightbulb className="h-4 w-4 text-primary" />
           Request a Feature
         </CardTitle>
@@ -230,8 +234,9 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
 
         {detailsRevealed && (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5 md:col-span-2">
+            {/* One column while half a desktop page is too narrow for two. */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
+              <div className="space-y-1.5 col-span-full">
                 <Label htmlFor="feature-description" className="smalltext">Description</Label>
                 <RichTextEditor
                   id="feature-description"
@@ -244,7 +249,7 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div className="col-span-full">
                 <ListItemsField
                   label={
                     <>
