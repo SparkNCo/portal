@@ -2,6 +2,7 @@
 import { supabase } from "../client.ts";
 import { corsHeaders } from "../utils/headers.ts";
 import { LeadUpdateSchema } from "./zod.ts";
+import { withStarterFeatures } from "./starterFeatures.ts";
 
 export async function handleUpdateLead(req: Request) {
   const body = await req.json();
@@ -32,7 +33,9 @@ export async function handleUpdateLead(req: Request) {
 
   if (error) throw error;
 
-  return new Response(JSON.stringify(data), {
+  const lead = await withStarterFeatures(data, parsed.data);
+
+  return new Response(JSON.stringify(lead), {
     status: 200,
     headers: {
       ...corsHeaders,

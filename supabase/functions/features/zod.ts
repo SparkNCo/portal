@@ -35,7 +35,7 @@ export const FeatureInputSchema = z.object({
 export const CreateRequirementsSchema = z.object({
   proposal_id: z.string().min(1),
   submission_id: z.string().optional(),
-  features: z.array(FeatureInputSchema).min(1),
+  features: z.array(FeatureInputSchema).default([]),
   discovery_state: z.string().optional(),
   estimateTime_min: z.number().optional(),
   estimateTime_max: z.number().optional(),

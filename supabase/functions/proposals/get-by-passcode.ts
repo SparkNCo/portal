@@ -63,7 +63,8 @@ export async function getByPasscode(req: Request): Promise<Response> {
       estimateTime_min,
       estimateTime_max,
       budget_min,
-      budget_max
+      budget_max,
+      features
     )
   `,
       )
@@ -107,8 +108,22 @@ export async function getByPasscode(req: Request): Promise<Response> {
       console.error("[getByPasscode] Features fetch error:", featuresError);
     }
 
+    const storedFeatures = features?.length
+      ? features
+      : (Array.isArray(proposal.lead?.features) ? proposal.lead.features : []).map((feature) => ({
+        id: feature.id,
+        proposal_id: proposal.proposal_id,
+        submission_id: proposal.passcode,
+        feature_name: feature.title ?? feature.feature_name ?? null,
+        description: feature.description ?? null,
+        purpose: null,
+        integration_text: null,
+        tech_constraints: null,
+        created_at: null,
+      }));
+
     return new Response(
-      JSON.stringify({ data: { ...proposal, features: features ?? [] } }),
+      JSON.stringify({ data: { ...proposal, features: storedFeatures } }),
       {
         status: 200,
         headers: { "Content-Type": "application/json", ...corsHeaders },

@@ -23,6 +23,8 @@ export const LeadSchema = z.object({
   email_sent_at: z.string().nullable().optional(),
   discovery_state: z.string().nullable().optional(),
   build_scale: z.string().nullable().optional(),
+  role: z.string().nullable().optional(),
+  stage: z.string().nullable().optional(),
 });
 
 // POST
@@ -34,10 +36,20 @@ export const LeadInsertSchema = LeadSchema.omit({
   lead_id: z.string().uuid(),
 });
 
+export const LeadFeatureSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  description: z.string(),
+});
+
 // PUT
-export const LeadUpdateSchema = LeadSchema.partial().refine(
-  (data) => data.id || data.lead_id,
-  {
-    message: "Either id or lead_id is required",
-  },
-);
+export const LeadUpdateSchema = LeadSchema.partial()
+  .extend({
+    features: z.array(LeadFeatureSchema).optional(),
+  })
+  .refine(
+    (data) => data.id || data.lead_id,
+    {
+      message: "Either id or lead_id is required",
+    },
+  );

@@ -41,7 +41,7 @@ export const createProposal = async (
       lead_id,
       creator_email,
       passcode,
-      stage: "justCreated",
+      stage: "draft",
 
       // Cover page
       client_name: cover["Client Name"],

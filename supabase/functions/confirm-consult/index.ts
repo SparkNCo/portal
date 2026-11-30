@@ -3,7 +3,6 @@ import { createProposal } from "./createProposal.ts";
 import { supabase } from "../client.ts";
 import { CreateSubmissionSchema } from "./zod.ts";
 import { corsHeaders } from "../utils/headers.ts";
-import { sendWelcomeMail } from "./sendWelcomeEmail.ts";
 import { sendAdminsEmail } from "../features/sendAdminsEmail.ts";
 
 Deno.serve(async (req) => {
@@ -116,7 +115,6 @@ Deno.serve(async (req) => {
         formatted_date: startDate,
         scheduling_url: schedulingUrl,
         booking_status: "confirmed",
-        email_sent: false,
         build_scale: data.build_scale,
       })
       .eq("email", data.email)
@@ -149,39 +147,9 @@ Deno.serve(async (req) => {
 
       console.log("📄 Proposal created:", proposalData);
 
-      const redirectUrl = body.redirect_url || "https://buildwithspark.co";
-
-      const formattedCallTime = new Date(
-        data.selectedTime.start,
-      ).toLocaleString("en-US", {
-        dateStyle: "full",
-        timeStyle: "short",
-      });
-
-      console.log("📧 Sending welcome email...");
-
-      await sendWelcomeMail({
-        email: data.email,
-        name: data.name,
-        leadId: leadRow.lead_id,
-        schedulingUrl,
-        proposalLink: `${redirectUrl}/proposal?mode=features&passcode=${proposalData.passcode}`,
-        callTime: formattedCallTime,
-      });
-
-      console.log("✅ Email sent");
-
       await sendAdminsEmail(proposalData.passcode);
 
-      await supabase.schema("marketing")
-        .from("leads")
-        .update({
-          email_sent: true,
-          email_sent_at: new Date(),
-        })
-        .eq("lead_id", leadRow.lead_id);
-
-      console.log("✅ Email status updated in DB");
+      console.log("✅ Admin email sent");
     } catch (emailErr) {
       console.error("❌ Email/proposal error:", emailErr);
     }

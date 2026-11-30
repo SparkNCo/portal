@@ -98,7 +98,7 @@ These flows also send emails or write data and could be added with the same patt
 
 - Resend account email (`users?type=resend-account-email`)
 - Feature request → admin notification email (`features`)
-- Payment link (`stripe`), lead welcome email (`update-lead`)
+- Payment link (`stripe`), admin email (`confirm-consult`)
 
 ---
 
