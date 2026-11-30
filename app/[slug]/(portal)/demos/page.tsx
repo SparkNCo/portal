@@ -19,7 +19,8 @@ import { useParams } from "next/navigation";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { API_HEADERS, API_JSON_HEADERS } from "@/lib/api-headers";
-import { getIssueCode, safeDecodeURIComponent } from "@/lib/utils";
+import { deriveIssueKind, getIssueCode, safeDecodeURIComponent } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   type Demo,
   type DemoGroup,
@@ -30,7 +31,29 @@ import {
   groupDemosByContent,
 } from "@/lib/demo-video-utils";
 import type { Issue } from "@/components/client/issues.types";
-import { isClosedIssue } from "@/components/client/issues.types";
+import { ALL_STATUS_OPTIONS, isClosedIssue } from "@/components/client/issues.types";
+
+// Moves a ticket to another status, same call as the ticket modals' status
+// badge (PATCH /issues), which also notifies the initiative of the change.
+async function setIssueStatus(issue: Issue, stateName: string, slug: string, actorEmail: string) {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues`, {
+    method: "PATCH",
+    headers: API_JSON_HEADERS,
+    body: JSON.stringify({
+      issueId: issue.id,
+      stateName,
+      actorEmail,
+      slug,
+      issueCode: getIssueCode(issue.branchName),
+      issueType: deriveIssueKind(issue.labels?.nodes),
+    }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw new Error(`Failed to move ${getIssueCode(issue.branchName)}`);
+}
+
+// The status dropdown's "leave them as they are" choice (the default).
+const KEEP_STATUS = "__keep__";
 
 async function createDemoFromUpload(issueId: string, email: string, file: File, title: string, description: string) {
   const formData = new FormData();
@@ -93,6 +116,8 @@ function UploadDemoForm({
   const [embedUrl, setEmbedUrl] = useState("");
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const [issueFilter, setIssueFilter] = useState("");
+  // Optionally move every selected ticket to another status once the demo is up.
+  const [targetStatus, setTargetStatus] = useState<string>(KEEP_STATUS);
 
   const toggleIssue = (id: string) =>
     setSelectedIssueIds((prev) => {
@@ -124,13 +149,43 @@ function UploadDemoForm({
         await attachDemoToIssue(issueId, email, first.id);
       }
 
-      return { first, count: ids.length };
+      // After the demo is in, so a failed status change never loses the
+      // upload: each ticket on its own, skipping the ones already there.
+      let moved = 0;
+      const failedCodes: string[] = [];
+      if (targetStatus !== KEEP_STATUS) {
+        const toMove = issues.filter((i) => selectedIssueIds.has(i.id) && i.state?.name !== targetStatus);
+        const results = await Promise.allSettled(
+          toMove.map((i) => setIssueStatus(i, targetStatus, slug, email)),
+        );
+        results.forEach((r, idx) => {
+          if (r.status === "fulfilled") moved++;
+          else failedCodes.push(getIssueCode(toMove[idx]!.branchName));
+        });
+      }
+
+      return { first, count: ids.length, moved, failedCodes };
     },
-    onSuccess: ({ count }) => {
+    onSuccess: ({ count, moved, failedCodes }) => {
       queryClient.invalidateQueries({ queryKey: ["project-demos", slug] });
       toast.success(
         count > 1 ? `Demo uploaded and linked to ${count} tickets` : "Demo uploaded",
+        moved > 0
+          ? { description: `${moved} ticket${moved > 1 ? "s" : ""} moved to ${targetStatus}` }
+          : undefined,
       );
+      if (moved > 0) {
+        // Every list these tickets show up in, as the ticket modals do.
+        queryClient.invalidateQueries({
+          predicate: (query) =>
+            ["linear-issues", "linear-issues-developer", "roadmap"].includes(query.queryKey[0] as string),
+        });
+      }
+      if (failedCodes.length > 0) {
+        toast.error(`Couldn't move ${failedCodes.join(", ")} to ${targetStatus}`, {
+          description: "The demo was uploaded. Change the status from the ticket.",
+        });
+      }
       onDone();
     },
     onError: (err: Error) => toast.error(err.message),
@@ -333,6 +388,35 @@ function UploadDemoForm({
                 ))}
               </div>
             )}
+
+            {/* Optional: move the selected tickets on once the demo is up. */}
+            <div className="space-y-1.5 pt-2">
+              <label id="demo-ticket-status-label" className="smalltext font-medium text-muted-foreground">
+                Ticket status after upload
+              </label>
+              <Select
+                value={targetStatus}
+                onValueChange={setTargetStatus}
+                disabled={submitMutation.isPending}
+              >
+                <SelectTrigger
+                  aria-labelledby="demo-ticket-status-label"
+                  className="h-8 w-full sm:w-64 bg-secondary/30 border-border smalltext"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={KEEP_STATUS} className="smalltext">
+                    Keep current status
+                  </SelectItem>
+                  {ALL_STATUS_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={s} className="smalltext">
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         )}
 
