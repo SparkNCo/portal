@@ -18,8 +18,9 @@ import { useSelectedProject } from "@/lib/selected-project-context";
 import { pickDeveloperProject } from "@/lib/developer-routes";
 import { useParams } from "next/navigation";
 import { safeDecodeURIComponent } from "@/lib/utils";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { AskProject } from "@/components/dashboard/ask-project";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { DeveloperRoadmap } from "@/components/developer/developer-roadmap";
 import type { CycleSelection } from "@/components/roadmap/ProjectRow";
@@ -145,6 +146,20 @@ function DeveloperDashboardContent() {
     selection: CycleSelection;
     label: string;
   } | null>(null);
+  const ticketsRef = useRef<HTMLDivElement>(null);
+  const stopScrollRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopScrollRef.current?.(), []);
+
+  const pickOnRoadmap = (initiative: string, selection: CycleSelection | null, label: string) => {
+    setRoadmapPick(selection ? { initiative, selection, label } : null);
+    // Down to the tickets for a release or a cycle. Not for a whole project:
+    // that click also opens its releases, which would go off screen.
+    if (ticketsRef.current && (selection?.milestoneId || selection?.cycleKey)) {
+      stopScrollRef.current?.();
+      // 80px: under the sticky header.
+      stopScrollRef.current = smoothScrollTo(ticketsRef.current, 80);
+    }
+  };
   const roadmapFilter = roadmapPick && roadmapPick.initiative === selectedProject ? roadmapPick : null;
   const roadmapIssues = useRoadmapIssues(selectedProject ?? "", roadmapFilter?.selection ?? null, true);
 
@@ -287,14 +302,12 @@ function DeveloperDashboardContent() {
               key={selectedProject}
               slug={selectedProject}
               selection={roadmapFilter?.selection ?? null}
-              onSelectionChange={(selection, label) =>
-                setRoadmapPick(selection ? { initiative: selectedProject, selection, label } : null)
-              }
+              onSelectionChange={(selection, label) => pickOnRoadmap(selectedProject, selection, label)}
             />
           </div>
         )}
 
-        <div className="-mx-4 sm:mx-0 overflow-x-hidden">
+        <div ref={ticketsRef} className="-mx-4 sm:mx-0 overflow-x-hidden">
           {projects.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border/40 p-10 text-center">
               <p className="smalltext font-medium text-foreground">

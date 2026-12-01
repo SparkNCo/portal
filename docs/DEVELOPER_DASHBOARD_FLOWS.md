@@ -47,7 +47,7 @@ Same as the client dashboard: fetches the number of unanswered decisions per iss
 
 Above the tickets, the **Projects Timeline** (`components/developer/developer-roadmap.tsx`; the same `RoadmapTimeline` as Monitor, which developers don't have). It starts minimized, only fetches once opened, and whether it's open is kept per user (`user_layout`, `developer:roadmap`).
 
-Clicking a project, a release or a cycle of either **filters the page's own tickets** by it, on top of the search and the other filters: no second list. A chip next to Refresh names it and clears it, also with the roadmap minimized; switching initiative drops it. All of the selection's tickets are loaded (`useRoadmapIssues`, `hooks/use-roadmap-issues.ts`), and like the rest of the list only the open ones show (not Approved or Done).
+Clicking a project, a release or a cycle of either **filters the page's own tickets** by it, on top of the search and the other filters: no second list. A release or a cycle also scrolls smoothly down to them (`lib/smooth-scroll.ts`); a whole project doesn't, since that click opens its releases. A chip next to Refresh names it and clears it, also with the roadmap minimized; switching initiative drops it. All of the selection's tickets are loaded (`useRoadmapIssues`, `hooks/use-roadmap-issues.ts`), and like the rest of the list only the open ones show (not Approved or Done).
 
 ---
 
