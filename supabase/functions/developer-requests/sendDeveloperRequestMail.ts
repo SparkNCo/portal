@@ -26,8 +26,8 @@ export async function sendDeveloperRequestMail({
 
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.5;">
-      <h2>New Spark & Co FDE developer request 👩‍💻</h2>
-      <p>A customer requested a Spark & Co FDE developer be assigned to their team.</p>
+      <h2>New Spark/Co FDE developer request 👩‍💻</h2>
+      <p>A customer requested a Spark/Co FDE developer be assigned to their team.</p>
 
       <p><strong>Role needed:</strong> ${role}</p>
       ${allocation ? `<p><strong>Weekly hours:</strong> ${allocation}h/week</p>` : ""}
@@ -43,7 +43,7 @@ export async function sendDeveloperRequestMail({
 
   const response = await sendEmail({
     to: email,
-    subject: `New Spark & Co FDE developer request${clientName ? ` — ${clientName}` : ""}`,
+    subject: `New Spark/Co FDE developer request${clientName ? ` — ${clientName}` : ""}`,
     html,
   }, testRun);
 

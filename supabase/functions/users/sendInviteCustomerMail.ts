@@ -23,7 +23,7 @@ function InviteTemplateHtml({ inviteLink, isNew }: { inviteLink: string; isNew: 
               <!-- Header -->
               <tr>
                 <td align="center" style="background:#000000; padding: 32px 40px;">
-                  <p style="margin:0; font-size:20px; font-weight:700; color:#ffffff; letter-spacing: 0.5px;">SparkCo</p>
+                  <p style="margin:0; font-size:20px; font-weight:700; color:#ffffff; letter-spacing: 0.5px;">Spark/Co</p>
                 </td>
               </tr>
 
@@ -56,7 +56,7 @@ function InviteTemplateHtml({ inviteLink, isNew }: { inviteLink: string; isNew: 
                   <p style="margin: 0 0 8px; font-size: 12px; color: #999999; text-align:center;">
                     This link will expire in 24 hours. ${disclaimer}
                   </p>
-                  <p style="margin: 0; font-size: 12px; color: #bbbbbb; text-align:center;">— The SparkCo Team</p>
+                  <p style="margin: 0; font-size: 12px; color: #bbbbbb; text-align:center;">— The Spark/Co Team</p>
                 </td>
               </tr>
 

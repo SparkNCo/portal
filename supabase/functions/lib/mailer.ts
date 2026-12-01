@@ -3,6 +3,7 @@
 // falls back to Gmail SMTP when RESEND_KEY isn't set.
 import { Resend } from "https://esm.sh/resend@3";
 import nodemailer from "npm:nodemailer@6";
+import { prepareOutboundEmail } from "./emailCopy.ts";
 import type { TestRun } from "./testMode.ts";
 
 export type SendEmailArgs = {
@@ -23,7 +24,7 @@ export type SendEmailResult = {
 // Hardcoded Gmail (App Password); only SMTP_USER/SMTP_PASSWORD come from env.
 const SMTP_HOST = "smtp.gmail.com";
 const SMTP_PORT = 465;
-const SMTP_FROM_NAME = "SparkCo Support";
+const SMTP_FROM_NAME = "Spark/Co Support";
 
 let smtpTransporter: ReturnType<typeof nodemailer.createTransport> | null =
   null;
@@ -79,6 +80,9 @@ export async function sendEmail(
   args: SendEmailArgs,
   testRun: TestRun | null = null,
 ): Promise<SendEmailResult> {
+  const prepared = prepareOutboundEmail(args.subject, args.html);
+  args = { ...args, subject: prepared.subject, html: prepared.html };
+
   if (testRun) {
     testRun.emails.push({
       to: args.to,

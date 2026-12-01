@@ -18,7 +18,7 @@ export function SubscriptionEmailTemplateHtml({
   <body style="background-color:#ffffff;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;">
     <!-- Preview text -->
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-      Complete your Spark Portal subscription to get started.
+      Complete your Spark/Co Portal subscription to get started.
     </div>
 
     <table width="100%" cellpadding="0" cellspacing="0">
@@ -52,7 +52,7 @@ export function SubscriptionEmailTemplateHtml({
             <!-- Intro -->
             <tr>
               <td style="font-size:14px;line-height:24px;color:#000;padding-bottom:12px;">
-                You’re almost there! To activate your Spark Portal account,
+                You’re almost there! To activate your Spark/Co Portal account,
                 please complete your subscription.
               </td>
             </tr>
@@ -109,7 +109,7 @@ export function SubscriptionEmailTemplateHtml({
                 to help.
                 <br /><br />
                 Have a great day,<br />
-                <strong>The Spark Portal Team</strong>
+                <strong>The Spark/Co Portal Team</strong>
               </td>
             </tr>
           </table>

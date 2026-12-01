@@ -66,9 +66,9 @@ function externalEmailHtml(sharerName: string, fileName: string, url?: string) {
     ? `The file is too large to attach, so here's a link to download it (it works for 7 days):</p><p style="margin:16px 0"><a href="${esc(url)}" style="display:inline-block;background:#f78035;color:#111111;padding:11px 22px;font-weight:700;text-decoration:none">Download ${esc(fileName)}</a>`
     : `It's attached to this email.`;
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#1a1a1a;max-width:560px">
-  <p><strong>${esc(sharerName)}</strong> shared <strong>${esc(fileName)}</strong> with you through the Spark &amp; Co portal.</p>
+  <p><strong>${esc(sharerName)}</strong> shared <strong>${esc(fileName)}</strong> with you through the Spark/Co portal.</p>
   <p>${body}</p>
-  <p style="color:#6b6b6b;font-size:13px">Spark &amp; Co</p>
+  <p style="color:#6b6b6b;font-size:13px">Spark/Co</p>
 </div>`;
 }
 

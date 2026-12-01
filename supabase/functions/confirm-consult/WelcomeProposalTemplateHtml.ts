@@ -125,7 +125,7 @@ export function WelcomeProposalTemplateHtml({
 
             <tr>
               <td style="font-size:14px;line-height:24px;color:#000;padding-bottom:12px;text-align:center;">
-                Spark &amp; Co has you covered for the full software development life cycle. 
+                Spark/Co has you covered for the full software development life cycle. 
                 Here's a useful resource to learn more about what that entails.
               </td>
             </tr>

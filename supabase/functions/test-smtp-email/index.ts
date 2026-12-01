@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
 
     const result = await sendEmail({
       to,
-      subject: "SMTP fallback test — SparkCo Portal",
+      subject: "SMTP fallback test — Spark/Co Portal",
       html: `
         <div style="font-family: Arial, sans-serif; line-height: 1.5;">
           <h2>It works 📬</h2>

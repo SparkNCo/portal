@@ -30,7 +30,7 @@ export async function sendPaymentLink(req: Request) {
     // 2. Send email
     await sendEmail({
       to: email,
-      subject: "Complete your Spark Portal subscription",
+      subject: "Complete your Spark/Co Portal subscription",
       html: SubscriptionEmailTemplateHtml({
         name: userName,
         paymentLink: paymentLink.url,

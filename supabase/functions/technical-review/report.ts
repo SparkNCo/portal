@@ -87,7 +87,7 @@ ${table(
     )}
     ${inner}
     <tr><td style="padding:24px 40px 32px;border-top:1px solid ${C.line}">
-      <p style="margin:0;font-family:${BODY_FONT};font-size:12px;line-height:18px;color:${C.muted}">We don't share your answers with anyone. We use them only to tailor your report and our follow-up.<br>Spark &amp; Co</p>
+      <p style="margin:0;font-family:${BODY_FONT};font-size:12px;line-height:18px;color:${C.muted}">We don't share your answers with anyone. We use them only to tailor your report and our follow-up.<br>Spark/Co</p>
     </td></tr>`,
     `max-width:600px;background:${C.card}`,
   )}
@@ -308,5 +308,5 @@ ${table(
   `background:${C.page}`,
 )}
 </body></html>`;
-  return { subject: "Your Spark assessment passcode", html };
+  return { subject: "Your Spark/Co assessment passcode", html };
 }

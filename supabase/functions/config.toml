@@ -32,3 +32,8 @@ verify_jwt = true
 [functions.technical-review]
 enabled = true
 verify_jwt = true
+
+# Public: the marketing site emails the assessment link with the anon key.
+[functions.email-assessment-link]
+enabled = true
+verify_jwt = true
