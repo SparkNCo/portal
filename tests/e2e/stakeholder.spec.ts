@@ -164,7 +164,7 @@ test.describe('Stakeholder — panels', () => {
   // The timeline used to page by calendar year over a fixed 12-month grid.
   // It's now a 5-cycle sliding window over the team's real Linear cycles
   // (see roadmap-timeline.tsx's `allBuckets`/`WINDOW_SIZE`), with columns
-  // labelled "#<cycle number>" instead of month names — there's no "current
+  // labelled "Cycle <number>" instead of month names — there's no "current
   // year" concept anymore.
 
   test('Roadmap — cycle navigation controls render with cycle column labels', async ({ page }) => {
@@ -174,8 +174,8 @@ test.describe('Stakeholder — panels', () => {
     await expect(page.getByRole('button', { name: 'Show earlier cycles' })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: 'Show later cycles' })).toBeVisible();
 
-    // At least one "#<number>" cycle column label is rendered.
-    await expect(page.locator('div').filter({ hasText: /^#\d+$/ }).first()).toBeVisible({ timeout: 10_000 });
+    // At least one "Cycle <number>" column label is rendered.
+    await expect(timelineCard(page).locator('span').filter({ hasText: /^Cycle \d+$/ }).first()).toBeVisible({ timeout: 10_000 });
   });
 
   test('Roadmap — clicking the earlier/later cycle arrows shifts the visible window', async ({ page }) => {
@@ -183,7 +183,7 @@ test.describe('Stakeholder — panels', () => {
     await expect(page.getByText('Projects Timeline')).toBeVisible({ timeout: 15_000 });
 
     const bucketLabels = () =>
-      page.locator('div').filter({ hasText: /^#\d+$/ }).allTextContents();
+      timelineCard(page).locator('span').filter({ hasText: /^Cycle \d+$/ }).allTextContents();
 
     await expect.poll(bucketLabels, { timeout: 10_000 }).not.toHaveLength(0);
     const before = await bucketLabels();

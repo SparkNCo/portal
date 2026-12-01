@@ -133,7 +133,7 @@ export function ProjectRow({
   const isThisProjectSelected = selection?.projectName === projectName;
 
   return (
-    <div className={cn(expanded ? "space-y-3 mb-6" : "mb-1")}>
+    <div className={cn(expanded ? "space-y-1 mb-4" : "mb-1")}>
       <ProjectHeader
         projectName={projectName}
         projectColor={projectColor}
@@ -263,14 +263,16 @@ function ProjectHeader({
             onOpenAllIssues();
           }
         }}
-        className="flex min-w-0 py-1.5 pr-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary sm:w-[25ch] sm:shrink-0"
+        className="flex w-[25ch] min-w-0 max-w-full shrink-0 py-1.5 pr-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
         aria-expanded={isExpandable ? expanded : undefined}
         aria-label={ariaLabel}
+        title={projectName}
       >
-        {/* Only the title has the light background. */}
+        {/* Only the title has the light background, the same size in every
+            project: the whole column, longer names cut on one line. */}
         <span
           className={cn(
-            "flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border bg-card/90 px-3 py-1 transition-colors group-hover/row:bg-card",
+            "flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-card/90 px-3 py-1 transition-colors group-hover/row:bg-card",
             selected ? "border-primary" : "border-transparent",
           )}
         >
@@ -279,12 +281,12 @@ function ProjectHeader({
             style={projectColor ? { backgroundColor: projectColor } : undefined}
             aria-hidden="true"
           />
-          <h3 className="line-clamp-2 min-w-0 break-words smalltext font-semibold text-card-foreground">{projectName}</h3>
+          <h3 className="min-w-0 truncate smalltext font-semibold text-card-foreground">{projectName}</h3>
           {isExpandable &&
             (expanded ? (
-              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
-              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ))}
         </span>
       </button>

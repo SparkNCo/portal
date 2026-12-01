@@ -53,9 +53,10 @@ function getMilestoneBarColor(m: Milestone): string {
   return MILESTONE_STATUS_COLOR[m.status] ?? "bg-card/50";
 }
 
-// Shorter than the cycle's column, the same for projects and releases so they
-// line up.
-const BAR_WIDTH = "w-3/5";
+// Shorter than the cycle's column; a release's is 15% shorter than its
+// project's.
+const PROJECT_BAR_WIDTH = "w-3/5";
+const RELEASE_BAR_WIDTH = "w-[51%]";
 
 type ProjectCycleBarsProps = {
   projectName: string;
@@ -68,7 +69,7 @@ type ProjectCycleBarsProps = {
 
 // A project row's bars: one per cycle with tickets of the project, with or
 // without releases. Gray (a project has no status per cycle), lighter for the
-// current one, and taller than its releases' bars. They sit over the row's own button, so only
+// current one, and a bit taller and wider than its releases' bars. They sit over the row's own button, so only
 // the bars take clicks; elsewhere it's still the row.
 export function ProjectCycleBars({
   projectName,
@@ -102,7 +103,7 @@ export function ProjectCycleBars({
                   <span
                     className={cn(
                       "h-5 rounded-md transition-colors",
-                      BAR_WIDTH,
+                      PROJECT_BAR_WIDTH,
                       bucket.isActive ? "bg-neutral-400 group-hover/bar:bg-neutral-300" : "bg-neutral-600 group-hover/bar:bg-neutral-500",
                       isSelected && "ring-2 ring-primary",
                     )}
@@ -151,20 +152,21 @@ export function MilestoneRow({
 }: MilestoneRowProps) {
   return (
     <div className="flex flex-col rounded-md transition-colors sm:flex-row sm:items-center">
-      <div className="w-full shrink-0 pl-6 pr-3 sm:w-[25ch]">
+      <div className="w-[25ch] max-w-full shrink-0">
         {data.name && (
           <button
             type="button"
             onClick={onMilestoneClick}
             title={data.name}
             aria-label={`View all issues in ${data.name}`}
-            className="block w-full max-w-full min-w-0 text-left"
+            // The whole cell takes the click, not just the name's box.
+            className="group/release flex min-h-10 w-full min-w-0 cursor-pointer items-center rounded-md pl-6 pr-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Badge
               variant="outline"
               className={cn(
-                "max-w-full min-w-0 rounded-sm bg-transparent px-2 py-0.5 smalltext font-medium text-foreground transition-colors hover:border-foreground/30",
-                isWholeMilestoneSelected ? "border-primary" : "border-border",
+                "w-full min-w-0 justify-start rounded-md bg-transparent px-2 py-0.5 smalltext font-medium text-foreground transition-colors group-hover/release:bg-foreground/10",
+                isWholeMilestoneSelected ? "border-primary" : "border-border group-hover/release:border-foreground/40",
               )}
             >
               <span className="block min-w-0 truncate">{capitalizeFirst(data.name)}</span>
@@ -193,8 +195,8 @@ export function MilestoneRow({
                   >
                     <span
                       className={cn(
-                        "h-2.5 rounded-full",
-                        BAR_WIDTH,
+                        "h-3.5 rounded-full",
+                        RELEASE_BAR_WIDTH,
                         isInRange ? getMilestoneBarColor(data) : "bg-transparent",
                         isSelected && "ring-2 ring-accent",
                       )}

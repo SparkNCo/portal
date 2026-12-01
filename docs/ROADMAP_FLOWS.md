@@ -177,7 +177,7 @@ This section was rebuilt around Linear **cycles** (sprints), not calendar months
 
 ### Cycle-column navigation
 
-The timeline's x-axis is a window of **5 cycles** at a time (2 before + the active one + 2 after), pooled from every project's shared team cycle list (deduped by `id`, sorted chronologically) and fetched from `roadmap.cycles` (see "Data loaded on mount" above). It defaults to centering on whichever cycle has `isActive: true` (or the most recent one if none is active). Left/right arrows ("Show earlier/later cycles") slide this 5-wide window across the full cycle history — they don't jump by year, and there's no concept of "the current year." Each column header shows the cycle number (`#N`) or name, with a tooltip on hover showing its actual date range; the active cycle is highlighted.
+The timeline's x-axis is a window of **5 cycles** at a time (2 before + the active one + 2 after), pooled from every project's shared team cycle list (deduped by `id`, sorted chronologically) and fetched from `roadmap.cycles` (see "Data loaded on mount" above). It defaults to centering on whichever cycle has `isActive: true` (or the most recent one if none is active). Left/right arrows ("Show earlier/later cycles") slide this 5-wide window across the full cycle history — they don't jump by year, and there's no concept of "the current year." Each column header shows "Cycle N" (or the sprint's own name) over its dates; the active cycle's name is orange, with an "In progress" tag under its dates.
 
 ### Project rows
 
@@ -185,7 +185,7 @@ The UI calls milestones **"Releases"**; the code, the API and Linear keep the na
 
 #### The project's own bars — `ProjectCycleBars`
 
-Every project row, open or not and with or without releases, has one bar per cycle it has tickets in (canceled ones don't count): gray, lighter for the current cycle, shorter than the column and taller than the releases' own bars. Only the project's title has the light background. They come from `GET /roadmap?projectCycles={ids}&cycles={ids}` (`useProjectCycles`, `hooks/use-project-cycles.ts`), asked for the cycles on screen and apart from the rest, so if it fails the timeline just shows without them. Clicking one opens the project's tickets in that cycle; the rest of the row opens the whole project. There's no release count on the row.
+Every project row, open or not and with or without releases, has one bar per cycle it has tickets in (canceled ones don't count): gray, lighter for the current cycle, shorter than the column, and a bit taller and wider than the releases' own bars. Only the project's title has the light background. They come from `GET /roadmap?projectCycles={ids}&cycles={ids}` (`useProjectCycles`, `hooks/use-project-cycles.ts`), asked for the cycles on screen and apart from the rest, so if it fails the timeline just shows without them. Clicking one opens the project's tickets in that cycle; the rest of the row opens the whole project. There's no release count on the row.
 
 #### Expanded view — `MilestoneRow`
 
