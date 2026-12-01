@@ -7,7 +7,7 @@ import type { RoadmapAdapter } from "../linear/roadmap.ts";
 import { jiraSession } from "./client.ts";
 import { sprintToCycle } from "./map.ts";
 import { portalStateName } from "./status.ts";
-import { countReleaseTickets, mayBeRelease, type ReleaseMilestone } from "../releases.ts";
+import { countReleaseTickets, mayBeRelease, type OtherMilestone, type ReleaseMilestone } from "../releases.ts";
 import { GROUP_CATEGORY_ID, milestoneJql, roadmapCycle, roadmapIssue, roadmapProject, type RoadmapGroup } from "./roadmapMap.ts";
 
 const PROJECTS_PER_PAGE = 10;
@@ -123,12 +123,22 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
     },
 
     // Jira's versions that start with a number. They're the whole project's
-    // (not an epic's), so there's no project name.
-    async releases(): Promise<ReleaseMilestone[]> {
+    // (not an epic's), so there's no project name. Apart, the unreleased ones
+    // that don't (the warning for admins).
+    async releases(): Promise<{ releases: ReleaseMilestone[]; others: OtherMilestone[] }> {
       const versions = await jira.request("GET", `/rest/api/3/project/${encodeURIComponent(jira.projectKey)}/versions`);
       const milestoneId = (versionId: string | number) => jiraId(jira.customerId, `version:${versionId}`);
-      const releases = (versions ?? []).filter((v: any) => !v.archived && mayBeRelease(v.name));
-      if (releases.length === 0) return [];
+      const base = (v: any) => ({
+        id: milestoneId(v.id),
+        name: v.name,
+        projectName: null,
+        url: `${jira.baseUrl}/projects/${encodeURIComponent(jira.projectKey)}/versions/${v.id}`,
+        finished: !!v.released,
+      });
+      const current = (versions ?? []).filter((v: any) => !v.archived);
+      const releases = current.filter((v: any) => mayBeRelease(v.name));
+      const others = current.filter((v: any) => !v.released && !mayBeRelease(v.name)).map(base);
+      if (releases.length === 0) return { releases: [], others };
       const issues = await jira.searchAll(
         `${inProject()} AND fixVersion in (${releases.map((v: any) => Number(v.id)).join(", ")})`,
         ["status", "fixVersions"],
@@ -142,10 +152,10 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
           canceled: state === "Canceled",
         }));
       });
-      return countReleaseTickets(
-        releases.map((v: any) => ({ id: milestoneId(v.id), name: v.name, targetDate: v.releaseDate ?? null, projectName: null })),
-        tickets,
-      );
+      return {
+        releases: countReleaseTickets(releases.map((v: any) => ({ ...base(v), targetDate: v.releaseDate ?? null })), tickets),
+        others,
+      };
     },
 
     async milestonesIssues(milestoneIds: string[], after: string | null) {

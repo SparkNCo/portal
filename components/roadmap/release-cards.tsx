@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Rocket } from "lucide-react";
+import { useId, useState } from "react";
+import { AlertTriangle, ExternalLink, Rocket } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { useReleases } from "@/hooks/use-releases";
-import type { Release, ReleaseStatus } from "@/lib/releases";
+import { useUser } from "context/UserContext";
+import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
 import { cn } from "@/lib/utils";
 
 const STATUS: Record<ReleaseStatus, { label: string; card: string; text: string }> = {
@@ -29,7 +30,9 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      title={release.milestoneNames.join("\n")}
+      title={release.milestones
+        .map((m) => [m.name, m.projectName, m.targetDate ? formatDay(m.targetDate) : "No date"].filter(Boolean).join(" · "))
+        .join("\n")}
       className={cn(
         // relative: keeps its sr-only text inside the scrolling row.
         "relative flex w-48 shrink-0 flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:border-primary/60",
@@ -48,6 +51,12 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
       <span className="smalltext text-muted-foreground">
         {release.targetDate ? formatDay(release.targetDate) : "No date"}
       </span>
+      {release.datesDiffer && (
+        <span className="flex items-start gap-1.5 smalltext !leading-snug text-warning">
+          <AlertTriangle className="mt-1 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Dates differ, latest shown
+        </span>
+      )}
       <span className="smalltext text-muted-foreground tabular-nums">
         {release.total === 0 ? "No tickets" : `${release.closed} of ${release.total} done`}
       </span>
@@ -57,6 +66,59 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
         </span>
       )}
     </button>
+  );
+}
+
+function systemName(url: string): string {
+  return url.includes("linear.app") ? "Linear" : "Jira";
+}
+
+// For admins: the milestones that aren't in any card because their title
+// doesn't start with a release number. They're renamed in the ticket system.
+function UnnumberedWarning({ milestones }: Readonly<{ milestones: UnnumberedMilestone[] }>) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const several = milestones.length > 1;
+  return (
+    <div className="mb-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 smalltext">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-[5px] h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+        <p className="min-w-0">
+          {several
+            ? `${milestones.length} releases have no number, so they don't show here.`
+            : "1 release has no number, so it doesn't show here."}{" "}
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-controls={listId}
+            className="font-medium text-primary hover:underline"
+          >
+            {open ? "Hide" : "View"}
+          </button>
+        </p>
+      </div>
+      <ul id={listId} hidden={!open} className="mt-2 max-h-60 space-y-1 overflow-y-auto custom-scrollbar">
+        {milestones.map((m) => (
+          <li key={m.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
+            <span className="min-w-0 font-medium text-foreground">{m.name}</span>
+            {m.projectName && <span className="text-muted-foreground">{m.projectName}</span>}
+            {m.url && (
+              <a
+                href={m.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${m.name} in ${systemName(m.url)}`}
+                className="inline-flex items-center gap-1 text-primary hover:underline"
+              >
+                Open in {systemName(m.url)}
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -71,11 +133,14 @@ export function ReleaseCards({
   selectedNumber: string | null;
   onSelect: (release: Release | null) => void;
 }>) {
-  const { releases, query } = useReleases(slug);
+  const { profile } = useUser();
+  const { releases, unnumbered, query } = useReleases(slug);
+  // Clients can't rename them.
+  const toNumber = profile?.role === "admin" ? unnumbered : [];
   const [showPast, setShowPast] = useState(false);
 
   // Nothing to show once we know there are none.
-  if (!query.isLoading && !query.isError && releases.length === 0) return null;
+  if (!query.isLoading && !query.isError && releases.length === 0 && toNumber.length === 0) return null;
 
   const pastCount = releases.filter((r) => r.status === "released").length;
   // The picked one stays, so its tickets aren't left without a card.
@@ -115,6 +180,7 @@ export function ReleaseCards({
             </button>
           </p>
         )}
+        {!query.isLoading && !query.isError && toNumber.length > 0 && <UnnumberedWarning milestones={toNumber} />}
         {!query.isLoading && !query.isError && shown.length === 0 && (
           <p className="smalltext text-muted-foreground">No upcoming releases.</p>
         )}

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { buildReleases, releaseNumber, todayIso, type ReleaseMilestone } from '../../lib/releases';
+import { buildReleases, releaseNumber, todayIso, unnumberedMilestones, type ReleaseMilestone } from '../../lib/releases';
 import { countReleaseTickets, mayBeRelease } from '../../supabase/functions/lib/tickets/releases';
 
 // Monitor's release cards — no network, no browser.
@@ -19,14 +19,15 @@ const statusOf = (list: ReleaseMilestone[], number: string) => buildReleases(lis
 test.describe('release numbers', () => {
   test('the number a title starts with', () => {
     expect(releaseNumber('2.0: Minor Upgrades')).toBe('2.0');
-    expect(releaseNumber(' v2.10.1 - Fixes')).toBe('2.10.1');
-    expect(releaseNumber('3')).toBe('3');
-    for (const title of ['Free Offer', 'Phase 2', '3rd phase', '2026 goals', '2.0beta', '', null, undefined]) {
+    expect(releaseNumber(' 2.10.1 - Fixes')).toBe('2.10.1');
+    expect(releaseNumber('2.1.0.3')).toBe('2.1.0.3');
+    expect(releaseNumber('2.1. Auth')).toBe('2.1');
+    for (const title of ['3', '3: Auth', 'v2.1', '2.1.0.3.4', '2.1.x', 'Free Offer', 'Phase 2', '3rd phase', '2026 goals', '2.0beta', '', null, undefined]) {
       expect(releaseNumber(title)).toBeNull();
     }
   });
   test('what the backend counts covers every title the portal takes as a release', () => {
-    for (const title of ['2.0: A', ' v2.1', '3']) expect(mayBeRelease(title)).toBe(true);
+    for (const title of ['2.0: A', ' 2.1', '2.1.0.3']) expect(mayBeRelease(title)).toBe(true);
     expect(mayBeRelease('Free Offer')).toBe(false);
   });
 });
@@ -78,13 +79,30 @@ test.describe('releases', () => {
     expect(statusOf([milestone('2.0: A', '2026-11-01', 0, 1), milestone('2.0: B', '2026-12-04', 0, 1)], '2.0')).toBe('in-progress');
   });
 
+  test('says when its milestones have different dates, those without one aside', () => {
+    const differ = (...dates: (string | null)[]) => buildReleases(dates.map((d) => milestone('2.0', d, 0, 1)), TODAY)[0]!.datesDiffer;
+    expect(differ('2026-12-04', '2026-12-11')).toBe(true);
+    expect(differ('2026-12-04', '2026-12-04')).toBe(false);
+    expect(differ('2026-12-04', null)).toBe(false);
+  });
+
+  test('the ones to number: without one, in projects that are not over', () => {
+    const list = [
+      milestone('Phase 2', null, 0, 0, 'B'),
+      milestone('3: Auth', null, 0, 0, 'A'),
+      milestone('2.0: Ok', null, 0, 0, 'A'),
+      { ...milestone('Old', null, 0, 0, 'A'), finished: true },
+    ];
+    expect(unnumberedMilestones(list).map((m) => m.name)).toEqual(['3: Auth', 'Phase 2']);
+  });
+
   test('today is the local day', () => {
     expect(todayIso(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
   });
 });
 
 test('ticket counts: canceled ones are left out, Approved and Done are finished', () => {
-  const base = { name: '2.0', targetDate: null, projectName: 'P' };
+  const base = { name: '2.0', targetDate: null, projectName: 'P', url: null, finished: false };
   const t = (milestoneId: string, state: string, canceled = false) => ({ milestoneId, state, canceled });
   expect(
     countReleaseTickets(

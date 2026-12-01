@@ -168,6 +168,8 @@ query Releases($initiativeId: String!, $after: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         name
+        url
+        status { name type }
         projectMilestones(first: 50) {
           nodes { id name targetDate }
         }

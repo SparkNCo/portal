@@ -8,7 +8,8 @@
 //   ?projectCycles={ids}&cycles={ids}
 //       → { projectId: [ids of those cycles it has tickets in] }
 //   ?slug=&releases=1      → { releases: milestones that start with a number,
-//                             with their ticket counts } (the release cards)
+//                             with their ticket counts (the release cards),
+//                             others: the rest, in projects that aren't over }
 //   ?milestoneIds={ids}[&after=]                    → issues of several milestones
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
 //   ?milestoneId= | ?projectId= [&after=]           → issues of a milestone / project
@@ -72,7 +73,7 @@ async function projects(searchParams: URLSearchParams) {
   }
 
   if (searchParams.has("releases")) {
-    return json({ releases: await roadmapForCustomer(customer).releases() });
+    return json(await roadmapForCustomer(customer).releases());
   }
 
   const projectsAfter = searchParams.get("projectsAfter");

@@ -15,7 +15,7 @@ The URL follows the pattern `/{clientName}/monitor`.
 
 ## Release cards
 
-At the top of Monitor (`components/roadmap/release-cards.tsx`): one card per **release number**, the number milestone titles start with ("2.1: MCP Auth" → 2.1; `releaseNumber`, `lib/releases.ts`), whatever their project, left to right by target date (the latest one when a number has several; undated last).
+At the top of Monitor (`components/roadmap/release-cards.tsx`): one card per **release number**, the number milestone titles start with, two to four numbers with dots ("2.1: MCP Auth" → 2.1; `releaseNumber`, `lib/releases.ts`), whatever their project, left to right by target date (the latest one when a number has several; undated last). When its milestones have different dates, the card says "Dates differ, latest shown", and hovering it lists each one's.
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
@@ -26,6 +26,8 @@ At the top of Monitor (`components/roadmap/release-cards.tsx`): one card per **r
 | Later, or none | Either | Not filled in, Planned |
 
 Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
+
+**Admins** also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project and a link to rename it in Linear or Jira; not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
 
 Creating a ticket (Request a Feature, Report a Bug, Bulk Import) in a release without a number asks first (`components/shared/release-number-warning.tsx`): Go back, or Create anyway.
 

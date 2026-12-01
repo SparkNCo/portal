@@ -673,6 +673,7 @@ test('release cards: in date order with their status, past ones hidden, and one 
           m('m-19', '1.9: Late', -5, 1, 2, 'E2E One'),
           m('m-18', '1.8: Out', -30, 2, 2, 'E2E One'),
         ],
+        others: [{ id: 'o-1', name: 'E2E Free Offer', projectName: 'E2E One', url: 'https://linear.app/e2e', finished: false }],
       });
     }
     if (params.get('milestoneIds')) {
@@ -698,6 +699,12 @@ test('release cards: in date order with their status, past ones hidden, and one 
   await expect(cards.nth(1)).toContainText(/2\.0\s*In progress/);
   await expect(cards.nth(2)).toContainText(/2\.1\s*Planned/);
   await expect(cards.nth(3)).toContainText(/3\.0\s*Planned/);
+
+  // Only the one whose projects don't agree on the date says so.
+  await expect(region.getByText('Dates differ, latest shown')).toHaveCount(1);
+  await expect(cards.nth(2)).toContainText('Dates differ, latest shown');
+  // Renaming releases isn't the client's: no warning.
+  await expect(region.getByText(/has no number/)).toHaveCount(0);
 
   await region.getByRole('button', { name: 'Show past releases (1)' }).click();
   await expect(cards).toHaveCount(5);

@@ -11,13 +11,20 @@ export type ReleaseMilestone = {
   total: number;
   // Approved or Done.
   closed: number;
+  // Where it's renamed in the ticket system.
+  url: string | null;
+  // Its project is over (in production, completed or canceled).
+  finished: boolean;
 };
+
+// A milestone that isn't a release, with nothing to count.
+export type OtherMilestone = Pick<ReleaseMilestone, "id" | "name" | "projectName" | "url" | "finished">;
 
 const CLOSED_STATES = new Set(["Approved", "Done"]);
 
-// Starts with a number (maybe after a "v"): worth counting its tickets.
+// Starts with a number: worth counting its tickets.
 export function mayBeRelease(name: string | null | undefined): boolean {
-  return /^\s*v?\d/i.test(name ?? "");
+  return /^\s*\d/.test(name ?? "");
 }
 
 export function countReleaseTickets(
