@@ -7,6 +7,8 @@ import { Paperclip } from "lucide-react";
 import { BulkImportDialog } from "@/components/build/bulk-import-dialog";
 import { Button } from "@/components/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { SimilarTicketsWarning } from "@/components/shared/similar-tickets-warning";
+import { type SimilarTickets, findSimilarTickets } from "@/components/shared/similar-issues-hint";
 import { ReleaseNumberWarning } from "@/components/shared/release-number-warning";
 import { releaseNumber } from "@/lib/releases";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
@@ -102,6 +104,9 @@ export function FeatureRequestPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Non-empty: the "no release number" modal is open.
   const [unnumberedReleases, setUnnumberedReleases] = useState<string[]>([]);
+  // Non-empty: the "similar tickets" modal is open.
+  const [similarTickets, setSimilarTickets] = useState<SimilarTickets[]>([]);
+  const [checkingSimilar, setCheckingSimilar] = useState(false);
 
   const { data: projects = [], isLoading: projectsLoading } = useQuery({
     queryKey: ["projects", slug],
@@ -215,11 +220,23 @@ export function FeatureRequestPanel({
   const submitError = "Failed to submit feature request. Your text is still here: try again.";
 
   function handleSubmit() {
-    if (!title.trim() || missingProject) return;
+    if (!title.trim() || missingProject || checkingSimilar) return;
     // Asked first: a release without a number isn't in any release card.
     const release = milestones.find((m) => m.id === selectedMilestoneId);
     if (release && !releaseNumber(release.name)) {
       setUnnumberedReleases([release.name]);
+      return;
+    }
+    void submitUnlessSimilar();
+  }
+
+  // Asked first when it looks like a ticket that already exists.
+  async function submitUnlessSimilar() {
+    setCheckingSimilar(true);
+    const similar = await findSimilarTickets(slug, { key: "feature", title, text: [description, ...criteria].join("\n"), kind: "feature" });
+    setCheckingSimilar(false);
+    if (similar) {
+      setSimilarTickets([similar]);
       return;
     }
     mutation.mutate();
@@ -232,6 +249,15 @@ export function FeatureRequestPanel({
         onCancel={() => setUnnumberedReleases([])}
         onConfirm={() => {
           setUnnumberedReleases([]);
+          void submitUnlessSimilar();
+        }}
+      />
+      <SimilarTicketsWarning
+        slug={slug}
+        found={similarTickets}
+        onCancel={() => setSimilarTickets([])}
+        onConfirm={() => {
+          setSimilarTickets([]);
           mutation.mutate();
         }}
       />
@@ -339,8 +365,9 @@ export function FeatureRequestPanel({
 
             <SubmitButton
               onClick={handleSubmit}
-              disabled={!title.trim() || projectsLoading || missingProject || mutation.isPending}
-              pending={mutation.isPending}
+              disabled={!title.trim() || projectsLoading || missingProject || checkingSimilar || mutation.isPending}
+              pending={checkingSimilar || mutation.isPending}
+              pendingLabel={checkingSimilar ? "Checking for similar tickets…" : undefined}
               hint={submitHint}
               error={mutation.isError ? submitError : null}
               label="Submit Feature Request"

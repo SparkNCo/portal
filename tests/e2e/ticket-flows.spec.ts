@@ -368,6 +368,112 @@ test.describe('Creating tickets', () => {
     });
   }
 
+  for (const kind of ['Request a Feature', 'Report a Bug'] as const) {
+    test(`${kind}: a similar ticket asks first, and can be created anyway`, async ({ page }) => {
+      const created: Captured[] = [];
+      let similar: unknown[] = [{ id: 'sim-1', score: 0.93, metadata: { title: 'Export reports as PDF' } }];
+      await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [{ id: 'p-1', name: 'E2E Project' }]);
+      await mockJson(page, '**/functions/v1/issues/milestones?*', 'GET', []);
+      await page.route('**/functions/v1/issues/similar?*', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(similar) }),
+      );
+      await mockJson(page, '**/functions/v1/issues/by-id?*', 'GET', { ...fixtureIssue('sim-1', 'UAT', 'Export reports as PDF'), labels: { nodes: [] } });
+      // Opening the similar one marks it as seen.
+      await mockJson(page, '**/functions/v1/issues/seen', 'POST', { ok: true });
+      await mockJson(page, '**/functions/v1/issues/create', 'POST', { issue: { id: 'new-2', identifier: 'E2E-302' } }, created);
+      const slug = await signInAsCustomer(page);
+      await page.goto(`/${slug}/build`);
+      await page.getByRole('tab', { name: kind }).click();
+
+      const form = page.getByRole('tabpanel', { name: kind });
+      const fill = async (title: string) => {
+        await form.getByLabel('Title', { exact: true }).fill(title);
+        const more = form.getByRole('button', { name: 'Continue' });
+        if (await more.isVisible()) await more.click();
+      };
+      const submit = () => form.getByRole('button', { name: /^Submit/ }).click();
+      const modal = page.getByRole('alertdialog');
+
+      // Right away: the hint above the title hasn't searched yet.
+      await fill('E2E: export the reports');
+      await submit();
+      await expect(modal).toContainText('This may already exist');
+      await expect(modal.getByRole('button', { name: /Export reports as PDF/ })).toBeVisible();
+
+      // It opens on top, and the warning is still there after.
+      await modal.getByRole('button', { name: /Export reports as PDF/ }).click();
+      const ticket = page.getByRole('dialog', { name: 'Export reports as PDF' });
+      await expect(ticket).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(ticket).toHaveCount(0);
+      await modal.getByRole('button', { name: 'Go back' }).click();
+      await expect(modal).toHaveCount(0);
+      expect(created).toHaveLength(0);
+      await expect(form.getByLabel('Title', { exact: true })).toHaveValue('E2E: export the reports');
+
+      await submit();
+      await modal.getByRole('button', { name: 'Create anyway' }).click();
+      await expect(page.getByText(/E2E-302/)).toBeVisible({ timeout: 15_000 });
+      expect(created).toHaveLength(1);
+
+      // Nothing similar: straight away.
+      similar = [];
+      await fill('E2E: something else entirely');
+      await submit();
+      await expect.poll(() => created.length).toBe(2);
+      await expect(modal).toHaveCount(0);
+    });
+  }
+
+  test('Bulk Import asks once about every draft that looks like an existing ticket', async ({ page }) => {
+    const created: Captured[] = [];
+    const draft = (title: string) => ({
+      type: 'feature', title, description: '', items: [], expected: '', actual: '', projectId: 'p-1', milestoneId: '', priority: 'medium', sourceExcerpt: '',
+    });
+    await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [{ id: 'p-1', name: 'E2E Project' }]);
+    await mockJson(page, '**/functions/v1/issues/milestones?*', 'GET', []);
+    await mockJson(page, '**/functions/v1/suggested-features/bulk-import', 'POST', {
+      drafts: [draft('E2E duplicate one'), draft('E2E brand new'), draft('E2E duplicate two')],
+    });
+    await page.route('**/functions/v1/issues/similar?*', (route) => {
+      const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+      const body = q.includes('duplicate') ? [{ id: 'sim-1', score: 0.9, metadata: { title: `Existing ${q}` } }] : [];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.route('**/functions/v1/issues/by-id?*', (route) => route.fulfill({ status: 404, body: '{}' }));
+    await mockJson(page, '**/functions/v1/issues/create', 'POST', { issue: { id: 'new-4', identifier: 'E2E-304' } }, created);
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/build`);
+    await page.getByRole('button', { name: 'Bulk Import' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Bulk Import' });
+    await dialog.getByLabel('Notes').fill('Three things to do, two of them not new');
+    await dialog.getByRole('button', { name: /^Analyze/ }).click();
+    await dialog.getByRole('button', { name: 'Create 3 tickets' }).click();
+
+    const modal = page.getByRole('alertdialog');
+    await expect(modal).toContainText('2 of your tickets look like existing ones');
+    await expect(modal.getByRole('button', { name: /^Existing E2E duplicate/ })).toHaveText([/duplicate one/, /duplicate two/]);
+    await expect(modal).not.toContainText('brand new');
+    expect(created).toHaveLength(0);
+    await modal.getByRole('button', { name: 'Create anyway' }).click();
+    await expect.poll(() => created.length, { timeout: 15_000 }).toBe(3);
+  });
+
+  test("a search that fails doesn't stop a ticket from being created", async ({ page }) => {
+    const created: Captured[] = [];
+    await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [{ id: 'p-1', name: 'E2E Project' }]);
+    await mockJson(page, '**/functions/v1/issues/milestones?*', 'GET', []);
+    await page.route('**/functions/v1/issues/similar?*', (route) => route.fulfill({ status: 500, body: '{}' }));
+    await mockJson(page, '**/functions/v1/issues/create', 'POST', { issue: { id: 'new-3', identifier: 'E2E-303' } }, created);
+    const slug = await signInAsCustomer(page);
+    await page.goto(`/${slug}/build`);
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
+    await form.getByLabel('Title', { exact: true }).fill('E2E: search is down');
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await form.getByRole('button', { name: /^Submit/ }).click();
+    await expect.poll(() => created.length, { timeout: 15_000 }).toBe(1);
+  });
+
   test('one form at a time, by mouse or keyboard, and each keeps its draft', async ({ page }) => {
     await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [
       { id: 'p-1', name: 'E2E One' },

@@ -54,7 +54,7 @@ async function fetchSimilarIssues(
 
 // The vector match only carries { id, title } metadata — "Edit this instead" needs
 // the full Issue shape EditIssueModal expects, fetched from Linear on demand.
-async function fetchIssueById(id: string): Promise<Issue> {
+export async function fetchIssueById(id: string): Promise<Issue> {
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/by-id?id=${encodeURIComponent(id)}`,
     { headers: API_HEADERS },
@@ -75,6 +75,60 @@ export function plainSearchText(...parts: string[]): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_QUERY_LENGTH);
+}
+
+// A new ticket and the existing ones it looks like.
+export type SimilarTickets = {
+  key: string;
+  title: string;
+  matches: { id: string; title: string; issue: Issue | null }[];
+};
+
+// Their code and status are extra: not worth waiting long for.
+const DETAILS_TIMEOUT_MS = 3_000;
+
+// The same search as the hint below, once, for the warning before submitting
+// (which shows even if the hint was dismissed or hadn't finished). Null when
+// there's nothing similar, or it couldn't be checked: that never blocks
+// creating a ticket.
+export async function findSimilarTickets(
+  slug: string,
+  draft: { key: string; title: string; text: string; kind: "bug" | "feature" },
+): Promise<SimilarTickets | null> {
+  const query = plainSearchText(draft.title, draft.text);
+  if (query.length < MIN_QUERY_LENGTH) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  try {
+    const results = await fetchSimilarIssues(slug, query, draft.kind, controller.signal);
+    const matches = results.filter((m) => m.score >= SIMILARITY_THRESHOLD).slice(0, MAX_MATCHES);
+    if (matches.length === 0) {
+      return null;
+    }
+    const issues = await Promise.all(
+      matches.map((m) =>
+        Promise.race([
+          fetchIssueById(m.id).catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), DETAILS_TIMEOUT_MS)),
+        ]),
+      ),
+    );
+    return {
+      key: draft.key,
+      title: draft.title.trim(),
+      matches: matches.map((m, i) => ({
+        id: m.id,
+        title: issues[i]?.title ?? m.metadata?.title ?? "Existing ticket",
+        issue: issues[i] ?? null,
+      })),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // Non-blocking "this might already exist" nudge above the title while

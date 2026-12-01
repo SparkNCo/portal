@@ -81,6 +81,8 @@ Front-end only, like the rest of the role rules: `issues/edit` doesn't check who
 
 `CreateIssue` (compact mode) with `defaultType="feature"`, labeled **"Request Feature"**.
 
+**Similar tickets, before submitting** (`components/shared/similar-tickets-warning.tsx`): Request a Feature, Report a Bug and Bulk Import search once more on submit (`findSimilarTickets`), even if the hint was dismissed or hadn't finished. If there are any, a modal lists them, each opens its ticket, and they choose Go back or Create anyway. If the search fails or takes over 10 s, the ticket is created without asking. It comes after the "no release number" modal; retrying failed Bulk Import drafts doesn't ask again.
+
 ### Suggested Features (AI-generated)
 
 A single horizontally scrollable row of **Suggested Feature** cards on the Build page, right below the Feature Request panel, rendered by `SuggestedFeaturesRow` (`components/build/suggested-features-row.tsx`). Each card is one AI-proposed "next feature" for one Linear project in the customer's initiative, which a customer/stakeholder/admin can accept (turning it into a real Linear ticket in Backlog) or decline.

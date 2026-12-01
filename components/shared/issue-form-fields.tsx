@@ -170,6 +170,7 @@ export function SubmitButton({
   onClick,
   disabled,
   pending,
+  pendingLabel = "Submitting…",
   label,
   hint,
   error,
@@ -177,6 +178,7 @@ export function SubmitButton({
   onClick: () => void;
   disabled: boolean;
   pending: boolean;
+  pendingLabel?: string;
   label: string;
   /** What's missing to be able to submit. */
   hint?: string | null;
@@ -206,7 +208,7 @@ export function SubmitButton({
           className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
           {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {pending ? "Submitting…" : label}
+          {pending ? pendingLabel : label}
         </Button>
       </div>
       <p role="status" className="sr-only">

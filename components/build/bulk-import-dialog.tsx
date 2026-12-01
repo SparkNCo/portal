@@ -28,7 +28,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUser } from "context/UserContext";
 import { ExpandableDialogChrome } from "@/components/shared/expandable-dialog-chrome";
 import { ListItemsField, MilestoneField, PriorityField, ProjectField } from "@/components/shared/issue-form-fields";
-import { SimilarIssuesHint, plainSearchText } from "@/components/shared/similar-issues-hint";
+import {
+  SimilarIssuesHint,
+  type SimilarTickets,
+  findSimilarTickets,
+  plainSearchText,
+} from "@/components/shared/similar-issues-hint";
+import { SimilarTicketsWarning } from "@/components/shared/similar-tickets-warning";
 import { ReleaseNumberWarning } from "@/components/shared/release-number-warning";
 import { releaseNumber } from "@/lib/releases";
 import { fetchMilestones, isProjectRequired, postCreateIssue, rememberLastProject } from "@/lib/issues-api";
@@ -142,6 +148,8 @@ export function BulkImportDialog({
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [index, setIndex] = useState(0);
   const [creating, setCreating] = useState(false);
+  // Non-empty: the "similar tickets" modal is open.
+  const [similarTickets, setSimilarTickets] = useState<SimilarTickets[]>([]);
   // Non-empty: the "no release number" modal is open.
   const [unnumberedReleases, setUnnumberedReleases] = useState<string[]>([]);
   const queryClient = useQueryClient();
@@ -274,6 +282,36 @@ export function BulkImportDialog({
       setUnnumberedReleases(unnumbered);
       return;
     }
+    await createUnlessSimilar();
+  }
+
+  // Asked first when some look like tickets that already exist. Not again for
+  // the ones being retried.
+  async function createUnlessSimilar() {
+    setCreating(true);
+    const found: SimilarTickets[] = [];
+    await runWithConcurrency(
+      pendingRows.filter((r) => r.status !== "failed"),
+      CREATE_CONCURRENCY,
+      async (row) => {
+        const similar = await findSimilarTickets(slug, {
+          key: row.key,
+          title: row.title,
+          text: row.description,
+          kind: row.type,
+        });
+        if (similar) {
+          found.push(similar);
+        }
+      },
+    );
+    setCreating(false);
+    if (found.length > 0) {
+      // In the drafts' order, whichever finished first.
+      const position = new Map(rows.map((r, i) => [r.key, i]));
+      setSimilarTickets(found.sort((a, b) => (position.get(a.key) ?? 0) - (position.get(b.key) ?? 0)));
+      return;
+    }
     await handleCreate();
   }
 
@@ -369,6 +407,15 @@ export function BulkImportDialog({
       onCancel={() => setUnnumberedReleases([])}
       onConfirm={() => {
         setUnnumberedReleases([]);
+        void createUnlessSimilar();
+      }}
+    />
+    <SimilarTicketsWarning
+      slug={slug}
+      found={similarTickets}
+      onCancel={() => setSimilarTickets([])}
+      onConfirm={() => {
+        setSimilarTickets([]);
         void handleCreate();
       }}
     />
