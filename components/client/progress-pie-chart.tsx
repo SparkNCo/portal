@@ -131,14 +131,14 @@ export function ProgressPieChart({
       </CardHeader>
 
       <CardContent className="flex-1 flex flex-col justify-center">
-        <ResponsiveContainer width="100%" height={160}>
+        <ResponsiveContainer width="100%" height={260}>
           <PieChart>
             <Pie
               data={chartData}
               cx="50%"
               cy="50%"
-              innerRadius={40}
-              outerRadius={60}
+              innerRadius={80}
+              outerRadius={120}
               paddingAngle={0}
               dataKey="value"
               stroke="none"
@@ -152,25 +152,19 @@ export function ProgressPieChart({
           </PieChart>
         </ResponsiveContainer>
 
-        {/* Legend */}
-        <div className="space-y-1.5 mt-3">
+        {/* Legend: two columns, filled top to bottom, as wide as their names. */}
+        <div
+          className="mt-3 grid grid-flow-col grid-cols-[auto_auto] justify-center gap-x-4 gap-y-1 xl:gap-x-10"
+          style={{ gridTemplateRows: `repeat(${Math.ceil(chartData.length / 2)}, auto)` }}
+        >
           {chartData.map((item) => (
-            <div
-              key={item.name}
-              className="flex items-center justify-between smalltext"
-            >
-              <div className="flex items-center gap-2">
-                <div
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: item.color }}
-                />
-                <span className="text-muted-foreground smalltext">
-                  {item.name}
-                </span>
-              </div>
-              <span className="font-medium text-foreground smalltext">
-                {item.value}
-              </span>
+            <div key={item.name} className="flex items-center gap-2 smalltext">
+              <div
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className="text-muted-foreground">{item.name}</span>
+              <span className="font-medium text-foreground">{item.value}</span>
             </div>
           ))}
         </div>

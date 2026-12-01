@@ -130,7 +130,7 @@ The main content area is a **2-column grid** (stacks to 1 column on mobile) with
 
 Displays a donut chart showing how many issues are in each status (Backlog, Planning, Development, QA, UAT, Done, etc.). Each status slice has a distinct color.
 
-Below the chart, a legend lists every status with its count. At the bottom there are two summary numbers:
+Below the chart, a two-column legend lists every status with its count next to the name. At the bottom there are two summary numbers:
 - **Total Tasks** — the total count of all issues
 - **Completion** — the percentage of issues in `Done` or `Completed` status
 

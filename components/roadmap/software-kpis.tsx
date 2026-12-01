@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { API_HEADERS, API_JSON_HEADERS } from "@/lib/api-headers";
 import { supabase } from "@/lib/supabase-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useUser } from "context/UserContext";
@@ -86,25 +87,61 @@ async function fetchDoraMetrics(linearName: string): Promise<DoraMetric[]> {
   return res.json();
 }
 
+// Same look as the ticket cards (IssueCard): a raised surface with a stripe on
+// its left edge, which here tells how good the value is.
+const METRIC_CARD_CLASS = "relative flex min-w-0 flex-col rounded-lg border border-surface-line bg-surface-raised p-3 pl-4 text-foreground";
+
+function MetricCard({
+  label,
+  Icon,
+  color,
+  action,
+  children,
+}: {
+  readonly label: string;
+  readonly Icon: LucideIcon;
+  readonly color: string;
+  // Sits in the top-right corner (e.g. the expand button).
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className={METRIC_CARD_CLASS}>
+      <span
+        className="absolute inset-y-0 left-0 w-1 rounded-l-lg"
+        style={{ backgroundColor: color }}
+        aria-hidden="true"
+      />
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <Icon className="h-4 w-4 shrink-0" style={{ color }} aria-hidden="true" />
+        {action}
+      </div>
+      <p className="mb-1 line-clamp-2 smalltext !font-medium !leading-snug text-muted-foreground" title={label}>
+        {label}
+      </p>
+      {/* On the bottom edge, level with the other cards of the row. */}
+      <div className="mt-auto">{children}</div>
+    </div>
+  );
+}
+
 // Placeholders while the metrics load: one tile per metric, laid out like
 // the real grid (the KPI_CONFIG ones plus Code Coverage and Sonar Quality
-// Gate), each with its icon/label line and its big value.
+// Gate), each with its icon, its label and its big value.
 function KpiSkeletons() {
   const bar = "rounded bg-muted-foreground/20";
   return (
     <div
       role="status"
       aria-live="polite"
-      className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start animate-pulse"
+      className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-start animate-pulse"
     >
       <span className="sr-only">Loading SDLC metrics…</span>
       {Array.from({ length: KPI_CONFIG.length + 2 }, (_, i) => (
-        <div key={i} className="rounded-lg border border-border p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <div className={`${bar} h-4 w-4`} />
-            <div className={`${bar} h-3 w-28`} />
-          </div>
-          <div className={`${bar} h-7 w-20`} />
+        <div key={i} className={METRIC_CARD_CLASS}>
+          <div className={`${bar} mb-2 h-4 w-4`} />
+          <div className={`${bar} mb-2 h-4 w-28 max-w-full`} />
+          <div className={`${bar} h-8 w-20`} />
         </div>
       ))}
     </div>
@@ -193,20 +230,22 @@ function hueForValue(
   return 60 - t * 60;
 }
 
-// Returns the CSS to apply for a metric's current value, or a neutral gray
-// when there's no value (or no thresholds defined) to judge yet.
-function thresholdStyle(key: (typeof KPI_CONFIG)[number]["key"], value: number | null) {
+const NEUTRAL_COLOR = "hsl(0, 0%, 60%)";
+const GOOD_COLOR = colorForHue(120);
+const BAD_COLOR = colorForHue(0);
+
+function colorForHue(hue: number): string {
+  return `hsl(${hue}, 75%, 45%)`;
+}
+
+// The color of a metric's current value, or a neutral gray when there's no
+// value (or no thresholds defined) to judge yet.
+function thresholdColor(key: (typeof KPI_CONFIG)[number]["key"], value: number | null): string {
   const thresholds = KPI_THRESHOLDS[key];
   if (value === null || !thresholds) {
-    return { color: "hsl(0, 0%, 60%)", bg: "hsla(0, 0%, 60%, 0.08)", border: "hsla(0, 0%, 60%, 0.2)" };
+    return NEUTRAL_COLOR;
   }
-
-  const hue = hueForValue(value, thresholds);
-  return {
-    color: `hsl(${hue}, 75%, 45%)`,
-    bg: `hsla(${hue}, 75%, 45%, 0.1)`,
-    border: `hsla(${hue}, 75%, 45%, 0.25)`,
-  };
+  return colorForHue(hueForValue(value, thresholds));
 }
 
 // Deploy frequency's own thresholds are a daily rate, but the stored
@@ -276,25 +315,10 @@ function CodeCoverageCard({
   });
 
   const pct = detail?.value ?? null;
-  const computedStyle =
-    pct === null
-      ? { color: "hsl(0, 0%, 60%)", bg: "hsla(0, 0%, 60%, 0.08)", border: "hsla(0, 0%, 60%, 0.2)" }
-      : (() => {
-          const hue = hueForValue(pct, CODE_COVERAGE_THRESHOLDS);
-          return {
-            color: `hsl(${hue}, 75%, 45%)`,
-            bg: `hsla(${hue}, 75%, 45%, 0.1)`,
-            border: `hsla(${hue}, 75%, 45%, 0.25)`,
-          };
-        })();
+  const color = pct === null ? NEUTRAL_COLOR : colorForHue(hueForValue(pct, CODE_COVERAGE_THRESHOLDS));
 
   return (
-    <div className="rounded-lg border p-4" style={{ backgroundColor: computedStyle.bg, borderColor: computedStyle.border }}>
-      <div className="flex items-center gap-2 mb-2" style={{ color: computedStyle.color }}>
-        <Percent className="h-4 w-4 shrink-0" />
-        <span className="smalltext font-medium truncate">Code Coverage</span>
-      </div>
-
+    <MetricCard label="Code Coverage" Icon={Percent} color={color}>
       {editing ? (
         <div className="flex flex-col gap-2">
           <div className="w-24">
@@ -326,9 +350,9 @@ function CodeCoverageCard({
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2">
-          <p className="text-2xl font-bold text-foreground">
+          <p className="flex flex-wrap items-baseline gap-x-1 text-2xl font-bold text-foreground">
             {pct !== null ? pct.toFixed(1) : "N/A"}
-            <span className="smalltext font-normal text-muted-foreground ml-1">%</span>
+            <span className="smalltext font-normal text-muted-foreground">%</span>
           </p>
           {canEdit && (
             <button
@@ -341,7 +365,7 @@ function CodeCoverageCard({
           )}
         </div>
       )}
-    </div>
+    </MetricCard>
   );
 }
 
@@ -370,20 +394,15 @@ function SonarQualityGateCard({
   });
 
   const status = detail?.value ?? null;
-  const style =
-    status === null
-      ? { color: "hsl(0, 0%, 60%)", bg: "hsla(0, 0%, 60%, 0.08)", border: "hsla(0, 0%, 60%, 0.2)" }
-      : status === "pass"
-        ? { color: "hsl(120, 75%, 45%)", bg: "hsla(120, 75%, 45%, 0.1)", border: "hsla(120, 75%, 45%, 0.25)" }
-        : { color: "hsl(0, 75%, 45%)", bg: "hsla(0, 75%, 45%, 0.1)", border: "hsla(0, 75%, 45%, 0.25)" };
+  let color = NEUTRAL_COLOR;
+  if (status === "pass") {
+    color = GOOD_COLOR;
+  } else if (status === "fail") {
+    color = BAD_COLOR;
+  }
 
   return (
-    <div className="rounded-lg border p-4" style={{ backgroundColor: style.bg, borderColor: style.border }}>
-      <div className="flex items-center gap-2 mb-2" style={{ color: style.color }}>
-        <ShieldCheck className="h-4 w-4 shrink-0" />
-        <span className="smalltext font-medium truncate">Sonar Quality Gate</span>
-      </div>
-
+    <MetricCard label="Sonar Quality Gate" Icon={ShieldCheck} color={color}>
       {editing ? (
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
@@ -427,7 +446,7 @@ function SonarQualityGateCard({
           )}
         </div>
       )}
-    </div>
+    </MetricCard>
   );
 }
 
@@ -439,7 +458,7 @@ function KpiCard({
   Icon,
   value,
   unit,
-  style,
+  color,
   cfr,
   deployFreq,
   isExpanded,
@@ -449,7 +468,7 @@ function KpiCard({
   Icon: LucideIcon;
   value: number | null;
   unit: string;
-  style: { color: string; bg: string; border: string };
+  color: string;
   cfr: CfrDetails | null;
   deployFreq: DoraAverage | null;
   isExpanded: boolean;
@@ -458,16 +477,12 @@ function KpiCard({
   const hasExtra = !!(cfr || deployFreq);
 
   return (
-    <div
-      className="rounded-lg border p-4"
-      style={{ backgroundColor: style.bg, borderColor: style.border }}
-    >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2 min-w-0" style={{ color: style.color }}>
-          <Icon className="h-4 w-4 shrink-0" />
-          <span className="smalltext font-medium truncate" title={label}>{label}</span>
-        </div>
-        {hasExtra && (
+    <MetricCard
+      label={label}
+      Icon={Icon}
+      color={color}
+      action={
+        hasExtra && (
           <button
             type="button"
             onClick={onToggleExpanded}
@@ -479,14 +494,15 @@ function KpiCard({
               className={`h-3.5 w-3.5 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
             />
           </button>
-        )}
-      </div>
-      <p className="text-2xl font-bold text-foreground">
+        )
+      }
+    >
+      <p className="flex flex-wrap items-baseline gap-x-1 text-2xl font-bold text-foreground">
         {value !== null ? value.toFixed(1) : "N/A"}
-        <span className="smalltext font-normal text-muted-foreground ml-1">{unit}</span>
+        <span className="smalltext font-normal text-muted-foreground">{unit}</span>
       </p>
       {isExpanded && cfr && (
-        <div className="mt-2 space-y-0.5 border-t border-current/10 pt-2">
+        <div className="mt-2 space-y-0.5 border-t border-surface-line pt-2">
           <p className="smalltext text-muted-foreground">
             Failed:{" "}
             <span className="text-foreground font-medium">{cfr.failed_deployments}</span>
@@ -500,7 +516,7 @@ function KpiCard({
         </div>
       )}
       {isExpanded && deployFreq && (
-        <div className="mt-2 space-y-0.5 border-t border-current/10 pt-2">
+        <div className="mt-2 space-y-0.5 border-t border-surface-line pt-2">
           <p className="smalltext text-muted-foreground">
             Last 30d:{" "}
             <span className="text-foreground font-medium">
@@ -515,7 +531,7 @@ function KpiCard({
           </p>
         </div>
       )}
-    </div>
+    </MetricCard>
   );
 }
 
@@ -579,10 +595,16 @@ export function SoftwareKPIs({
           <p className="smalltext text-muted-foreground">No metrics available.</p>
         )}
         {latest && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+          <div
+            className={cn(
+              "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3",
+              // As tall as the tallest of the row, but not stretched by an open one.
+              expandedKeys.size > 0 && "items-start",
+            )}
+          >
             {KPI_CONFIG.map(({ key, label, icon: Icon }) => {
               const metric = latest.averages[key];
-              const style = thresholdStyle(key, colorValueFor(key, metric));
+              const color = thresholdColor(key, colorValueFor(key, metric));
               return (
                 <KpiCard
                   key={key}
@@ -590,7 +612,7 @@ export function SoftwareKPIs({
                   Icon={Icon}
                   value={metric?.value ?? null}
                   unit={metric?.unit ?? ""}
-                  style={style}
+                  color={color}
                   cfr={key === "change_failure_rate" ? latest.cfr_details : null}
                   deployFreq={key === "deploy_frequency" ? metric ?? null : null}
                   isExpanded={expandedKeys.has(key)}
