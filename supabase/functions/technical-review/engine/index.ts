@@ -3,6 +3,7 @@
 export * from "./types.ts";
 export { CONFIG } from "./config.ts";
 export {
+  AREA_COPY,
   AREA_LABELS,
   CHECKS,
   IDEA_QUESTIONS,

@@ -1,7 +1,7 @@
 // Builds the ordered question list for Building / MVP / Scaling from the
 // scope (step 4) and intake (T1–T3) answers. Same answers → same questions,
 // so scores stay comparable. Rules: TECHNICAL_REVIEW_FLOW.md sections 4–8.
-import { AREA_LABELS, CHECKS, MODULES, STAGE_LAYOUT, YES_NO_UNSURE, moduleArea, type ModuleDef } from "./catalog.ts";
+import { AREA_COPY, AREA_LABELS, CHECKS, MODULES, STAGE_LAYOUT, YES_NO_UNSURE, moduleArea, type ModuleDef } from "./catalog.ts";
 import { CONFIG } from "./config.ts";
 import type { Answers, AreaId, Context, ModuleId, Plan, PlannedQuestion, PlanSection, TechStage } from "./types.ts";
 
@@ -101,6 +101,7 @@ export function buildPlan(ctx: Context): Plan {
   const sections: PlanSection[] = STAGE_LAYOUT[stage].map(({ area, label }) => ({
     area,
     label: label ?? AREA_LABELS[area],
+    copy: AREA_COPY[area],
     questions: [],
   }));
   const sectionOf = (area: AreaId) => {
@@ -108,7 +109,7 @@ export function buildPlan(ctx: Context): Plan {
     if (!section) {
       // Only module questions can land in an area the stage doesn't have
       // (compliance → privacy in Building / Scaling): added at the end.
-      section = { area, label: AREA_LABELS[area], questions: [] };
+      section = { area, label: AREA_LABELS[area], copy: AREA_COPY[area], questions: [] };
       sections.push(section);
     }
     return section;

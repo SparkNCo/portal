@@ -466,7 +466,8 @@ test.describe('assessment checklist (/assessment)', () => {
 
   test('checklist modules hold the old intake questions', async () => {
     const { questionnaire } = await import('../../supabase/functions/technical-review/engine');
-    const { checklist } = questionnaire();
+    const pages = questionnaire();
+    const { checklist } = pages;
     const ids = (qs: { id: string }[]) => qs.map((x) => x.id);
     expect(ids(checklist.intro.questions)).toEqual(['intro_email', 'intro_name', 'intro_company', 'intro_role', 'stage']);
     expect(ids(checklist.productScope.questions.technical)).toEqual([
@@ -478,6 +479,13 @@ test.describe('assessment checklist (/assessment)', () => {
     ]);
     expect(ids(checklist.governance.questions)).toEqual(['t1_team', 't3_code_control', 't3_accounts_owned', 't3_takeover']);
     expect(ids(checklist.dataPrivacy.questions)).toEqual(['scope_region', 'scope_children']);
+    expect(pages.idea.every((p) => (p.copy ?? '').length > 0)).toBe(true);
+
+    for (const stage of ['building', 'mvp', 'scaling'] as const) {
+      const plan = planFor(base({ stage }));
+      expect(plan.sections.length).toBeGreaterThan(0);
+      expect(plan.sections.every((s) => s.copy.length > 0)).toBe(true);
+    }
   });
 
   test('AGENTS.md carries the context, the rules for its features and the gaps', () => {

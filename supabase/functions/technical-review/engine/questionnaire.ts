@@ -24,7 +24,7 @@ export function questionnaire() {
       },
       productScope: {
         key: "product_scope",
-        title: "Product scope",
+        title: "Product Scope",
         copy: "What you're building, who it's for and what it's built with. This tailors the rest of your checklist.",
         privacyNote: "We don't share this with anyone. We use it only to tailor your checklist and your report.",
         // About is required in Idea, optional in Building / MVP / Scaling.
@@ -42,7 +42,7 @@ export function questionnaire() {
       },
       dataPrivacy: {
         key: "data_privacy",
-        title: "Data privacy",
+        title: "Data Privacy",
         copy: "Where your users are and who they are, so we ask the right privacy questions.",
         questions: dataPrivacyQuestions,
         // MVP's "Privacy & compliance" area is shown inside this module.
@@ -58,7 +58,7 @@ export function questionnaire() {
     },
     stage: { title: "Where is your product today?", questions: [STAGE_QUESTION] },
     about: {
-      title: "About your product",
+      title: "About Your Product",
       copy: "A few quick questions so we can skip what doesn't apply to you.",
       privacyNote: "We don't share this with anyone. We use it only to tailor the questions that follow and your report.",
       // Required in Idea, optional in Building / MVP / Scaling.
@@ -71,8 +71,8 @@ export function questionnaire() {
     },
     intake: [
       { title: "Who's building it, and with what", questions: INTAKE },
-      { title: "Ownership and control", questions: ownershipQuestions() },
+      { title: "Ownership and Control", questions: ownershipQuestions() },
     ],
-    idea: IDEA_QUESTIONS.map((g) => ({ title: g.group, questions: g.questions })),
+    idea: IDEA_QUESTIONS.map((g) => ({ title: g.group, copy: g.copy, questions: g.questions })),
   };
 }

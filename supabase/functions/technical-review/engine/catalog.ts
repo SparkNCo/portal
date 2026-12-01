@@ -459,20 +459,41 @@ export const UNSCORED_CHECKS = new Set(["t3_code_control"]);
 export const AREA_LABELS: Record<AreaId, string> = {
   ownership: "Ownership",
   security: "Security",
-  data: "Data & architecture",
-  launch: "Launch readiness",
-  reliability: "Reliability & recovery",
-  abuse: "Abuse & cost",
-  privacy: "Privacy & compliance",
-  quality: "Releasing & quality",
+  data: "Data & Architecture",
+  launch: "Launch Readiness",
+  reliability: "Reliability & Recovery",
+  abuse: "Abuse & Cost",
+  privacy: "Privacy & Compliance",
+  quality: "Releasing & Quality",
   visibility: "Visibility",
   architecture: "Architecture",
-  performance: "Performance & scale",
+  performance: "Performance & Scale",
   cost: "Cost",
-  compliance: "Compliance & enterprise readiness",
-  vendors: "Visibility & vendors",
-  engineering: "Engineering process",
-  ai: "AI features",
+  compliance: "Compliance & Enterprise Readiness",
+  vendors: "Visibility & Vendors",
+  engineering: "Engineering Process",
+  ai: "AI Features",
+};
+
+// Shown under the title on /assessment, same role as the copy on Product
+// scope, Governance and Data privacy.
+export const AREA_COPY: Record<AreaId, string> = {
+  ownership: "Who controls the code and the accounts, and whether someone else could take over.",
+  security: "Who can get in, and whether one user's data stays separate from another's.",
+  data: "Whether the way you store data will still work as the product grows.",
+  launch: "The basics to have in place before people start relying on it.",
+  reliability: "Backups, monitoring, and what happens when something breaks.",
+  abuse: "Protection against overload, abuse and surprise bills.",
+  privacy: "Permissions, policies and what happens to a user's data.",
+  quality: "How changes get reviewed and tested before they go live.",
+  visibility: "Whether you can see what went wrong, and how people use the product.",
+  architecture: "What happens when two actions hit the same data at once.",
+  performance: "Whether the product stays fast as more people use it.",
+  cost: "Alerts when hosting or AI usage costs more than you expect.",
+  compliance: "Certifications, data agreements and the rules that show up as you grow.",
+  vendors: "The outside services you depend on, and how far back you can look.",
+  engineering: "How releases are made, checked and rolled back.",
+  ai: "How AI features are limited, checked and kept from leaking customer data.",
 };
 
 type Layout = { area: AreaId; label?: string; checks: string[] }[];
@@ -481,8 +502,8 @@ type Layout = { area: AreaId; label?: string; checks: string[] }[];
 // asked in the intake and scored, so it's not listed here.
 export const STAGE_LAYOUT: Record<TechStage, Layout> = {
   building: [
-    { area: "security", label: "Security foundations", checks: ["access_control", "auth_provider", "secrets_audit", "mfa_infra", "input_validation"] },
-    { area: "data", label: "Data & architecture foundations", checks: ["data_model", "tenant_isolation", "idempotency", "upload_security"] },
+    { area: "security", label: "Security Foundations", checks: ["access_control", "auth_provider", "secrets_audit", "mfa_infra", "input_validation"] },
+    { area: "data", label: "Data & Architecture Foundations", checks: ["data_model", "tenant_isolation", "idempotency", "upload_security"] },
     { area: "launch", checks: ["staging", "backups", "error_monitoring", "legal_basics", "consent", "pci_scope", "cross_browser", "product_analytics"] },
     { area: "ai", checks: ["ai_prompt_injection", "ai_data_exposure", "ai_token_quota"] },
   ],
@@ -661,9 +682,10 @@ export const MODULES: ModuleDef[] = [
 
 // ── Idea branch ─────────────────────────────────────────────────────────────
 
-export const IDEA_QUESTIONS: { group: string; questions: Question[] }[] = [
+export const IDEA_QUESTIONS: { group: string; copy: string; questions: Question[] }[] = [
   {
-    group: "Your users",
+    group: "Your Users",
+    copy: "Whether you've talked to the people who have this problem.",
     questions: [
       {
         id: "i1_talked",
@@ -684,7 +706,8 @@ export const IDEA_QUESTIONS: { group: string; questions: Question[] }[] = [
     ],
   },
   {
-    group: "Existing options",
+    group: "Existing Options",
+    copy: "What else already exists, and what's missing from it.",
     questions: [
       {
         id: "i2_looked",
@@ -705,7 +728,8 @@ export const IDEA_QUESTIONS: { group: string; questions: Question[] }[] = [
     ],
   },
   {
-    group: "Getting it adopted",
+    group: "Getting It Adopted",
+    copy: "Who will use it, and how it gets into their hands.",
     questions: [
       {
         id: "i3_who",
@@ -728,7 +752,8 @@ export const IDEA_QUESTIONS: { group: string; questions: Question[] }[] = [
     ],
   },
   {
-    group: "Integrations and data",
+    group: "Integrations and Data",
+    copy: "Other systems or data the product needs in order to work.",
     questions: [
       {
         id: "i4_depends",
@@ -743,6 +768,7 @@ export const IDEA_QUESTIONS: { group: string; questions: Question[] }[] = [
   },
   {
     group: "Blockers",
+    copy: "What's stopped you from getting started.",
     questions: [
       {
         id: "i5_blockers",
@@ -763,13 +789,15 @@ export const IDEA_QUESTIONS: { group: string; questions: Question[] }[] = [
   },
   {
     group: "Scope",
+    copy: "What the first version has to do, and what can wait.",
     questions: [
       { id: "i6_must", placeholder: "One per line, e.g.\nOnline booking\nEmail reminders", text: "What are the must-have features?", type: "long_text", required: true, aiEnrich: "Placeholder with 2–3 typical core features for that product type" },
       { id: "i6_nice", placeholder: "One per line, e.g.\nMobile app\nReports for clinic owners", text: "What would be nice to have?", type: "long_text", required: false, aiEnrich: "Placeholder with typical \"later\" features" },
     ],
   },
   {
-    group: "Build approach",
+    group: "Build Approach",
+    copy: "How you're thinking of getting it built.",
     questions: [
       {
         id: "i7_build",

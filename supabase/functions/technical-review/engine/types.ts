@@ -118,7 +118,7 @@ export type PlannedQuestion = Question & {
   module?: ModuleId; // set when a context module added it
 };
 
-export type PlanSection = { area: AreaId; label: string; questions: PlannedQuestion[] };
+export type PlanSection = { area: AreaId; label: string; copy: string; questions: PlannedQuestion[] };
 
 export type Plan = {
   stage: TechStage;
