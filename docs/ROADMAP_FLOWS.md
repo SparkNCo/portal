@@ -19,11 +19,11 @@ At the top of Monitor (`components/roadmap/release-cards.tsx`): one card per **r
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
-| Past | Yes (or no tickets) | Hidden until "Show past releases" (gray) |
-| Past | No | Red, Past due |
-| The next upcoming one | Yes | Green, Ready to deploy |
-| The next upcoming one | No (or no tickets) | Yellow, In progress |
-| Later, or none | Either | Not filled in, Planned |
+| Past | Yes (or no tickets) | Hidden until "Show past releases" (gray text) |
+| Past | No | Past due, red text |
+| The next upcoming one | Yes | Ready to deploy, green text |
+| The next upcoming one | No (or no tickets) | In progress, yellow text |
+| Later, or none | Either | Planned, gray text |
 
 Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
 

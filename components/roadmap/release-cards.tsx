@@ -9,12 +9,13 @@ import { useUser } from "context/UserContext";
 import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
 import { cn } from "@/lib/utils";
 
-const STATUS: Record<ReleaseStatus, { label: string; card: string; text: string }> = {
-  "past-due": { label: "Past due", card: "border-red-500/60 bg-red-500/15", text: "text-red-400" },
-  ready: { label: "Ready to deploy", card: "border-green-500/60 bg-green-500/15", text: "text-green-400" },
-  "in-progress": { label: "In progress", card: "border-yellow-400/60 bg-yellow-400/15", text: "text-yellow-300" },
-  planned: { label: "Planned", card: "border-border bg-transparent", text: "text-muted-foreground" },
-  released: { label: "Released", card: "border-border bg-muted/60", text: "text-muted-foreground" },
+// Only the status text carries its color; the cards all look the same.
+const STATUS: Record<ReleaseStatus, { label: string; text: string }> = {
+  "past-due": { label: "Past due", text: "text-red-400" },
+  ready: { label: "Ready to deploy", text: "text-green-400" },
+  "in-progress": { label: "In progress", text: "text-yellow-300" },
+  planned: { label: "Planned", text: "text-muted-foreground" },
+  released: { label: "Released", text: "text-muted-foreground" },
 };
 
 // Dates come as YYYY-MM-DD: read as that day here, not as UTC midnight.
@@ -35,9 +36,10 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
         .join("\n")}
       className={cn(
         // relative: keeps its sr-only text inside the scrolling row.
-        "relative flex w-48 shrink-0 flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:border-primary/60",
+        "relative flex w-48 shrink-0 flex-col gap-1 rounded-lg border border-surface-line bg-surface-raised p-3 text-left",
+        // Hover: a bit brighter and lifted.
+        "transition duration-200 hover:bg-[hsl(0_0%_18%)] hover:shadow-lg hover:shadow-black/40 motion-safe:hover:-translate-y-1",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-        status.card,
         selected && "ring-2 ring-primary",
       )}
     >
@@ -61,7 +63,7 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
         {release.total === 0 ? "No tickets" : `${release.closed} of ${release.total} done`}
       </span>
       {release.projectNames.length > 0 && (
-        <span className="smalltext truncate text-muted-foreground/80" title={release.projectNames.join(", ")}>
+        <span className="smalltext truncate text-muted-foreground" title={release.projectNames.join(", ")}>
           {release.projectNames.join(", ")}
         </span>
       )}
@@ -185,8 +187,8 @@ export function ReleaseCards({
           <p className="smalltext text-muted-foreground">No upcoming releases.</p>
         )}
         {shown.length > 0 && (
-          // Room around them for the focus and selection rings.
-          <div className="-m-1 flex gap-3 overflow-x-auto p-1 pb-3 custom-scrollbar">
+          // Room around them for the focus and selection rings, and the hover lift.
+          <div className="-m-1 -mt-2 flex gap-3 overflow-x-auto p-1 pb-3 pt-2 custom-scrollbar">
             {shown.map((release) => (
               <ReleaseCard
                 key={release.number}
