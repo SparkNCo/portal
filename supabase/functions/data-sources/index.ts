@@ -7,7 +7,9 @@
 //   DELETE /data-sources/:id     — remove one
 //   POST   /data-sources/:id/refresh-structure — read its structure again
 //   GET    /data-sources/:id/structure — the structure last read
-// Admins only, checked from the session token — never from the body.
+// Admins only, except the list: everyone who can open the client's pages gets
+// it, without how to connect (they query the databases, they don't manage
+// them). Checked from the session token — never from the body.
 import { serveWithCors } from "../utils/serve.ts";
 import { resolveCaller } from "../users/resolveCaller.ts";
 import { handleCreateDataSource, handleTestConnection } from "./createDataSource.ts";
@@ -15,6 +17,7 @@ import {
   handleDeleteDataSource,
   handleGetStructure,
   handleListDataSources,
+  handleListForQuery,
   handleRefreshStructure,
   handleUpdateDataSource,
 } from "./manageDataSources.ts";
@@ -35,11 +38,15 @@ async function routeConnection(req: Request, id: string, action: string | undefi
 serveWithCors("data-sources API Error", async (req) => {
   const caller = await resolveCaller(req, "portal");
   if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (caller.role !== "admin") return Response.json({ error: "Only admins can manage data sources" }, { status: 403 });
 
   const url = new URL(req.url);
   // The path after /data-sources: [], ["test"], [id] or [id, action].
   const [first, action] = (url.pathname.split("/data-sources")[1] ?? "").split("/").filter(Boolean);
+
+  if (caller.role !== "admin") {
+    if (!first && req.method === "GET") return await handleListForQuery(url, caller);
+    return Response.json({ error: "Only admins can manage data sources" }, { status: 403 });
+  }
 
   if (!first) {
     if (req.method === "GET") return await handleListDataSources(url);

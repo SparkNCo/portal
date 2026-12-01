@@ -8,13 +8,18 @@
 
 ## Who sees this page
 
-**Admins only, for now.** "Query" is in the menu an admin sees after picking an initiative (between Chat and Settings). It's added in `adminCustomerNavItems` in `components/sidebar.tsx`. Customers, stakeholders and developers have their own menus and don't get it.
+**Everyone who can open the client's pages:** admins (any client), its customer, and the stakeholders and developers assigned to it. "Query" is in every role's menu.
 
-Opening `/{slug}/query` as anyone else redirects to that user's home page with "You've been redirected to your home page" (`query: ["admin"]` in `PAGE_ROLES`, `lib/route-access.ts`).
+| | Admin | Customer, stakeholder, developer |
+|---|---|---|
+| Ask, rerun, edit the SQL | Yes | Yes |
+| Past queries | Everyone's, with who asked | Their own |
+| Connect, edit, delete, refresh, view structure | Yes | No |
+| What they get of a connection | Everything but the password | Its name, engine and whether it can be asked |
 
-Unlike the rest of the `/{slug}` pages, the backend checks too: both edge functions resolve the caller from the **session token** (`resolveCaller`) and answer `401` without a session and `403` for anyone who isn't an admin. The frontend sends `session.access_token` as the bearer token (`lib/data-sources-api.ts`, `lib/query-api.ts`). The body is never trusted for identity.
+The backend checks it, not only the page: both functions resolve the caller from the **session token** (`resolveCaller`), and `canQueryCustomer` (`data-sources/clientAccess.ts`, the same rule as Ask's `canAsk`) decides about the client **the connections belong to**, never one named in the body. Anything else answers `403`, the same for what doesn't exist and what isn't theirs.
 
-Opening Query to customers later means changing `PAGE_ROLES`, the menus and the role check in both functions.
+**Editing the SQL means whoever asks can read whatever the connection's database user can.** Connect with a user that only reads the tables meant to be seen.
 
 ---
 
@@ -49,7 +54,8 @@ When the client has no connections: an empty state ("No databases connected yet"
 With connections:
 
 1. **Ask a question** panel at the top. It only lists connections whose structure has been read.
-2. **Connections**: one card per connection.
+2. **Past queries**.
+3. **Connections** (admins): one card per connection.
 
 Loading shows a skeleton; a failed load shows the error.
 
@@ -190,7 +196,7 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 
 **The function** (`supabase/functions/query/index.ts`):
 
-1. Checks the caller is an admin (`401` / `403`), and that AI is configured (`503` "AI isn't configured…" when `AI_API_KEY` is unset). `dataSourceIds` must have 1–10 ids (`400`).
+1. Checks the caller may query the client the connections belong to, all of them the same one (`401` / `403`), and that AI is configured (`503` "AI isn't configured…" when `AI_API_KEY` is unset). `dataSourceIds` must have 1–10 ids (`400`).
 2. **Several connections: the result is planned first** (`planResult` in `prompt.ts`, prompt in `buildColumnsPrompt`). One short AI call that sees **only the question** — no structure, no data — returns the answer's column names (snake_case, at most 8, e.g. `product_name, total_quantity_sold`). `cleanColumns` keeps only safe identifiers. Every connection's prompt then says "return exactly these columns, in this order, named exactly so; `NULL AS` the name for one this database can't compute", so the rows line up in one table instead of `total_quantity` next to `total_quantity_sold`. No rank/position columns unless the question asks for one (the row order already shows it). The same call also returns how the combined table is ordered and cut — `orderBy` (one of the planned columns), `descending`, `limit` (e.g. "top 10" → 10), checked by `cleanPlan` — because each database returns its own top 10: `combineAnswers` re-sorts every connection's rows together (numbers, including numeric text, as numbers; empty cells last) and keeps `limit` rows in total. If this call fails, it's skipped: each connection names its columns freely and the rows are just stacked. With one connection it isn't made.
 3. Steps 4–6 run **once per connection**, 3 at a time (`answerFrom`). Each connection's failure becomes that connection's `error`, so one bad database doesn't sink the others. It loads the connection and its structure JSON; if the structure was never read, that connection's error is "Use Refresh structure first".
 4. **Writes the SQL** (`prompt.ts` → `generateQuery`): `describeStructure` turns the JSON into compact text, one line per column (`- customer_id integer not null → public.customers.id`), plus the enum values. `buildPrompt` adds the rules, and `requestJson` (`lib/aiClient.ts`) asks for `{ answerable, sql, explanation }`. The rules:
@@ -202,7 +208,7 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
    - today's date, to resolve "this year" or "last month";
    - `answerable: false` when the tables can't answer it;
    - the explanation **always in English**, whatever language the question is in (repeated as the prompt's last line, so the model doesn't drift into another language).
-5. **Checks the SQL** (`checkSql.ts`): trailing semicolons are dropped. Anything that isn't a single statement starting with `SELECT` or `WITH` is refused and never sent.
+5. **Checks the SQL** (`checkSql.ts`): trailing semicolons are dropped. Anything that isn't a single statement starting with `SELECT` or `WITH` is refused and never sent. So are functions that reach beyond the tables (server files, other servers, other sessions) and MySQL's executable comments. The same check goes for SQL edited by hand.
 6. **Runs it** (`runQuery.ts`), with the minimum safety agreed for now:
    - a **`READ ONLY` transaction**, so the database itself refuses any write;
    - **`statement_timeout` of 15 s**;
@@ -221,7 +227,8 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 | Case | Message |
 |---|---|
 | Question can't be answered from these tables | The AI's explanation |
-| Not a single SELECT | The generated SQL isn't a SELECT query / has more than one statement, so it wasn't run. |
+| Not a single SELECT | The SQL isn't a SELECT query / has more than one statement, so it wasn't run. |
+| Reaches beyond the tables | Query doesn't run `pg_read_file`, so the SQL wasn't run. |
 | `57014` timeout | The query took longer than 15 seconds and was stopped. Try a narrower question. |
 | `25006` write in read-only | The query tried to change data, and Query only reads. It wasn't run. |
 | `42501` | The database user isn't allowed to read one of the tables this needs. |
@@ -229,24 +236,39 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 
 ---
 
+## Past queries — `QueryHistory`, `portal.query_history`
+
+Every answered question is stored: the question and, per connection, the SQL, how it went and how many rows came back (`toStoredQueries`, `query/historyEntry.ts`). **Never the rows or the database's error messages**, which can quote a value. Storing it is best-effort: an answer isn't lost because it couldn't be stored.
+
+- **Rerun** runs the same SQL again, without the AI, and updates the entry.
+- **Edit SQL**, on an answer or a past query (Ctrl+Enter runs it). When it runs, it's stored as a **new** entry ("SQL edited", `edited_from`), so the original can still be run. An edit that fails isn't stored and stays in the editor.
+- With several connections, the others run as they were, and the rows are put together with the stored plan (`plan`).
+- A connection deleted since answers "This connection was removed."
+
+---
+
 ## API
 
-All endpoints are admins only, with the session token as bearer.
+All with the session token as bearer. `data-sources` is admins only, except the list; `query` is for everyone who can open the client's pages.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /data-sources?slug=` | The client's connections, by name |
+| `GET /data-sources?slug=` | The client's connections, by name. For anyone but an admin, only `{ id, name, type, askable }` |
 | `POST /data-sources/test` | Tests details without saving. With `id`: a saved connection, with its stored password unless a new one is sent |
 | `POST /data-sources` | `{ slug, name, type, host, port, database, username, password, ssl }` (`type`: `postgres`, `mysql` or `sqlserver`, default `postgres`): tests, saves and reads the structure (`201`) |
 | `PATCH /data-sources/:id` | Same fields; an empty password keeps the stored one. Tests, saves, reads the structure again |
 | `DELETE /data-sources/:id` | Removes the connection, its structure file and (trigger) its password |
 | `POST /data-sources/:id/refresh-structure` | Reads the structure again. Answers with the updated row even when it fails (`schema_error`) |
 | `GET /data-sources/:id/structure` | The stored structure JSON |
-| `POST /query` | `{ dataSourceIds, question }` → one answer per connection (SQL plus rows, or the reason there are none), plus `combined` (all rows in one table) when 2+ answered |
+| `POST /query` | `{ dataSourceIds, question }` → one answer per connection (SQL plus rows, or the reason there are none), plus `combined` (all rows in one table) when 2+ answered, and `id`, its stored query |
+| `GET /query?slug=[&before=]` | Past queries, newest first, 20 at a time (`{ items, hasMore }`; `before`: the last one's `created_at`) |
+| `POST /query/run` | `{ id, sql? }` → same answer as `POST /query`. `sql`: edited SQL by connection id |
 
 ---
 
 ## Database
+
+**`portal.query_history`** (migration `20261201120000_add_query_history.sql`): `customer_id`, `user_id` (who asked), `question`, `queries` (jsonb, one per connection), `plan`, `edited_from`, `created_at`, `last_run_at`. Edge functions only (RLS on, no policies).
 
 **`portal.data_sources`** (migration `20261014120000_add_data_sources.sql`):
 

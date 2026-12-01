@@ -53,6 +53,20 @@ export type DataSource = {
   updated_at: string;
 };
 
+// What asking a question needs to know of a connection. All that anyone but
+// an admin gets.
+export type QueryConnection = Pick<DataSource, "id" | "name" | "type"> & {
+  // Its structure was read and the last read didn't fail: the AI writes from it.
+  askable: boolean;
+};
+
+export const toQueryConnection = (d: DataSource): QueryConnection => ({
+  id: d.id,
+  name: d.name,
+  type: d.type,
+  askable: !!d.schema_path && !d.schema_error,
+});
+
 // A connection's structure as last read (supabase/functions/data-sources/introspect.ts).
 export type DatabaseStructure = {
   dataSourceId: string;
@@ -86,6 +100,13 @@ async function errorFrom(res: Response, fallback: string): Promise<Error> {
 export async function listDataSources(slug: string): Promise<DataSource[]> {
   const res = await fetch(`${BASE_URL}?slug=${encodeURIComponent(slug)}`, { headers: await authHeaders() });
   if (!res.ok) throw await errorFrom(res, "Couldn't load the connections");
+  return res.json();
+}
+
+// The same list for anyone but admins: only what asking needs.
+export async function listQueryConnections(slug: string): Promise<QueryConnection[]> {
+  const res = await fetch(`${BASE_URL}?slug=${encodeURIComponent(slug)}`, { headers: await authHeaders() });
+  if (!res.ok) throw await errorFrom(res, "Couldn't load the databases");
   return res.json();
 }
 

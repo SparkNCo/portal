@@ -5,6 +5,7 @@ import { parseConnectionInput } from "./connectionInput.ts";
 import { engineFor } from "./engines.ts";
 import { refreshStructure } from "./refreshStructure.ts";
 import { DATA_SOURCE_COLUMNS, SCHEMAS_BUCKET } from "./columns.ts";
+import { canQueryCustomer, findCustomerId } from "./clientAccess.ts";
 
 // The saved connection, with the columns needed to reconnect.
 export async function findDataSource(id: string) {
@@ -64,6 +65,29 @@ export async function handleListDataSources(url: URL): Promise<Response> {
     .order("name");
   if (error) throw new Error(error.message);
   return Response.json(data ?? []);
+}
+
+// GET /data-sources?slug= for anyone but admins: what asking needs, and
+// nothing about how to connect (a structure error can name the host).
+export async function handleListForQuery(url: URL, caller): Promise<Response> {
+  const slug = url.searchParams.get("slug")?.trim();
+  if (!slug) return Response.json({ error: "Missing client" }, { status: 400 });
+
+  const customerId = await findCustomerId(slug);
+  if (!customerId || !(await canQueryCustomer(caller, customerId))) {
+    return Response.json({ error: "You don't have access to this project's databases" }, { status: 403 });
+  }
+
+  const { data, error } = await supabase
+    .schema("portal")
+    .from("data_sources")
+    .select("id, name, type, schema_path, schema_error")
+    .eq("customer_id", customerId)
+    .order("name");
+  if (error) throw new Error(error.message);
+  return Response.json(
+    (data ?? []).map((d) => ({ id: d.id, name: d.name, type: d.type, askable: !!d.schema_path && !d.schema_error })),
+  );
 }
 
 // POST /data-sources/test with `id`: a saved connection, with any edited
