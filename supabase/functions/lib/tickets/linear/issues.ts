@@ -68,6 +68,7 @@ query Issues($filter: IssueFilter) {
         }
       }
       dueDate
+      projectMilestone { name targetDate }
       estimate
       priorityLabel
       prioritySortOrder

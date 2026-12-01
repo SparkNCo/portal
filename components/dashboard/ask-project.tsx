@@ -1,11 +1,11 @@
 "use client";
 
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
-import { AlertCircle, FileText, FlaskConical, RotateCcw, SearchX, Sparkles, Ticket } from "lucide-react";
+import { AlertCircle, FileText, FlaskConical, SearchX, Sparkles, Ticket } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -133,7 +133,7 @@ function SourceItem({
 
 // The answer's own panel, below the question's: an orange "Answer" label,
 // then (while it's written) the loading steps, or the answer — its title,
-// its bullet points and the sources. "Not found" is one quieter line.
+// its text or points (values in orange) and the sources. "Not found" is one quieter line.
 function AnswerPanel({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
@@ -225,7 +225,7 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
       )}
       {/* Styled by hand: there's no typography plugin, and Tailwind's reset
           drops list bullets. */}
-      <div className="smalltext text-foreground [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_li]:marker:text-primary [&_strong]:font-semibold [&_strong]:text-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+      <div className="smalltext text-foreground [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_li]:marker:text-primary [&_p]:leading-relaxed [&_strong]:font-semibold [&_strong]:text-primary [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
         <ReactMarkdown remarkPlugins={[remarkBreaks]} components={{ a: CitationLink }}>
           {withCitationLinks(result.answer, result.sources)}
         </ReactMarkdown>
@@ -262,26 +262,18 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
 
 export function AskProject({ slug }: Readonly<{ slug: string }>) {
   const [question, setQuestion] = useState("");
-  const ask = useMutation({ mutationFn: (q: string) => askProject(slug, q) });
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Once answered, the box is empty for the next question; the answer shows
+  // the one it's for. A failed request leaves the text to try again.
+  const ask = useMutation({ mutationFn: (q: string) => askProject(slug, q), onSuccess: () => setQuestion("") });
 
-  // Once asked, the question is locked (while it's answered and after), so
-  // the answer below always matches the question above it. "Ask another
-  // question" starts over. A failed request leaves it editable to try again.
-  const locked = ask.isPending || ask.isSuccess;
+  // Only while it's answered.
+  const locked = ask.isPending;
 
   const trimmed = question.trim();
   const canAsk = !!slug && trimmed.length > 0 && trimmed.length <= MAX_QUESTION_LENGTH && !locked;
 
   function submit() {
     if (canAsk) ask.mutate(trimmed);
-  }
-
-  function askAnother() {
-    ask.reset();
-    setQuestion("");
-    // After the re-render that makes it editable again.
-    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   return (
@@ -296,8 +288,8 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
       <CardContent className="space-y-3">
         {/* One box: a multiline question with the Ask button inside it,
             below the text. The box carries the focus ring for both. */}
-        {/* Same look before and after asking: once asked it only stops being
-            editable (readOnly below), it isn't dimmed. */}
+        {/* While it's answered it only stops being editable (readOnly below),
+            it isn't dimmed. */}
         <form
           className="rounded-lg bg-card text-card-foreground focus-within:ring-2 focus-within:ring-ring"
           onSubmit={(e) => {
@@ -309,7 +301,6 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
             Your question about this project
           </label>
           <Textarea
-            ref={inputRef}
             id="ask-project-question"
             readOnly={locked}
             aria-readonly={locked || undefined}
@@ -330,9 +321,7 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
           <div className="flex items-center justify-between gap-3 px-3 pb-3">
             <span id="ask-project-keys" className="smalltext text-card-foreground/60">
               {locked ? (
-                <span className="hidden sm:inline">
-                  {ask.isPending ? "Looking for the answer…" : "Asked. Start over to ask something else."}
-                </span>
+                <span className="hidden sm:inline">Looking for the answer…</span>
               ) : (
                 <>
                   <span className="hidden sm:inline">Enter to ask · Shift + Enter for a new line</span>
@@ -340,22 +329,10 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
                 </>
               )}
             </span>
-            {ask.isSuccess ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={askAnother}
-                className="shrink-0 bg-primary text-white hover:bg-primary/90"
-              >
-                <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                Ask another question
-              </Button>
-            ) : (
-              <Button type="submit" size="sm" disabled={!canAsk} className="shrink-0">
-                <Sparkles className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                {ask.isPending ? "Asking…" : "Ask"}
-              </Button>
-            )}
+            <Button type="submit" size="sm" disabled={!canAsk} className="shrink-0">
+              <Sparkles className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              {locked ? "Asking…" : "Ask"}
+            </Button>
           </div>
         </form>
 
@@ -372,7 +349,17 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
         loading steps hold its place, so the page doesn't jump). */}
     {(ask.isPending || ask.isSuccess) && (
       <AnswerPanel>
-        {ask.isSuccess ? <AnswerBlock slug={slug} result={ask.data} /> : <AskLoading />}
+        {ask.isSuccess ? (
+          <div className="space-y-3">
+            <p className="smalltext whitespace-pre-wrap break-words text-muted-foreground">
+              <span className="sr-only">Your question: </span>
+              {ask.variables}
+            </p>
+            <AnswerBlock slug={slug} result={ask.data} />
+          </div>
+        ) : (
+          <AskLoading />
+        )}
       </AnswerPanel>
     )}
     </div>

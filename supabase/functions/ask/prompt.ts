@@ -105,12 +105,94 @@ export type TicketRow = {
   // Done, approved, canceled…: kept, but after the open work.
   closed: boolean;
   updatedAt: string | null;
+  // The milestone it's in; a release when its name starts with a number.
+  milestone?: { name: string; targetDate: string | null } | null;
 };
+
+// A release card: its number and date, as Monitor shows them.
+export type ReleaseInfo = { number: string; targetDate: string | null; total: number; closed: number };
 
 const cycleName = (cycle: NonNullable<TicketRow["cycle"]>) =>
   cycle.number != null ? `Cycle ${cycle.number}` : (cycle.name ?? "a cycle");
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() || 0 : 0);
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "2026-12-15" → "Dec 15, 2026": how dates are written in the answer.
+export function longDay(iso: string | null | undefined): string | null {
+  const [year, month, date] = (day(iso) ?? "").split("-").map(Number);
+  return year && month && date ? `${MONTHS[month - 1]} ${date}, ${year}` : null;
+}
+
+// ── Releases ────────────────────────────────────────────────────────────────
+
+// "2.1: MCP Auth" → "2.1". Same rule as the release cards (lib/releases.ts).
+export function releaseNumber(title: string | null | undefined): string | null {
+  return /^\s*(\d+(?:\.\d+){1,3})(?!\.?\w)/.exec(title ?? "")?.[1] ?? null;
+}
+
+// The release cards, by number: the latest of their milestones' dates counts.
+export function releasesOf(milestones: { name: string; targetDate: string | null; total: number; closed: number }[]): Map<string, ReleaseInfo> {
+  const releases = new Map<string, ReleaseInfo>();
+  for (const m of milestones) {
+    const number = releaseNumber(m.name);
+    if (!number) {
+      continue;
+    }
+    const release = releases.get(number) ?? { number, targetDate: null, total: 0, closed: 0 };
+    const date = day(m.targetDate);
+    releases.set(number, {
+      number,
+      targetDate: (date ?? "") > (release.targetDate ?? "") ? date : release.targetDate,
+      total: release.total + m.total,
+      closed: release.closed + m.closed,
+    });
+  }
+  return releases;
+}
+
+const CANCELED = new Set(["canceled", "cancelled", "duplicate"]);
+
+// When a ticket reaches production, as far as its dates say: its release's
+// date, else its due date, else the end of its cycle. Worked out here, not by
+// the AI. No deployment is recorded, so a finished ticket has no date of its
+// own: only its release's.
+export function productionEstimate(row: TicketRow, releases: Map<string, ReleaseInfo>, today: string): string {
+  if (CANCELED.has((row.status ?? "").toLowerCase())) {
+    return "won't reach production (closed without being done)";
+  }
+  const number = releaseNumber(row.milestone?.name);
+  const release = number ? `Release ${number}` : null;
+  const releaseDate = number ? (releases.get(number)?.targetDate ?? day(row.milestone?.targetDate)) : null;
+  if (release && releaseDate) {
+    if (releaseDate >= today) {
+      return row.closed
+        ? `${longDay(releaseDate)} (${release}; the work is finished, it goes out with that release)`
+        : `${longDay(releaseDate)} (${release})`;
+    }
+    return row.closed
+      ? `finished, in ${release}, planned for ${longDay(releaseDate)} (already past)`
+      : `late: ${release} was planned for ${longDay(releaseDate)} and this is still open; no new date`;
+  }
+  const inRelease = release ? `; in ${release}, which has no date` : "";
+  if (row.closed) {
+    return `finished, no release date${inRelease}`;
+  }
+  const due = day(row.dueDate);
+  if (due) {
+    return due >= today
+      ? `around ${longDay(due)} (its due date${inRelease})`
+      : `late: it was due ${longDay(due)} and is still open; no new date${inRelease}`;
+  }
+  const end = day(row.cycle?.endsAt);
+  if (row.cycle && end) {
+    return end >= today
+      ? `around ${longDay(end)} (estimated from the end of ${cycleName(row.cycle)}${inRelease})`
+      : `late: ${cycleName(row.cycle)} ended ${longDay(end)} and this is still open; no new date${inRelease}`;
+  }
+  return `no date yet${inRelease}`;
+}
 
 
 export function orderTickets(rows: TicketRow[]): TicketRow[] {
@@ -153,7 +235,8 @@ function currentCycles(rows: TicketRow[]): string[] {
   return [...seen.values()];
 }
 
-export function ticketLine(row: TicketRow): string {
+// `releases`: with it, the line ends with its estimated production date.
+export function ticketLine(row: TicketRow, releases?: Map<string, ReleaseInfo>, today = ""): string {
   const title = row.title.length > MAX_TICKET_TITLE_CHARS ? `${row.title.slice(0, MAX_TICKET_TITLE_CHARS)}…` : row.title;
   const parts = [row.code, title, row.status ?? "No status"];
   parts.push(row.cycle ? `${cycleName(row.cycle)}${row.cycle.isActive ? " (current)" : ""}` : "No cycle");
@@ -162,21 +245,27 @@ export function ticketLine(row: TicketRow): string {
   const due = day(row.dueDate);
   if (due) parts.push(`due ${due}`);
   if (row.kind) parts.push(row.kind);
+  if (releases) parts.push(`production: ${productionEstimate(row, releases, today)}`);
   return parts.join(" · ");
 }
 
-export function ticketList(rows: TicketRow[], now = Date.now()): string {
+export function ticketList(rows: TicketRow[], now = Date.now(), releases?: Map<string, ReleaseInfo>): string {
   if (rows.length === 0) return "";
   const ordered = orderTickets(rows);
   const cycles = currentCycles(rows);
   const calendar = cycleCalendar(ordered, now);
+  const today = new Date(now).toISOString().slice(0, 10);
+  const releaseLines = [...(releases?.values() ?? [])].map(
+    (r) => `Release ${r.number} (${longDay(r.targetDate) ?? "no date"}, ${r.closed} of ${r.total} tickets finished)`,
+  );
   const header = [
     cycles.length ? `Current cycle: ${cycles.join("; ")}` : "No cycle is active right now.",
     ...(calendar.length ? [`Cycles: ${calendar.join("; ")}`] : []),
+    ...(releaseLines.length ? [`Releases to production: ${releaseLines.join("; ")}`] : []),
     ordered.length < rows.length ? `Showing ${ordered.length} of ${rows.length} tickets (current cycle and open work first).` : `${rows.length} tickets.`,
-    "Format: code · title · status · cycle · priority · assignee · due date · type",
+    `Format: code · title · status · cycle · priority · assignee · due date · type${releases ? " · estimated production date" : ""}`,
   ];
-  return [...header, ...ordered.map(ticketLine)].join("\n");
+  return [...header, ...ordered.map((row) => ticketLine(row, releases, today))].join("\n");
 }
 
 // ── The answer's language ───────────────────────────────────────────────────
@@ -187,6 +276,9 @@ const STATUS_QUESTION_PATTERNS: RegExp[] = [
   /\bcycles?\b/i, /\bsprints?\b/i, /\bwhen\b/i, /\bdeploy/i, /\brelease/i, /\bship(ped|ping)?\b/i, /\blaunch/i,
   /\bstatus\b/i, /\bpriorit/i, /\bdue\b/i, /\bdeadline/i, /\beta\b/i, /\bdone\b/i, /\bfinish/i, /\bready\b/i,
   /\bprogress\b/i, /\bschedul/i, /\bwho('s| is)? (working|assigned)/i, /\bassign/i,
+  /\bproduction\b/i, /\bgo(es|ing)? live\b/i, /\bhow long\b/i,
+  // Questions are asked in Spanish too (no \b next to accents).
+  /cu[aá]ndo/i, /\bestado\b/i, /producci[oó]n/i, /\bciclo/i, /\bfecha/i, /\bprioridad/i, /\bdespl[ie]/i, /\blist[oa]s?\b/i,
 ];
 
 export function isTicketStatusQuestion(question: string): boolean {
@@ -197,14 +289,18 @@ function statusQuestionRules(today: string): string {
   return `
 This question is about where some work stands (its status, cycle, priority, dates or who has it). For this kind of question:
 - First find the ticket(s) it's about. People name the feature, not its code: match what the question mentions against the ticket titles in the ticket list (and the issues in the numbered information) by meaning, not exact words — e.g. "the SSO feature" matches "Login with SSO", "the query feature" matches "In the dashboard, add a global query". If more than one ticket matches, answer for each, briefly. If none clearly matches, set found to false and say no ticket in this project matches, naming what you looked for.
-- Put the ticket's code and title in title (e.g. "SPA-582 — Global query"), then answer exactly what was asked from that ticket's line: its status, its cycle (with the cycle's dates from the "Cycles" line), its priority, its due date, who it's assigned to.
-- "When will it be done / deployed / released / ready?": there's no deployment date field, so go in this order and say which one you used:
-  1. Its status is Done, Approved, Canceled or another finished one → say it's already finished (don't give a future date).
-  2. It has a due date → that date.
-  3. It's in a cycle → it's planned for that cycle: give the cycle's end date as the expected date, and say it's an estimate from the cycle, not a promised date. If that cycle is past and the ticket is still open, say it didn't make it in that cycle and is still in progress.
-  4. Neither → say it has no date or cycle planned yet, and give its current status.
-- Never invent a date, cycle, priority or person that isn't in the lines above. Today is ${today}: you can say how far away a date is, or that it's overdue.`;
+- Put the ticket's code and title in title (e.g. "SPA-582 — Global query").
+- The steps of a ticket, in order: Backlog (not planned yet) → Planning (being defined) → Business Review (waiting for the client to review its requirements) → Development (being built) → QA (built, the team is testing it) → UAT (waiting for the client to test it) → Approved / Done (accepted, finished). Other status names: just say the name.
+- Answer as someone on the team explaining it: start with exactly what was asked, then the rest that helps to understand it, all from that ticket's line: its status and what that means, its cycle with the cycle's dates from the "Cycles" line, what's left until production (the steps still ahead), and its estimated production date. Mention the assignee, priority or due date only when asked or when they matter. Don't list fields one by one ("Status: QA. Cycle: 24."): connect them in sentences.
+- "When will it be done / deployed / in production?": use the "production:" part of its line, and say where the date comes from (its release, its due date or its cycle). It's an estimate, not a promise: say so. If it says "late" or "no date", say exactly that, with its status. Done or Approved means the work is finished, NOT that it's in production: no deployment is recorded, so never say something is already in production because of its status or because its release's date has passed.
+- Never invent a date, cycle, priority, release or person that isn't in the lines above. Today is ${longDay(today)}: you can say how far away a date is, or that it's overdue.`;
 }
+
+// How the answer is written: text for where some work stands, points for the rest.
+const PROSE_FORMAT = `- In answer, a short text in Markdown, not bullet points: one paragraph of 2 to 5 sentences for one ticket; a paragraph of its own (1 to 3 sentences) for each of 2 or 3 tickets. Only for 4 or more tickets: one sentence that sums them up, then one "- " point per ticket. No heading: the title is shown above it. When found is false, answer is one plain sentence.
+- Put in bold (**…**) every value in the text, and nothing else: each status, cycle, release, date, length of time, priority, person and count — e.g. "It's in **QA**, so the team is testing it, as part of **Cycle 24** (**Dec 1, 2026** to **Dec 14, 2026**). After that you test it in **UAT**; it's expected in production around **Dec 18, 2026**, with **Release 2.1**." Don't bold labels, ticket codes or whole sentences. Write dates like "Dec 18, 2026".`;
+
+const POINTS_FORMAT = `- In answer, bullet points in Markdown: each line starts with "- ", one fact per point, 2 to 6 points, each a short sentence. Bold (**…**) only the key value of a point, such as a status, a date or a number. No heading, intro sentence or closing paragraph around the points: the title is shown above them. When found is false, answer is one plain sentence instead, without bullets.`;
 
 // ── The prompt ──────────────────────────────────────────────────────────────
 
@@ -231,7 +327,8 @@ export function buildAskPrompt(question: string, sources: Source[], tickets = ""
   ].filter(Boolean);
 
   // Only with the ticket list: without it there's nothing to answer these from.
-  const statusRules = tickets && isTicketStatusQuestion(question) ? `\n${statusQuestionRules(today)}` : "";
+  const aboutStatus = !!tickets && isTicketStatusQuestion(question);
+  const statusRules = aboutStatus ? `\n${statusQuestionRules(today)}` : "";
   const projectIntro = project ? `one software project, "${project}",` : "one software project";
   const otherProjectRule = project
     ? `
@@ -247,9 +344,9 @@ Rules:
 - For questions about tickets as a whole (statuses, the current cycle, priorities, who's working on what, due dates, how many), use the ticket list. When it says it shows only some of the tickets, say your answer covers those.${otherProjectRule}
 - For questions about what something is or how it works, use the numbered project information.
 - In title, a short heading for the answer: 3 to 8 words, no period at the end (e.g. "Login with SSO — what's left"). Empty when found is false.
-- In answer, bullet points in Markdown: each line starts with "- ", one fact per point, 2 to 6 points, each a short sentence. Bold (**…**) only the key value of a point, such as a status, a date or a number. No heading, intro sentence or closing paragraph around the points: the title is shown above them. When found is false, answer is one plain sentence instead, without bullets.
+${aboutStatus ? PROSE_FORMAT : POINTS_FORMAT}
 - In sources, list only the numbers (1, 2…) of the numbered items your answer relies on, as integers — never ticket codes; tickets from the ticket list go in tickets. Empty when the answer comes only from the ticket list.
-- In answer, end each point that comes from a numbered item with its number(s), like "[2]" or "[1][3]". A point from the ticket list gets no marker: name the ticket by its code instead, and never put a code in brackets (not "[SPA-456]"). Don't add a "Sources" line at the end: the sources are listed below the answer.
+- In answer, end each point or sentence that comes from a numbered item with its number(s), like "[2]" or "[1][3]". One from the ticket list gets no marker: name the ticket by its code instead, and never put a code in brackets (not "[SPA-456]"). Don't add a "Sources" line at the end: the sources are listed below the answer.
 - In tickets, list the codes (e.g. "SPA-456") of the tickets from the ticket list your answer is about, and only those.
 - When you mention an issue, document or test case in the answer, name it the way it appears above (e.g. "Issue SPA-456").${statusRules}
 ${LANGUAGE_RULE}
@@ -267,6 +364,23 @@ const SOURCES_LINE_RE = /\n*[ \t]*\(?sources?[ \t]*:?[ \t]*(?:\[\d+\][ \t,;&and]
 
 export function withoutSourcesLine(answer: string): string {
   return answer.replace(SOURCES_LINE_RE, "").trim();
+}
+
+// Bold is what the page shows in orange. Values the AI left unbolded get it
+// here: dates, cycles, releases, and the statuses of the tickets it's about.
+const DATE = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.? \\d{1,2}(?:, \\d{4})?|\\d{4}-\\d{2}-\\d{2}";
+
+export function highlightValues(answer: string, statuses: (string | null | undefined)[] = []): string {
+  const names = [...new Set(statuses.filter((s): s is string => !!s))]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp);
+  const values = [DATE, "Cycle \\d+", "Release \\d+(?:\\.\\d+)+", ...names];
+  const value = new RegExp(`(?<![\\w-])(?:${values.join("|")})(?![\\w-])`, "g");
+  // Already bold, quoted (a ticket's title) and code parts are left alone.
+  return answer
+    .split(/(\*\*[^*]+\*\*|"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(value, "**$&**")))
+    .join("");
 }
 
 // The AI's reply, as the JSON schema asks for it.

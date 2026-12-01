@@ -28,7 +28,8 @@ export type AskAnswer = {
   // A short heading for the answer (empty when not found, and missing from
   // answers before it was added).
   title?: string;
-  // Markdown bullet points (one plain sentence when not found).
+  // Markdown: a text with its values in bold for status and date questions,
+  // bullet points for the rest (one plain sentence when not found).
   answer: string;
   sources: AskSource[];
 };
