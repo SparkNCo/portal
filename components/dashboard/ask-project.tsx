@@ -9,6 +9,7 @@ import { AlertCircle, FileText, FlaskConical, SearchX, Sparkles, Ticket } from "
 import { Button } from "@/components/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { routeSlugFor } from "@/lib/developer-routes";
 import { type AskAnswer, type AskSource, MAX_QUESTION_LENGTH, askProject } from "@/lib/ask-api";
 import { fetchIssueById } from "@/lib/issues-api";
@@ -100,7 +101,7 @@ function SourceItem({
           )}
         </span>
         {source.status && (
-          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 smalltext !font-medium !leading-tight text-primary">
             {source.status}
           </span>
         )}
@@ -134,11 +135,11 @@ function SourceItem({
 // The answer's own panel, below the question's: an orange "Answer" label,
 // then (while it's written) the loading steps, or the answer — its title,
 // its text or points (values in orange) and the sources. "Not found" is one quieter line.
-function AnswerPanel({ children }: Readonly<{ children: ReactNode }>) {
+function AnswerPanel({ className, children }: Readonly<{ className?: string; children: ReactNode }>) {
   return (
-    <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+    <Card className={cn("bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl", className)}>
       <CardHeader className="pb-3">
-        <CardTitle level={2} className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
+        <CardTitle level={2} className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-primary">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           Answer
         </CardTitle>
@@ -232,9 +233,9 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
       </div>
       {result.sources.length > 0 && (
         <div className="space-y-2 border-t border-surface-line pt-3">
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-muted-foreground">
             Sources
-            <span className="rounded-full bg-surface-raised px-1.5 py-0.5 font-mono text-[11px] font-semibold normal-case leading-none text-foreground">
+            <span className="rounded-full bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
               {result.sources.length}
             </span>
           </p>
@@ -260,7 +261,14 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
   );
 }
 
-export function AskProject({ slug }: Readonly<{ slug: string }>) {
+export function AskProject({
+  slug,
+  hero = false,
+}: Readonly<{
+  slug: string;
+  /** The Dashboard's: nearly fills the screen, with a title over the box. */
+  hero?: boolean;
+}>) {
   const [question, setQuestion] = useState("");
   // Once answered, the box is empty for the next question; the answer shows
   // the one it's for. A failed request leaves the text to try again.
@@ -276,79 +284,72 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
     if (canAsk) ask.mutate(trimmed);
   }
 
-  return (
-    <div className="space-y-4">
-    <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
-      <CardHeader className="pb-3">
-        <CardTitle level={2} className="body font-semibold flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-          Ask about this project
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {/* One box: a multiline question with the Ask button inside it,
-            below the text. The box carries the focus ring for both. */}
-        {/* While it's answered it only stops being editable (readOnly below),
-            it isn't dimmed. */}
-        <form
-          className="rounded-lg bg-card text-card-foreground focus-within:ring-2 focus-within:ring-ring"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
+  const form = (
+    <div className="space-y-3">
+      {/* One box: a multiline question with the Ask button inside it,
+          below the text. The box carries the focus ring for both. */}
+      {/* While it's answered it only stops being editable (readOnly below),
+          it isn't dimmed. */}
+      <form
+        className="rounded-lg bg-card text-card-foreground focus-within:ring-2 focus-within:ring-ring"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label htmlFor="ask-project-question" className="sr-only">
+          Your question about this project
+        </label>
+        <Textarea
+          id="ask-project-question"
+          readOnly={locked}
+          aria-readonly={locked || undefined}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
           }}
-        >
-          <label htmlFor="ask-project-question" className="sr-only">
-            Your question about this project
-          </label>
-          <Textarea
-            id="ask-project-question"
-            readOnly={locked}
-            aria-readonly={locked || undefined}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            placeholder="e.g. What's left before the login with SSO is done?"
-            maxLength={MAX_QUESTION_LENGTH}
-            rows={3}
-            aria-describedby="ask-project-keys"
-            className="min-h-[88px] resize-none border-0 bg-transparent text-card-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-          />
-          <div className="flex items-center justify-between gap-3 px-3 pb-3">
-            <span id="ask-project-keys" className="smalltext text-card-foreground/60">
-              {locked ? (
-                <span className="hidden sm:inline">Looking for the answer…</span>
-              ) : (
-                <>
-                  <span className="hidden sm:inline">Enter to ask · Shift + Enter for a new line</span>
-                  <span className="sm:hidden sr-only">Enter to ask</span>
-                </>
-              )}
-            </span>
-            <Button type="submit" size="sm" disabled={!canAsk} className="shrink-0">
-              <Sparkles className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-              {locked ? "Asking…" : "Ask"}
-            </Button>
-          </div>
-        </form>
+          placeholder="e.g. What's left before the login with SSO is done?"
+          maxLength={MAX_QUESTION_LENGTH}
+          rows={3}
+          aria-describedby="ask-project-keys"
+          className="min-h-[88px] resize-none smalltext border-0 bg-transparent text-card-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+        />
+        <div className="flex items-center justify-between gap-3 px-3 pb-3">
+          <span id="ask-project-keys" className="smalltext text-card-foreground/60">
+            {locked ? (
+              <span className="hidden sm:inline">Looking for the answer…</span>
+            ) : (
+              <>
+                <span className="hidden sm:inline">Enter to ask · Shift + Enter for a new line</span>
+                <span className="sm:hidden sr-only">Enter to ask</span>
+              </>
+            )}
+          </span>
+          <Button type="submit" size="sm" disabled={!canAsk} className="shrink-0 smalltext">
+            <Sparkles className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            {locked ? "Asking…" : "Ask"}
+          </Button>
+        </div>
+      </form>
 
-        {ask.isError && (
-          <p className="smalltext text-destructive flex items-start gap-1.5" role="alert">
-            <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-            {(ask.error as Error).message}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+      {ask.isError && (
+        <p className="smalltext text-destructive flex items-start gap-1.5" role="alert">
+          <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          {(ask.error as Error).message}
+        </p>
+      )}
+    </div>
+  );
 
-    {/* The answer in a panel of its own, from the moment it's asked (the
-        loading steps hold its place, so the page doesn't jump). */}
-    {(ask.isPending || ask.isSuccess) && (
-      <AnswerPanel>
+  // The answer in a panel of its own, from the moment it's asked (the loading
+  // steps hold its place, so the page doesn't jump).
+  const asked = ask.isPending || ask.isSuccess;
+  const answer = asked && (
+      <AnswerPanel className={hero ? "rounded-xl border-surface-line" : undefined}>
         {ask.isSuccess ? (
           <div className="space-y-3">
             <p className="smalltext whitespace-pre-wrap break-words text-muted-foreground">
@@ -361,7 +362,47 @@ export function AskProject({ slug }: Readonly<{ slug: string }>) {
           <AskLoading />
         )}
       </AnswerPanel>
-    )}
+  );
+
+  // Almost the whole screen, so the next panel only peeks in below: what's
+  // above it (the page's header and padding) and that peek are left out of its
+  // height. Centered until asked; then at the top, so nothing moves when the
+  // answer comes in.
+  if (hero) {
+    return (
+      <section
+        aria-labelledby="ask-project-heading"
+        className={cn(
+          "mx-auto flex min-h-[max(50vh,calc(100svh-11rem))] w-full max-w-3xl flex-col gap-6 py-6",
+          !asked && "justify-center",
+        )}
+      >
+        <div className="space-y-2 text-center">
+          <h2 id="ask-project-heading" className="heading1 text-foreground">
+            Ask about this project
+          </h2>
+          <p className="smalltext text-muted-foreground">
+            Ticket status, release dates, documents and tests, answered in one place.
+          </p>
+        </div>
+        {form}
+        {answer}
+      </section>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+        <CardHeader className="pb-3">
+          <CardTitle level={2} className="body font-semibold flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+            Ask about this project
+          </CardTitle>
+        </CardHeader>
+        <CardContent>{form}</CardContent>
+      </Card>
+      {answer}
     </div>
   );
 }

@@ -163,12 +163,8 @@ export default function ClientDashboard() {
       />
       <div className="p-4 md:p-6 space-y-6 ">
         {/* Global query (SPA-582): ask about this project's documents, tests
-            and issues. A headline feature, so it stands apart: room above,
-            below and on both sides, centered, half the width on desktop.
-            Phones keep it edge to edge, like the other panels. */}
-        <div className="-mx-4 sm:mx-auto sm:w-[85%] lg:w-1/2 py-2 sm:py-6 md:py-8">
-          <AskProject slug={slug} />
-        </div>
+            and issues. The headline feature: it nearly fills the screen. */}
+        <AskProject slug={slug} hero />
         {issuesError && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
             <span className="flex items-center gap-2">

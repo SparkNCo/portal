@@ -116,7 +116,7 @@ See `docs/FEATURES_FLOWS.md` (section "New Project Request") for the full flow, 
 
 ## Ask about this project
 
-At the top of the page, above the cards: `AskProject` (`components/dashboard/ask-project.tsx`). A plain-text question about this client's documents, test cases and issues, answered in plain text with the sources it came from, or "not found". It calls `POST /ask` only when the user asks, not on page load. Full write-up: `ASK_FLOWS.md`.
+At the top of the page, above the cards: `AskProject` (`components/dashboard/ask-project.tsx`, `hero`): a title and the question box, centered, nearly the height of the screen, so the first card only peeks in below. Once asked, they move to the top and the answer shows under them. A plain-text question about this client's documents, test cases and issues, answered in plain text with the sources it came from, or "not found". It calls `POST /ask` only when the user asks, not on page load. Full write-up: `ASK_FLOWS.md`.
 
 ---
 
