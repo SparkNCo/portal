@@ -337,7 +337,7 @@ Recommended order when bringing a new customer into the system:
 | `components/settings/developer-details-modal.tsx` | Shared popup component — used from both Staffing (customer view) and here (admin preview) |
 | `components/shared/tech-stack-picker.tsx` | Shared drag-to-reorder tech stack chip editor — used by Edit Developer Profile and the customer-facing Add Developer modal |
 | `components/shared/expandable-dialog-chrome.tsx` | Shared accent-bar + expand/shrink toggle — used by Customer Profile among others |
-| `components/client/preview-links-banner.tsx` | Renders a customer's Preview Links — used by the Demo tab and the Demos sidebar page |
+| `components/client/preview-links-banner.tsx` | Renders a customer's Preview Links as the Demos page's "Test Environments" panel |
 | `lib/demo-video-utils.ts` | `fetchPreviewLinks` and other Demo-tab/Demos-page data helpers |
 | `supabase/functions/users/updateCustomer.ts` | Validates and writes `clientName`/`linear_slug`/`preview_links` and the ticket system onto `portal.customers` |
 | `supabase/functions/users/ticketSystemSettings.ts` | Validates, tests and saves a customer's ticket system (Linear / Jira + Vault token); backs Test connection |

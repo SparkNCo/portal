@@ -597,7 +597,7 @@ It stops a loop early if a batch makes no progress (rows that keep failing to em
 | `context/CustomerSlugContext.tsx` | Source of `project_slug` for the Design tab — same slug used across the portal, role-independent |
 | `components/client/demo-tab.tsx` | Demo tab — version picker, upload/embed/select-existing forms (new version + replace-in-place), player, per-version feedback thread |
 | `components/developer/demo-picker.tsx` | `DemoPicker` — search combobox for "Select Existing", shared by the Demo tab and (indirectly) the Demos sidebar page |
-| `components/client/preview-links-banner.tsx` | Renders a customer's admin-set Preview Links at the top of the Demo tab / Demos page — see `app/docs/ADMIN_FLOWS.md` |
+| `components/client/preview-links-banner.tsx` | Renders a customer's admin-set Preview Links as the Demos page's "Test Environments" panel — see `app/docs/ADMIN_FLOWS.md` |
 | `lib/demo-video-utils.ts` | Shared `Demo`/`DemoUser` types, `groupDemosByContent` (dedupe by actual content across issues), `fetchProjectDemos` (issues + demos for a whole project) |
 | `supabase/functions/demo-videos/index.ts` | Router — `GET`/`POST`/`PUT` for demo videos and their comments; routes on `source_demo_id` (attach-existing) vs. `embed_url` (new link) for POST/PUT, and `issue_ids` vs. `issue_id` for GET |
 | `supabase/functions/demo-videos/createDemoVideo.ts` | Adds a new version from an upload, an embed link, or an existing demo (`createDemoVideoFromExisting`, no re-upload) — `getNextVersion` = max + 1 |

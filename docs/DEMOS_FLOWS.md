@@ -73,9 +73,15 @@ On success, the `["project-demos", slug]` query is invalidated so both the uploa
 
 ---
 
-## Preview Links banner
+## Test Environments panel
 
-Above the issue list, `PreviewLinksBanner` (`components/client/preview-links-banner.tsx`) shows the selected project's Preview Links ("Test Environments") — the same banner that appears at the top of every one of that project's tickets' Demo tab (see `app/docs/FEATURES_FLOWS.md` §7 and `app/docs/ADMIN_FLOWS.md` → Customer Profile). Each link renders as `{text}: {url}`, both parts clickable. Still settable from Admin → Users → that customer's **Profile**, but admins and developers can also add/edit/remove links inline from this banner itself (a small "Edit"/"Add" affordance next to the list) — saves through the same `PATCH /users?type=customer` endpoint. Customers/stakeholders only ever see the read-only list; the banner renders nothing for them when there are none.
+Above the demos, `PreviewLinksBanner` (`components/client/preview-links-banner.tsx`) is its own panel showing the selected project's Preview Links (see `app/docs/ADMIN_FLOWS.md` → Customer Profile):
+
+- **Header:** an orange tile with an external-link icon, the title "Test Environments" and the subtitle "Jump into the latest build and explore what's ready.". For admins and developers, "Edit test environments" ("Add test environment" when there are none) sits on the right, at the same level.
+- **Links:** below, as compact plates side by side (as wide as their text, wrapping to more lines): the link's description in white, turning orange on hover, with a right arrow at the end. Each opens its URL in a new tab (the URL shows as the tooltip).
+- **Editing** (admins and developers): inside the panel, one row per environment with two inputs, **Label** and **URL**, and an **X** on the right to remove it; below them, on the right, **Add test environment**, **Cancel** and **Save**. An entry needs both a label and an http(s) URL (shown under its row); fully empty rows are dropped on save. Still settable from Admin → Users → that customer's **Profile** too; both save through `PATCH /users?type=customer`.
+
+Customers/stakeholders only ever see the read-only list; the panel renders nothing for them when there are none.
 
 ---
 
@@ -124,7 +130,7 @@ A file shared by several tickets (one upload, many tickets) is only removed when
 | `app/dev/demos/page.tsx` | Redirect from the old developer-only route to `/{slug}/demos` (`components/dev-route-redirect.tsx`) |
 | `components/client/demo-tab.tsx` | The ticket's Demo tab — Create/Update Version are hidden for customers/stakeholders |
 | `lib/demo-video-utils.ts` | `fetchProjectDemos` (issues + demos for a project), `fetchPreviewLinks`, `groupDemosByContent`/`DemoGroup` (dedupe by actual content, used by `DemoPicker`), shared `Demo`/`DemoUser` types and display helpers |
-| `components/client/preview-links-banner.tsx` | `PreviewLinksBanner` — the customer's admin-set Preview Links, shown at the top of this page |
+| `components/client/preview-links-banner.tsx` | `PreviewLinksBanner` — the "Test Environments" panel (the customer's Preview Links) at the top of this page |
 | `components/client/issue-detail-modal.tsx` | `IssueDetailModal` — accepts `initialTab` to open straight on a given tab (here, `"demo"`) |
 | `components/build/edit-issue-modal.tsx` | Quick-edit modal opened from a card's pencil icon |
 | `components/sidebar.tsx` | "Demos" in every role's menu; the developer link and project switch for `/{slug}/demos` |

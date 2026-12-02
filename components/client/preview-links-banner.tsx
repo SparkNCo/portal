@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ExternalLink, Pencil, Plus, X, Loader2 } from "lucide-react";
+import { ArrowRight, ExternalLink, Plus, X, Loader2 } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useUser } from "context/UserContext";
@@ -29,19 +30,47 @@ function getLinkError(link: PreviewLink): string | null {
   return null;
 }
 
-// Shown at the top of the Demo tab (and the Demos sidebar page) for every
-// role — e.g. a direct link to the customer's test environment, so it's
-// always one click away from wherever demos live instead of buried in a doc
-// or chat thread. Admins/developers additionally get an inline editor here
-// (Settings → Edit Customer → "Preview Links" still works too, this is just
-// a shortcut from wherever they're already looking at the customer's
-// tickets) — customers/stakeholders only ever see the read-only list.
+// The Demos page's "Test Environments" panel, for every role: direct links
+// to the customer's test environments, one click away from the demos.
+// Admins/developers can also edit them here (Settings → Edit Customer →
+// "Preview Links" still works too); customers/stakeholders only ever see the
+// read-only list, and nothing at all when there are none.
+// Placeholder while the links load: the panel's header (icon, title,
+// subtitle) and a few link plates, the same shape that's about to appear.
+function TestEnvironmentsSkeleton() {
+  const bar = "rounded bg-muted-foreground/20";
+  return (
+    <Card role="status" aria-live="polite" className="bg-surface border-surface-line text-foreground">
+      <span className="sr-only">Loading test environments…</span>
+      <CardHeader className="animate-pulse">
+        <div className="flex items-center gap-3">
+          <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
+          <div className="space-y-2">
+            <div className={`${bar} h-5 w-40`} />
+            <div className={`${bar} h-4 w-72 max-w-full`} />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="animate-pulse">
+        <div className="flex flex-wrap gap-2">
+          {["w-40", "w-52", "w-44"].map((width) => (
+            <div key={width} className={`${bar} h-9 ${width} rounded-md`} />
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// The editor's inputs: darker than the panel, so they stand out.
+const INPUT_CLASS = "smalltext bg-background border-border text-foreground placeholder:text-muted-foreground";
+
 export function PreviewLinksBanner({ slug }: { readonly slug?: string }) {
   const { profile } = useUser();
   const queryClient = useQueryClient();
   const canManage = profile?.role === "admin" || profile?.role === "developer";
 
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["preview-links", slug],
     queryFn: () => fetchPreviewLinks(slug!),
     enabled: !!slug,
@@ -111,82 +140,154 @@ export function PreviewLinksBanner({ slug }: { readonly slug?: string }) {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  if (!canManage && links.length === 0) return null;
+  if (isLoading) {
+    return <TestEnvironmentsSkeleton />;
+  }
+  if (!canManage && links.length === 0) {
+    return null;
+  }
 
-  if (isEditing) {
-    const linkErrors = draftLinks.map(getLinkError);
-    const hasInvalidLinks = linkErrors.some(Boolean);
-
-    return (
-      <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-        <div className="flex justify-end">
+  return (
+    <Card className="bg-surface border-surface-line text-foreground">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+            aria-hidden="true"
+          >
+            <ExternalLink className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="body font-semibold">Test Environments</h2>
+            <p className="smalltext text-muted-foreground">Jump into the latest build and explore what&apos;s ready.</p>
+          </div>
+        </div>
+        {canManage && !isEditing && (
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 gap-1 smalltext"
-            disabled={hasInvalidLinks}
-            title={hasInvalidLinks ? "Fix the entry below before adding another" : undefined}
-            onClick={addLink}
+            className="shrink-0 smalltext text-muted-foreground hover:text-foreground"
+            onClick={startEditing}
           >
-            <Plus className="h-3.5 w-3.5" />
-            Add
+            {links.length === 0 ? "Add test environment" : "Edit test environments"}
           </Button>
-        </div>
+        )}
+      </CardHeader>
+      <CardContent>{isEditing ? renderEditor() : renderLinks()}</CardContent>
+    </Card>
+  );
 
-        {/* Each environment gets its own card (rather than every field just
-            stacking into one long list) so adding another one reads as a
-            new, distinct entry instead of two more inputs tacked onto the
-            existing ones. auto-fill/minmax rather than a fixed column count
-            so this fills whatever width it's given (the Demo dashboard's
-            full-width row, or a narrower Demo tab) with as many columns as
-            fit, wrapping instead of ever overflowing sideways. */}
-        <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
+  function renderLinks() {
+    if (links.length === 0) {
+      return <p className="smalltext text-muted-foreground italic">No test environments yet.</p>;
+    }
+    return (
+      // As wide as their text, side by side, wrapping to more lines.
+      <ul className="flex flex-wrap gap-2" aria-label="Test environments">
+        {links.map((link, i) => (
+          <li key={`${link.url}-${i}`} className="min-w-0 max-w-full">
+            <a
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={link.url}
+              className="group flex min-w-0 items-center gap-2 rounded-md border border-surface-line bg-surface-raised px-3 py-1.5 smalltext font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span className="truncate">{link.text}</span>
+              <ArrowRight
+                className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </a>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  function renderEditor() {
+    const linkErrors = draftLinks.map(getLinkError);
+    const hasInvalidLinks = linkErrors.some(Boolean);
+
+    return (
+      <div className="space-y-3">
+        {/* One row per environment: its label and URL, and X to remove it. */}
+        <ul className="space-y-2" aria-label="Test environments">
           {draftLinks.map((link, i) => {
             const error = linkErrors[i];
+            const errorId = `test-environment-${i}-error`;
             return (
-              <div
-                key={i}
-                className={`space-y-1.5 rounded-lg border p-2.5 ${
-                  error ? "border-destructive/50 bg-destructive/5" : "border-border bg-background"
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  <div className="flex-1 space-y-1.5">
-                    <Input
-                      value={link.text}
-                      onChange={(e) => updateLink(i, "text", e.target.value)}
-                      className="smalltext bg-secondary border-0"
-                      placeholder="Description, e.g. Cycle 19 Environment"
-                    />
-                    <Input
-                      value={link.url}
-                      onChange={(e) => updateLink(i, "url", e.target.value)}
-                      className="smalltext bg-secondary border-0"
-                      placeholder="https://..."
-                    />
+              <li key={i} className="space-y-1">
+                <div className="flex items-end gap-2">
+                  <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label htmlFor={`test-environment-${i}-label`} className="smalltext font-medium text-muted-foreground">
+                        Label
+                      </label>
+                      <Input
+                        id={`test-environment-${i}-label`}
+                        value={link.text}
+                        onChange={(e) => updateLink(i, "text", e.target.value)}
+                        aria-invalid={!!error}
+                        aria-describedby={error ? errorId : undefined}
+                        className={INPUT_CLASS}
+                        placeholder="e.g. Cycle 19 Environment"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`test-environment-${i}-url`} className="smalltext font-medium text-muted-foreground">
+                        URL
+                      </label>
+                      <Input
+                        id={`test-environment-${i}-url`}
+                        value={link.url}
+                        onChange={(e) => updateLink(i, "url", e.target.value)}
+                        aria-invalid={!!error}
+                        aria-describedby={error ? errorId : undefined}
+                        className={INPUT_CLASS}
+                        placeholder="https://..."
+                      />
+                    </div>
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                    className="h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"
                     onClick={() => removeLink(i)}
-                    aria-label="Remove test environment"
+                    aria-label={`Remove test environment ${i + 1}`}
+                    title="Remove"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </div>
-                {error && <p className="smalltext text-destructive">{error}</p>}
-              </div>
+                {error && (
+                  <p id={errorId} className="smalltext text-destructive">
+                    {error}
+                  </p>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ul>
 
-        <div className="flex gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <Button
+            type="button"
             size="sm"
             variant="outline"
+            className="gap-1.5 smalltext"
+            disabled={hasInvalidLinks}
+            title={hasInvalidLinks ? "Fix the highlighted entry before adding another" : undefined}
+            onClick={addLink}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add test environment
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             className="smalltext"
             disabled={saveMutation.isPending}
             onClick={() => setIsEditing(false)}
@@ -200,56 +301,10 @@ export function PreviewLinksBanner({ slug }: { readonly slug?: string }) {
             title={hasInvalidLinks ? "Fix the highlighted entry before saving" : undefined}
             onClick={() => saveMutation.mutate()}
           >
-            {saveMutation.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              "Save"
-            )}
+            {saveMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : "Save"}
           </Button>
         </div>
       </div>
     );
   }
-
-  return (
-    <div className="space-y-2">
-      {canManage && (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 gap-1.5 smalltext text-muted-foreground hover:text-foreground"
-            onClick={startEditing}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            {links.length === 0 ? "Add test environment" : "Edit test environments"}
-          </Button>
-        </div>
-      )}
-
-      {links.length === 0 ? (
-        <p className="smalltext text-muted-foreground italic">No test environments yet.</p>
-      ) : (
-        // auto-fill/minmax: as many 220px+ columns as fit the available
-        // width (the full-width Demo dashboard row, or a narrower Demo tab),
-        // wrapping to more rows instead of ever overflowing sideways.
-        <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
-          {links.map((link, i) => (
-            <a
-              key={`${link.url}-${i}`}
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={link.url}
-              className="flex min-w-0 items-center gap-1.5 smalltext font-medium text-primary rounded-md border border-border/60 bg-muted/20 px-2.5 py-1.5 hover:text-primary/80 hover:border-primary/40 transition-colors"
-            >
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{link.text}</span>
-            </a>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
