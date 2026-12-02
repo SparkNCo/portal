@@ -10,6 +10,7 @@ import { sendEmail } from "../lib/mailer.ts";
 import {
   INTRO,
   NEXT_STAGE,
+  STAGE_QUESTION,
   OFFER_COPY,
   agentsMd,
   buildPlan,
@@ -26,12 +27,14 @@ import {
   type Answers,
 } from "./engine/index.ts";
 import { detectModules, enrichIdea, ideaGaps, prefillScope } from "./ai.ts";
+import { queueFollowUpDraft } from "./follow-up/send.ts";
 import { ideaReportEmail, passcodeEmail, technicalReportEmail } from "./report.ts";
 
 const BOOKING_URL = Deno.env.get("TECHNICAL_REVIEW_BOOKING_URL") ?? "https://cal.com/kabir-malkani-glnivq/consult";
 // Report emails per run (the first send plus a couple of "Edit email" fixes).
 const MAX_REPORT_SENDS = 3;
 const ROLES = INTRO.find((q) => q.id === "intro_role")!.options!.map((o) => o.value) as [string, ...string[]];
+const STAGES = STAGE_QUESTION.options!.map((o) => o.value) as [string, ...string[]];
 const TECH_STAGES = ["building", "mvp", "scaling"];
 
 const db = () => supabase.schema("marketing");
@@ -91,18 +94,20 @@ export async function handleQuestions(_req: Request) {
 }
 
 // ── POST /start ─────────────────────────────────────────────────────────────
-// After the intro: the lead exists from here on, even if they drop off.
+// After the first page: the lead exists from here on, even if they drop off.
+// Role and stage are both on that page, and both are stored on the run.
 const StartSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   name: z.string().trim().min(1).max(200),
   company: z.string().trim().max(200).optional().nullable(),
   role: z.enum(ROLES),
+  stage: z.enum(STAGES),
 });
 
 export async function handleStart(req: Request) {
   const parsed = StartSchema.safeParse(await readBody(req));
   if (!parsed.success) return json({ error: "Invalid intro", details: parsed.error.flatten() }, 400);
-  const { email, name, company, role } = parsed.data;
+  const { email, name, company, role, stage } = parsed.data;
 
   const leadId = crypto.randomUUID();
   const { error: leadError } = await db().from("leads").insert({
@@ -114,11 +119,25 @@ export async function handleStart(req: Request) {
   });
   if (leadError) throw leadError;
 
-  const { data, error } = await db().from("technical_reviews").insert({ lead_id: leadId, role }).select("id").single();
+  const { data, error } = await db()
+    .from("technical_reviews")
+    .insert({ lead_id: leadId, role, stage, answers: { stage }, last_question: "stage" })
+    .select("id")
+    .single();
   if (error) {
     // Don't leave a lead without its run.
     await db().from("leads").delete().eq("lead_id", leadId);
     throw error;
+  }
+
+  // Draft for Kabir. A mail failure must not fail the request: the lead is saved.
+  try {
+    await queueFollowUpDraft(
+      { id: data.id, lead_id: leadId, role, stage, followup_draft_sent_at: null },
+      { stage },
+    );
+  } catch (err) {
+    console.error("[technical-review] follow-up draft failed to queue:", err?.message ?? err);
   }
 
   return json({ reviewId: data.id }, 201);
@@ -133,7 +152,7 @@ const IntroSchema = StartSchema.extend({ reviewId: z.string().uuid() });
 export async function handleIntro(req: Request) {
   const parsed = IntroSchema.safeParse(await readBody(req));
   if (!parsed.success) return json({ error: "Invalid intro", details: parsed.error.flatten() }, 400);
-  const { reviewId, email, name, company, role } = parsed.data;
+  const { reviewId, email, name, company, role, stage } = parsed.data;
   const review = await loadReview(reviewId);
   if (!review) return bad("Review not found", 404);
 
@@ -144,7 +163,12 @@ export async function handleIntro(req: Request) {
   if (leadError) throw leadError;
   const { error } = await db()
     .from("technical_reviews")
-    .update({ role, updated_at: new Date().toISOString() })
+    .update({
+      role,
+      stage,
+      answers: { ...(review.answers ?? {}), stage },
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", review.id);
   if (error) throw error;
   return json({ ok: true });

@@ -46,6 +46,9 @@ export function titleCaseSubject(subject: string): string {
   return tokens
     .map((token, index) => {
       if (!wordIndexes.includes(index)) return token;
+      // An address in the subject stays as typed. Title case would turn
+      // "ada@x.com" into "Ada@X.Com".
+      if (token.includes("@")) return token;
       const force = index === first || index === last;
       return token.replace(/[A-Za-z]+(?:['’][A-Za-z]+)*/g, (word) => {
         if (word.length > 1 && word === word.toUpperCase()) return word;
