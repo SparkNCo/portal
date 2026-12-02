@@ -337,7 +337,7 @@ function UploadDemoForm({
               value={issueFilter}
               onChange={(e) => setIssueFilter(e.target.value)}
               placeholder="Search tickets…"
-              className="h-8 bg-secondary/30 border-border smalltext"
+              className="h-8 bg-background border-border smalltext"
             />
             <div className="max-h-56 overflow-y-auto custom-scrollbar rounded-lg border border-border divide-y divide-border">
               {filteredIssues.length === 0 && (
@@ -454,7 +454,7 @@ function UploadDemoForm({
 // card here, listing every ticket that content is attached to instead of
 // showing up once per ticket.
 // Placeholder for the Demos card while it loads: its heading, the search
-// row, and a grid of demo cards (round icon, title, demo id, ticket chips) —
+// row, and a grid of demo cards (rounded icon and demo id, title, ticket chips) —
 // the same shape that's about to appear.
 function DemosSkeleton() {
   const bar = "rounded bg-muted-foreground/20";
@@ -462,20 +462,27 @@ function DemosSkeleton() {
     <Card role="status" aria-live="polite" className="bg-surface border-surface-line text-foreground">
       <span className="sr-only">Loading demos…</span>
       <CardHeader className="flex flex-col gap-2 animate-pulse">
-        <div className={`${bar} h-5 w-28`} />
-        <div className={`${bar} h-10 w-full sm:w-80`} />
+        <div className="flex items-center gap-3">
+          <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
+          <div className="space-y-2">
+            <div className={`${bar} h-5 w-28`} />
+            <div className={`${bar} h-4 w-72`} />
+          </div>
+        </div>
+        <div className={`${bar} h-7 w-full sm:w-80`} />
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="relative rounded-lg border border-border p-5 pl-6 space-y-4">
               <span className="absolute inset-y-0 left-0 w-1 rounded-l-lg bg-primary/40" aria-hidden="true" />
-              <div className="flex items-start gap-3.5">
-                <div className={`${bar} h-14 w-14 shrink-0 rounded-full`} />
-                <div className="flex-1 space-y-2 pt-1">
-                  <div className={`${bar} h-4 w-4/5`} />
-                  <div className={`${bar} h-3 w-1/3`} />
-                </div>
+              <div className="flex items-start justify-between">
+                <div className={`${bar} h-[50px] w-[50px] shrink-0 rounded-2xl`} />
+                <div className={`${bar} h-4 w-16`} />
+              </div>
+              <div className="space-y-2">
+                <div className={`${bar} h-4 w-4/5`} />
+                <div className={`${bar} h-3 w-2/3`} />
               </div>
               <div className="flex gap-1.5">
                 <div className={`${bar} h-5 w-16 rounded-full`} />
@@ -512,24 +519,23 @@ function DemoCard({
         onClick={onOpen}
         className="flex h-full w-full flex-col gap-4 rounded-lg p-5 pl-6 text-left"
       >
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        {/* Icon on the left, the demo number on the right. */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             {demo.source_type === "upload" ? (
-              <Film className="h-6 w-6" />
+              <Film className="h-6 w-6" aria-hidden="true" />
             ) : (
-              <LinkIcon className="h-6 w-6" />
+              <LinkIcon className="h-6 w-6" aria-hidden="true" />
             )}
           </div>
-          <div className="min-w-0 flex-1 space-y-1 pt-0.5">
-            <p
-              className="body font-semibold text-foreground truncate"
-              title={demo.title}
-            >
-              {demo.title}
-            </p>
-            {demo.description && <DemoDescription markdown={demo.description} clamp className="smalltext" />}
-            <p className="smalltext text-muted-foreground font-mono">{demoLabel(demo)}</p>
-          </div>
+          <p className="smalltext text-muted-foreground font-mono">{demoLabel(demo)}</p>
+        </div>
+
+        <div className="min-w-0 space-y-1">
+          <p className="body font-semibold text-foreground truncate" title={demo.title}>
+            {demo.title}
+          </p>
+          {demo.description && <DemoDescription markdown={demo.description} clamp className="smalltext" />}
         </div>
 
         {group.issues.length > 0 && (
@@ -538,7 +544,7 @@ function DemoCard({
               <Badge
                 key={i.id}
                 variant="outline"
-                className="smalltext font-mono border-border/60 bg-transparent text-muted-foreground"
+                className="smalltext font-mono border-primary/40 bg-transparent text-primary"
               >
                 {i.code || i.title}
               </Badge>
@@ -684,15 +690,25 @@ export default function DemosPage() {
             ) : (
               <Card className="bg-surface border-surface-line text-foreground">
                 <CardHeader className="flex flex-col gap-2">
-                  <CardTitle className="body font-semibold flex items-center gap-2">
-                    <Video className="h-4 w-4 text-primary" />
-                    Demos
-                    <span className="smalltext font-normal text-muted-foreground tabular-nums">
-                      {demoGroups.length}
+                  {/* Same header as the Test Environments panel above. */}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+                      aria-hidden="true"
+                    >
+                      <Video className="h-5 w-5" />
                     </span>
-                  </CardTitle>
-                  {/* Search on the left, Upload Demo on the right; both at the
-                      Continue button's height (h-10) from Request a Feature. */}
+                    <div className="min-w-0">
+                      <CardTitle className="body font-semibold flex items-center gap-2">
+                        Demos
+                        <span className="smalltext font-normal text-muted-foreground tabular-nums">
+                          {demoGroups.length}
+                        </span>
+                      </CardTitle>
+                      <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+                    </div>
+                  </div>
+                  {/* Search on the left, Upload Demo on the right. */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-80">
                       <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
@@ -702,7 +718,9 @@ export default function DemosPage() {
                         placeholder="Search by title, demo id, or ticket code..."
                         value={demoFilter}
                         onChange={(e) => setDemoFilter(e.target.value)}
-                        className="h-10 pl-8 bg-secondary/30 border-border smalltext"
+                        // Same as the ticket lists' search (PriorityTasks):
+                        // darker than the panel, edged in the cards' color.
+                        className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
                       />
                     </div>
                     {uploadButton}
