@@ -7,10 +7,11 @@ import { GripVertical, Maximize2, Minimize2, Pin } from "lucide-react";
 const actionButtonClass =
   "rounded-md border border-border/40 bg-background/80 p-1.5 text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors";
 
-// Level with a ticket panel's header row (PriorityTasks): the card's 1px
-// border (transparent on phones, but there) plus its 14px top padding; the
-// buttons are as tall as the row (28px).
-export const TOOLBAR_INSIDE_TOP = "top-[15px]";
+// Level with the search row of Build's ticket panels pinned together
+// (PinnedBuildTickets): the frame's 1px border (transparent on phones, but
+// there) plus its 24px padding, plus 2px to center the 28px buttons on the
+// 32px search box.
+export const TOOLBAR_INSIDE_TOP = "top-[27px]";
 
 export function SortablePinnedPanel({
   id,

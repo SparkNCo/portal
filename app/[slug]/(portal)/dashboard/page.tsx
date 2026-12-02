@@ -3,7 +3,7 @@
 import { Header } from "@/components/headerDashboard";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useRouter, usePathname, useParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { RequestProjectDialog } from "@/components/client/request-project-dialog";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
@@ -21,9 +21,7 @@ import {
 } from "@/hooks/use-pinned-panels";
 import { PinnedPanelRenderer, TICKET_PANEL_IDS } from "@/components/dashboard/pinned-panel-renderer";
 import { SortablePinnedPanel } from "@/components/dashboard/sortable-pinned-panel";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { DEFAULT_PANEL_IDS, type PinnablePanelId } from "@/lib/pinnable-panels";
-import type { Issue } from "@/components/client/issues.types";
 import { safeDecodeURIComponent } from "@/lib/utils";
 import {
   DndContext,
@@ -73,13 +71,10 @@ export default function ClientDashboard() {
   const customerSlug = useCustomerSlug();
   const { slug: rawUrlSlug } = useParams<{ slug: string }>();
   const urlSlug = rawUrlSlug ? safeDecodeURIComponent(rawUrlSlug) : rawUrlSlug;
-  const router = useRouter();
-  const pathname = usePathname();
   const slug = customerSlug ?? urlSlug ?? profile?.linear_slug ?? "";
   const [selectedProjects, setSelectedProjects] = useState<Set<string>>(
     new Set(),
   );
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
 
   // 🔹 Issues query
   const {
@@ -147,11 +142,6 @@ export default function ClientDashboard() {
       return next;
     });
 
-  const handleOpenChat = (title: string) => {
-    const chatPath = pathname.replace(/\/[^/]+$/, "/chat");
-    router.push(`${chatPath}?newChat=${encodeURIComponent(title)}`);
-  };
-
   return (
     <div className="min-h-screen">
       <Header
@@ -188,8 +178,8 @@ export default function ClientDashboard() {
         )}
         {/* Project filter buttons (All / per-project) hidden for now — may
             come back later. `selectedProjects` stays wired into the pinned
-            panels below (progress_pie_chart, build_product_decisions,
-            build_acceptance_testing), currently always empty so nothing is
+            panels below (progress_pie_chart, build_tickets), currently
+            always empty so nothing is
             filtered out. */}
 
         {pinnedPanels && pinnedPanels.length > 0 ? (
@@ -228,8 +218,6 @@ export default function ClientDashboard() {
                       allIssues={allIssues}
                       issuesLoading={issuesLoading}
                       selectedProjectIds={selectedProjects}
-                      onOpenChat={handleOpenChat}
-                      onEditIssue={(issue) => setEditingIssue(issue)}
                       hidePinButton
                       readOnly={dashboardReadOnly}
                     />
@@ -259,13 +247,6 @@ export default function ClientDashboard() {
         )}
       </div>
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-        />
-      )}
     </div>
   );
 }

@@ -1,28 +1,22 @@
 "use client";
 
 import { Header } from "@/components/headerDashboard";
-import { PriorityTasks, IssueDetailModal } from "@/components/client/priority-tasks";
+import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { TicketRequestForms } from "@/components/build/ticket-request-forms";
 import { SuggestedFeaturesRow } from "@/components/build/suggested-features-row";
-import { TICKET_PANEL_ICONS } from "@/components/client/ticket-panel-icons";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { useSelectedProject } from "@/lib/selected-project-context";
 import { fetchIssues } from "../dashboard/page";
-import { PagePanel } from "@/components/dashboard/page-panel";
-import { usePanelShowAll } from "@/hooks/use-user-layout";
+import { PinButton } from "@/components/dashboard/pin-button";
+import { BuildTicketPanels, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
 import type { Issue } from "@/components/client/issues.types";
 import { isClosedIssue } from "@/components/client/issues.types";
 import { deriveIssueKind, safeDecodeURIComponent } from "@/lib/utils";
-import { matchesIssueSearch } from "@/lib/issue-search";
-import { Button } from "@/components/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -37,76 +31,6 @@ const ALL_PROJECTS_VALUE = "__all__";
 
 // Bugs are listed as a worklist: most urgent first.
 const PRIORITY_RANK: Record<string, number> = { Urgent: 4, High: 3, Medium: 2, Low: 1 };
-
-// How long after the last key the search applies: panels without matches hide,
-// and shouldn't come and go with every letter.
-const SEARCH_DELAY_MS = 200;
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
-// Build's panels have no status filters.
-const noopFilterState = {
-  selectedStatuses: [],
-  onlyActive: false,
-  availableStatuses: [],
-  hasCycles: false,
-  onToggleStatus: () => {},
-  onToggleActive: () => {},
-  onClearFilters: () => {},
-};
-
-// One ticket panel: full width, with its "View all" kept per user.
-function BuildTicketsPanel({
-  panelId,
-  title,
-  loading,
-  issues,
-  slug,
-  searchQuery,
-  onEditIssue,
-}: Readonly<{
-  panelId: string;
-  title: string;
-  loading: boolean;
-  issues: Issue[];
-  slug: string;
-  searchQuery: string;
-  onEditIssue: (issue: Issue) => void;
-}>) {
-  const showAll = usePanelShowAll("build", panelId);
-  return (
-    <PagePanel
-      page="build"
-      panelId={panelId}
-      toolbar="inside"
-      // Level with the header row; 1px lower on phones, where this wrapper
-      // has its own border around the card's.
-      cornerClassName="top-4 sm:top-[15px] right-3"
-      expandable={false}
-      // Phones: each panel its own bordered, rounded box (as on desktop),
-      // so one category of tickets is clearly apart from the next.
-      className="flex min-w-0 flex-col max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-surface-line"
-      contentClassName="flex-1 min-w-0"
-    >
-      <PriorityTasks
-        loading={loading}
-        issuesData={issues}
-        filterState={noopFilterState}
-        onOpenChat={() => {}}
-        onEditIssue={onEditIssue}
-        title={title}
-        icon={TICKET_PANEL_ICONS[panelId]}
-        slug={slug}
-        lightCard
-        viewMode="row"
-        reserveTopRight={1}
-        expanded={showAll.expanded}
-        onExpandedChange={showAll.set}
-        searchQuery={searchQuery}
-      />
-    </PagePanel>
-  );
-}
 
 export default function BuildPage() {
   return (
@@ -138,20 +62,6 @@ function BuildPageContent() {
   const slug = customerSlug ?? urlSlug ?? profile?.linear_slug ?? developerProject ?? "";
 
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  // One search for every ticket panel.
-  const [search, setSearch] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setAppliedSearch(search.trim()), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const clearSearch = () => {
-    setSearch("");
-    setAppliedSearch("");
-    searchInputRef.current?.focus();
-  };
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
 
   // Linear's issues query has no pagination and caps at 100 results — fetching
   // every issue for the project (all statuses, full history) risks Business
@@ -181,13 +91,6 @@ function BuildPageContent() {
   });
 
   const allIssues: any[] = issuesData ?? [];
-
-  // Newest first, any status except finished ones: Done, and Approved, which
-  // has its own "Awaiting Deployment" panel.
-  const recentIssues = (everyIssueData ?? []).filter((i: any) => !isClosedIssue(i)).sort(
-    (a: any, b: any) =>
-      new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
-  );
 
   // Open bugs: by priority, oldest first within the same one.
   const bugIssues = (everyIssueData ?? [])
@@ -229,7 +132,7 @@ function BuildPageContent() {
 
   const projects: { id: string; name: string }[] = Array.from(
     new Map(
-      [...bugIssues, ...businessReviewIssues, ...uatIssues, ...recentIssues, ...refinementIssues, ...approvedIssues]
+      [...bugIssues, ...businessReviewIssues, ...uatIssues, ...(everyIssueData ?? []).filter((i: any) => !isClosedIssue(i)), ...refinementIssues, ...approvedIssues]
         .filter((i: any) => i.project?.id && i.project?.name)
         .map((i: any) => [
           i.project.id,
@@ -242,37 +145,28 @@ function BuildPageContent() {
     selectedProject ? issues.filter((i: any) => i.project?.id === selectedProject) : issues;
 
   // Top to bottom, each a full-width row of cards scrolling sideways.
-  const panels: { panelId: string; title: string; issues: any[]; loading: boolean }[] = [
-    // Id kept from when Bugs was its own page (pinned panels keep working).
+  const panels: TicketPanelSpec[] = [
+    // Ids kept from when each panel was pinned on its own: "View all" is
+    // still saved under them (user_layout).
     { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
     { panelId: "build_product_decisions", title: "Business Reviews", issues: businessReviewIssues, loading: issuesLoading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: uatIssues, loading: issuesLoading },
-    { panelId: "build_recently_created", title: "Recently Created", issues: recentIssues, loading: everyIssueLoading },
-    // Id kept from when this panel was "Backlog" (pinned panels keep working).
+    // The last two weeks, at most 20: of the selected project, so it's
+    // narrowed before the limit.
+    {
+      panelId: "build_recently_created",
+      title: "Recently Created",
+      issues: recentlyCreated(inSelectedProject(everyIssueData ?? [])),
+      loading: everyIssueLoading,
+      skipDuplicatesWhileSearching: true,
+    },
+    // "Refinement" (id from when it was "Backlog").
     { panelId: "build_backlog", title: "Refinement", issues: refinementIssues, loading: issuesLoading },
-    // Id kept from when this panel also listed Done tickets.
+    // "Awaiting Deployment" (id from when it also listed Done tickets).
     { panelId: "build_done", title: "Awaiting Deployment", issues: approvedIssues, loading: approvedLoading },
   ];
 
-  // While searching, panels without matches hide (one still loading doesn't).
-  // With no search they all show, empty or not: that says something too.
-  const shownPanels = panels.map((panel) => {
-    const issues: any[] = inSelectedProject(panel.issues);
-    const matches = appliedSearch ? issues.filter((i) => matchesIssueSearch(i, appliedSearch)) : issues;
-    return { ...panel, issues, matches, hidden: !!appliedSearch && !panel.loading && matches.length === 0 };
-  });
-  const anyLoading = panels.some((p) => p.loading);
   const anyError = issuesError || approvedError || everyIssueError;
-  // A ticket can be in several panels: counted once.
-  const foundTickets = new Set(shownPanels.flatMap((p) => p.matches.map((i) => i.id))).size;
-  const foundPanels = shownPanels.filter((p) => p.matches.length > 0).length;
-  const nothingFound = !!appliedSearch && !anyLoading && foundTickets === 0;
-  let searchSummary = "";
-  if (appliedSearch && anyLoading) {
-    searchSummary = "Loading tickets…";
-  } else if (appliedSearch && foundTickets > 0) {
-    searchSummary = `${count(foundTickets, "ticket")} in ${count(foundPanels, "panel")}`;
-  }
 
   // The deep-linked issue isn't necessarily in one of the panels above — a
   // decision/demo/design notification can point at an issue in any status.
@@ -320,96 +214,40 @@ function BuildPageContent() {
         <div className="-mx-4 sm:mx-0">
           <SuggestedFeaturesRow slug={slug} />
         </div>
-        {/* Filters every ticket panel below. */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {projects.length > 0 && (
-            <Select
-              value={selectedProject ?? ALL_PROJECTS_VALUE}
-              onValueChange={(value) =>
-                setSelectedProject(value === ALL_PROJECTS_VALUE ? null : value)
-              }
-            >
-              <SelectTrigger className="h-8 w-full sm:w-[200px] smalltext" aria-label="Filter by project">
-                <SelectValue placeholder="All Projects" />
-              </SelectTrigger>
-              <SelectContent align="start">
-                <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
-                  All Projects
-                </SelectItem>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id} className="smalltext">
-                    {p.name}
+        {/* One search for every ticket panel; pinned to the Dashboard as one
+            panel, all together. */}
+        <BuildTicketPanels
+          page="build"
+          slug={slug}
+          panels={panels.map((panel) => ({ ...panel, issues: inSelectedProject(panel.issues) }))}
+          anyError={anyError}
+          noMatchSuffix={selectedProject ? " in this project" : ""}
+          actions={<PinButton panelId="build_tickets" inline />}
+          filters={
+            projects.length > 0 && (
+              <Select
+                value={selectedProject ?? ALL_PROJECTS_VALUE}
+                onValueChange={(value) =>
+                  setSelectedProject(value === ALL_PROJECTS_VALUE ? null : value)
+                }
+              >
+                <SelectTrigger className="h-8 w-full sm:w-[200px] smalltext" aria-label="Filter by project">
+                  <SelectValue placeholder="All Projects" />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
+                    All Projects
                   </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              ref={searchInputRef}
-              type="search"
-              aria-label="Search every panel by title or issue code"
-              placeholder="Search by title or code..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-8 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
-            />
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <p role="status" className="smalltext text-muted-foreground empty:hidden">
-              {searchSummary}
-            </p>
-            {appliedSearch && !nothingFound && (
-              <Button variant="ghost" size="sm" className="h-8 shrink-0 text-primary" onClick={clearSearch}>
-                Clear
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* One message instead of the same one in every panel. */}
-        <div role="status" className="empty:hidden">
-          {nothingFound && (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/60 px-4 py-10 text-center">
-              <p className="smalltext text-muted-foreground break-words max-w-full">
-                No tickets match “{appliedSearch}”{selectedProject ? " in this project" : ""}.
-              </p>
-              {anyError && (
-                <p className="smalltext text-red-400">Some tickets couldn&apos;t be loaded, so there may be more.</p>
-              )}
-              <Button variant="outline" size="sm" onClick={clearSearch}>
-                Clear search
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {/* One per row, the full width: a single row of tickets until "View
-            all" shows every one in several rows (kept per user). The pin
-            sits inside each panel's corner. */}
-        {/* Not edge to edge on phones (no -mx-4): the side gutter shows each
-            panel's border. */}
-        <div className="grid grid-cols-1 gap-4 md:gap-6">
-          {/* Hidden ones stay mounted: a ticket open in one of them doesn't
-              close when a status change leaves it without matches. */}
-          {shownPanels.map(({ panelId, title, issues, loading, hidden }) => (
-            <div key={panelId} hidden={hidden} className="min-w-0">
-              <BuildTicketsPanel
-                panelId={panelId}
-                title={title}
-                loading={loading}
-                issues={issues}
-                slug={slug}
-                searchQuery={appliedSearch}
-                onEditIssue={setEditingIssue}
-              />
-            </div>
-          ))}
-        </div>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id} className="smalltext">
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          }
+        />
       </div>
 
       {linkedIssue && linkOpen && (
@@ -418,18 +256,10 @@ function BuildPageContent() {
           issue={linkedIssue}
           slug={slug}
           onClose={clearDeepLink}
-          onEdit={isClosedIssue(linkedIssue) ? undefined : () => setEditingIssue(linkedIssue)}
           initialTab={openIssueTab}
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-        />
-      )}
     </div>
   );
 }

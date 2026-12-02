@@ -16,16 +16,13 @@ import {
 } from "@/components/ui/select";
 import { useUser } from "context/UserContext";
 import { matchesIssueSearch } from "@/lib/issue-search";
-import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors, isClosedIssue } from "./issues.types";
+import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors } from "./issues.types";
 import { IssueDetailModal } from "./issue-detail-modal";
 import { IssueCard, IssueListRow } from "./issue-cards";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
 import { matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { TaskFilterPanel, ActiveFilterChips, hasFilterOptions } from "./task-filter-panel";
-
-function canEditIssue(issue: Issue) {
-  return !isClosedIssue(issue);
-}
+import { cn } from "@/lib/utils";
 
 // Board columns in the order a ticket moves through them; these always show
 // (even empty). Any other open status a ticket is in gets its own column after.
@@ -213,11 +210,13 @@ function GridView({
 }
 
 // One line of cards scrolling sideways, same card style and width as the
-// Build page's Suggested Features row. Phones: 280px, the grid's ("View all")
-// minimum, so a whole card fits a 375px screen inside the panel's padding.
-function RowView({ issues, ...item }: IssueItemProps & { readonly issues: Issue[] }) {
+// Build page's Suggested Features row. Phones: 280px, so a whole card fits a
+// 375px screen inside the panel's padding. `wrap` ("View all"): the same
+// cards, same size, in as many lines as they need, so expanding or
+// collapsing never resizes them (a grid would stretch a few to the width).
+function RowView({ issues, wrap = false, ...item }: IssueItemProps & { readonly issues: Issue[]; readonly wrap?: boolean }) {
   return (
-    <div className="flex gap-3 overflow-x-auto pt-3 pb-2 custom-scrollbar">
+    <div className={wrap ? "flex flex-wrap gap-3 pt-3 pb-2" : "flex gap-3 overflow-x-auto pt-3 pb-2 custom-scrollbar"}>
       {issues.map((issue) => (
         <div key={issue.id} className="w-[280px] sm:w-80 shrink-0">
           <IssueCard
@@ -262,9 +261,9 @@ function IssueViews({
   if (viewMode === "board") {
     return <BoardView issues={issues} selectedStatuses={selectedStatuses} expanded={expanded} {...item} />;
   }
-  // "View all" on a row shows every ticket at once, in the grid.
-  if (viewMode === "row" && !expanded) {
-    return <RowView issues={issues} {...item} />;
+  // "View all" on a row shows every ticket at once, in several lines.
+  if (viewMode === "row") {
+    return <RowView issues={issues} wrap={expanded} {...item} />;
   }
   if (viewMode === "list") {
     return (
@@ -281,7 +280,6 @@ function IssueViews({
 export function PriorityTasks({
   issuesData,
   filterState,
-  onEditIssue,
   title = "Priority Tasks",
   compact = false,
   lightCard = false,
@@ -390,11 +388,6 @@ export function PriorityTasks({
         if (matchesIssueRef(selectedIssue, openIssueId ?? null)) onDeepLinkClose?.();
         setSelectedIssue(null);
       }}
-      onEdit={
-        onEditIssue && canEditIssue(selectedIssue)
-          ? () => onEditIssue(selectedIssue)
-          : undefined
-      }
       initialTab={
         matchesIssueRef(selectedIssue, openIssueId ?? null)
           ? (openIssueTab ?? initialModalTab)
@@ -431,7 +424,8 @@ export function PriorityTasks({
 
   return (
     <Card className="bg-surface border-transparent sm:border-surface-line rounded-none sm:rounded-xl text-foreground flex flex-col w-full h-full">
-      <CardHeader className="flex flex-col gap-2 flex-shrink-0 pt-[14px] pb-3">
+      {/* 24px on top, as on the sides and bottom (SPA-639). */}
+      <CardHeader className="flex flex-col gap-2 flex-shrink-0 pt-6 pb-3">
         {/* One line: the title on the left; on the right search, View all and
             then the corner buttons (drag / expand / pin on the Dashboard, pin
             on Build), which float over the room kept for them. On phones the
@@ -536,7 +530,9 @@ export function PriorityTasks({
           <ActiveFilterChips filterState={filterState} />
         </div>
       )}
-      <CardContent className="flex-1 overflow-hidden overflow-x-hidden">
+      {/* A row of cards keeps 8px under it for its scrollbar: 16 + 8 makes the
+          same 24px at the bottom as the other views. */}
+      <CardContent className={cn("flex-1 overflow-hidden overflow-x-hidden", viewMode === "row" && "pb-4")}>
         <IssueViews
           loading={loading}
           issues={visibleIssues}

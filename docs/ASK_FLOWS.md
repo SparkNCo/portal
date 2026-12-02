@@ -79,7 +79,7 @@ User types a question and presses Ask (Enter also sends; Shift+Enter = new line)
           └── { question, found, title, answer, sources: the cited numbered sources, then the cited tickets } — [n] in answer renumbered to that order (numberCitations)
 ```
 
-While it waits, the panel shows (`AskLoading`) an orange bar sliding left to right under the input, the step it's on — "Searching documents, tests and issues…", then "Checking the project's tickets…", then "Writing the answer…", which stays until the answer is in (it's one request, so the steps move on by time, in the backend's order) — and three placeholder lines where the answer will appear. Screen readers get "Looking through the project's documents, test cases and issues", and each step. Then the question box is empty for the next one, and the answer appears below it with its question, the cited sources (an issue's code and status in orange), or the "not found" message.
+While it waits, the panel shows (`AskLoading`) an orange bar sliding left to right under the input, the step it's on — "Searching documents, tests and issues…", then "Checking the project's tickets…", then "Writing the answer…", which stays until the answer is in (it's one request, so the steps move on by time, in the backend's order) — and three placeholder lines where the answer will appear. Screen readers get "Looking through the project's documents, test cases and issues", and each step. Then the question stays in the box (to tweak and ask again), and the answer appears below it with its question, the cited sources (an issue's code and status in orange), or the "not found" message.
 
 ### The prompt
 

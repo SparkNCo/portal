@@ -259,7 +259,6 @@ export type PriorityTasksProps = {
   issuesData: Issue[];
   filterState: FilterState;
   onOpenChat?: (title: string) => void;
-  onEditIssue?: (issue: Issue) => void;
   title?: string;
   /** Left of the title, in orange (see TICKET_PANEL_ICONS). Without it, an
    * amber warning triangle. */

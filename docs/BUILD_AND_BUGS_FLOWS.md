@@ -52,6 +52,12 @@ One bar above the panels, for **every** ticket panel at once:
 | **Project** | Dropdown (`All Projects` + one per project found in the tickets) | Single-select, by `issue.project.id` |
 | **Search** | "Search by title or code..." next to it | Part of the title or the ticket code, any case (`searchQuery` in `PriorityTasks`, which then has no search box of its own). Applies 200 ms after the last key. While searching, panels without matches hide (they stay mounted) and a summary shows next to it ("4 tickets in 2 panels", each ticket counted once) with **Clear**; with no match at all, one message with **Clear search**. With no search every panel shows, empty or not |
 
+The bar, the panels and the search are one component, `BuildTicketPanels` (`components/build/build-ticket-panels.tsx`), also used when they're pinned to the Dashboard.
+
+### Pinning to the Dashboard
+
+The ticket panels are pinned **together**, as one Dashboard panel (`build_tickets`), with the one **Pin** button at the end of the filter bar; the panels have no pins of their own. On the Dashboard they keep their order, their search (with the same hiding, summary and Clear) and each panel's "View all", inside one frame so it's clear what the search filters. Pinning them one by one is gone: a scattered set of panels under one search wasn't clear. The migration `20261202120000_pin_build_tickets_together.sql` turned each user's old single pins into one `build_tickets` pin at the place of their first one.
+
 ### Sort
 
 A **"Sort by"** button row above the list, with two options:
@@ -164,11 +170,15 @@ Created in `supabase/migrations/20260909120000_create_suggested_features.sql`.
 
 ## Bugs row
 
-The first ticket panel on Build (`bugs_list`, also pinnable to the Dashboard): open tickets labeled `bug` (case-insensitive; Done and Approved are left out), by priority (Urgent first), oldest first within the same one. It has no filters of its own.
+The first ticket panel on Build (`bugs_list`): open tickets labeled `bug` (case-insensitive; Done and Approved are left out), by priority (Urgent first), oldest first within the same one. It has no filters of its own.
+
+## Recently Created row
+
+`build_recently_created`: open tickets (not Done or Approved) created in the **last 14 days**, newest first, **at most 20** (`recentlyCreated` in `components/build/build-ticket-panels.tsx`, also used on the Dashboard). With a project selected, the 20 are that project's. Its tickets are usually in another panel too, so **while searching** it leaves out the ones another panel already shows (`skipDuplicatesWhileSearching`): a ticket is listed once, and the panel hides if nothing new is left.
 
 ## Awaiting Deployment row
 
-The last ticket panel (`build_done`, also pinnable to the Dashboard; it used to be "Approved" and list Done tickets too): tickets in **Approved** only, last updated first. Done tickets are in no Build panel.
+The last ticket panel (`build_done`; it used to be "Approved" and list Done tickets too): tickets in **Approved** only, last updated first. Done tickets are in no Build panel.
 
 ---
 

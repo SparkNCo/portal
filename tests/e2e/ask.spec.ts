@@ -138,7 +138,7 @@ test.describe('Ask about this project', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'The AI model is busy right now' })).toBeVisible({ timeout: 15_000 });
   });
 
-  test('once answered, the box is free for the next question', async ({ page }) => {
+  test('once answered, the question stays in the box', async ({ page }) => {
     const sent = await mockAsk(page, 200, { question: 'x', found: true, answer: 'The SSO login.', sources: [] }, 800);
     await signInAsCustomer(page);
     await question()(page).fill('What is next?');
@@ -148,7 +148,7 @@ test.describe('Ask about this project', () => {
     await expect(page.getByText('The SSO login.')).toBeVisible({ timeout: 15_000 });
 
     await expect(question()(page)).not.toHaveAttribute('readonly', '');
-    await expect(question()(page)).toHaveValue('');
+    await expect(question()(page)).toHaveValue('What is next?');
     await expect(page.getByRole('button', { name: 'Ask another question' })).toHaveCount(0);
 
     // Typing the next one keeps the answer, with the question it's for.

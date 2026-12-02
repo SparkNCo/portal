@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { TimelineHeader, TimelineBucketsHeader } from "./TimelineHeader";
@@ -9,12 +8,11 @@ import type { TimeBucket } from "./TimelineHeader";
 import { ProjectRow } from "./ProjectRow";
 import type { CycleSelection } from "./ProjectRow";
 import { PriorityTasks } from "@/components/client/priority-tasks";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useProjectCycles } from "@/hooks/use-project-cycles";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
-import type { FilterState, Issue, IssueViewMode } from "@/components/client/issues.types";
+import type { FilterState, IssueViewMode } from "@/components/client/issues.types";
 import { smoothScrollTo } from "@/lib/smooth-scroll";
 import type { Release } from "@/lib/releases";
 import type { ProjectGroupPaging } from "@/hooks/use-roadmap-data";
@@ -188,7 +186,6 @@ export function RoadmapTimeline({
   release = null,
   onReleaseClose,
 }: RoadmapTimelineProps) {
-  const queryClient = useQueryClient();
   // Shown again with something already selected (minimized meanwhile): its
   // project starts open, so the selected release is in sight.
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() =>
@@ -199,7 +196,6 @@ export function RoadmapTimeline({
   const [ownSelection, setOwnSelection] = useState<CycleSelection | null>(null);
   const isControlled = !!onSelectionChange;
   const selection = isControlled ? (controlledSelection ?? null) : ownSelection;
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [priorityFilters, setPriorityFilters] = useState<string[]>([]);
   // Remembered in this browser; a grid by default.
@@ -640,7 +636,7 @@ export function RoadmapTimeline({
           <button
             type="button"
             onClick={() => setSelection(null)}
-            className="absolute top-[15px] right-3 z-10 rounded-md p-1.5 text-muted-foreground hover:text-foreground transition-colors"
+            className="absolute top-[25px] right-3 z-10 rounded-md p-1.5 text-muted-foreground hover:text-foreground transition-colors"
             aria-label="Close cycle details"
             title="Close"
           >
@@ -650,7 +646,6 @@ export function RoadmapTimeline({
             loading={cycleIssuesQuery.isLoading}
             issuesData={filteredIssues}
             filterState={cycleIssuesFilterState}
-            onEditIssue={setEditingIssue}
             title={selectionTitle}
             icon={CalendarRange}
             subtitle={selectionSubtitle}
@@ -683,14 +678,6 @@ export function RoadmapTimeline({
             }
           />
         </div>
-      )}
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: ["roadmap", slug] })}
-        />
       )}
     </div>
   );

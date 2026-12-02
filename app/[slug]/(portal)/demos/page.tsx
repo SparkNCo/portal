@@ -14,7 +14,6 @@ import { DemoDescription } from "@/components/client/demo-description";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PreviewLinksBanner } from "@/components/client/preview-links-banner";
 import { IssueDetailModal } from "@/components/client/issue-detail-modal";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useParams } from "next/navigation";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
@@ -31,7 +30,7 @@ import {
   groupDemosByContent,
 } from "@/lib/demo-video-utils";
 import type { Issue } from "@/components/client/issues.types";
-import { ALL_STATUS_OPTIONS, isClosedIssue } from "@/components/client/issues.types";
+import { ALL_STATUS_OPTIONS } from "@/components/client/issues.types";
 
 // Moves a ticket to another status, same call as the ticket modals' status
 // badge (PATCH /issues), which also notifies the initiative of the change.
@@ -567,10 +566,6 @@ function DemoCard({
   );
 }
 
-function canEditIssue(issue: Issue) {
-  return !isClosedIssue(issue);
-}
-
 // Every role sees an initiative's demos and can comment on them (from the
 // ticket's Demo tab); only developers and admins add or change them. The
 // demo-videos function enforces the same rule.
@@ -580,14 +575,12 @@ function canManageDemos(role: string | undefined): boolean {
 
 export default function DemosPage() {
   const { profile } = useUser();
-  const queryClient = useQueryClient();
   const customerSlug = useCustomerSlug();
   const { slug: rawUrlSlug } = useParams<{ slug: string }>();
   const urlSlug = rawUrlSlug ? safeDecodeURIComponent(rawUrlSlug) : null;
   const slug = customerSlug ?? urlSlug;
   const canUpload = canManageDemos(profile?.role);
   const [showUpload, setShowUpload] = useState(false);
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [viewingIssue, setViewingIssue] = useState<Issue | null>(null);
   const [demoFilter, setDemoFilter] = useState("");
 
@@ -750,26 +743,10 @@ export default function DemosPage() {
           issue={viewingIssue}
           slug={slug ?? (viewingIssue as any)._project}
           onClose={() => setViewingIssue(null)}
-          onEdit={
-            canEditIssue(viewingIssue)
-              ? () => {
-                  setEditingIssue(viewingIssue);
-                  setViewingIssue(null);
-                }
-              : undefined
-          }
           initialTab="demo"
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug ?? ""}
-          onClose={() => setEditingIssue(null)}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: ["project-demos", slug] })}
-        />
-      )}
     </div>
   );
 }

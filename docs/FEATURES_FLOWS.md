@@ -14,6 +14,8 @@ Reference for how the main customer-developer collaboration flows work end to en
 
 These permissions are derived from `profile.role` (UserContext) and evaluated as `canAnswer` (customer/stakeholder) and `canAsk` (developer/admin) inside `IssueDetailModal`.
 
+**Editing a ticket (the pencil):** the same rule wherever `IssueDetailModal` opens (Build, Dashboard, Developer, Demos, Roadmap, Monitor, Ask about this project, similar-ticket warnings, deep links): admins and developers always see it; customers and stakeholders only while the ticket is open (not Done, Approved or Canceled). It opens `EditIssueModal` (`components/build/edit-issue-modal.tsx`) over the ticket, from the ticket modal itself on every page (`canEditTicket`, `editingHere`); pages don't open it. **Cancel** or **Save** goes back to the ticket, which shows what was saved right away (title, description; priority and status as they're picked) through `onChanged`, while every ticket list (Build, Dashboard, Developer, Roadmap, Demos) refetches.
+
 ---
 
 ## 1. Create a Feature Request

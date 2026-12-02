@@ -1,7 +1,7 @@
 import { Bug, CircleCheck, Clock, FlaskConical, ListTodo, Scale, type LucideIcon } from "lucide-react";
 
 // The icon left of each ticket panel's title, the same on its own page
-// (Build) and pinned on the Dashboard. By pinned panel id.
+// (Build) and pinned on the Dashboard. By panel id.
 export const TICKET_PANEL_ICONS: Record<string, LucideIcon> = {
   // Waiting for the client's decision.
   build_product_decisions: Scale,

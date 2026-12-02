@@ -7,7 +7,6 @@ import { usePanelShowAll } from "@/hooks/use-user-layout";
 import { PriorityTasks } from "@/components/client/priority-tasks";
 import { CreateIssue } from "@/components/shared/create-issue";
 import { PolicyApprovalModal } from "@/components/ui/PolicyApprovalModal";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { LogHoursModal } from "@/components/developer/log-hours-modal";
 import { MyHoursModal } from "@/components/developer/my-hours-modal";
 import { Button } from "@/components/components/ui/button";
@@ -28,7 +27,7 @@ import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { fetchIssues, fetchPoliciesStatus } from "../dashboard/page";
-import type { Issue, IssueViewMode } from "@/components/client/issues.types";
+import type { IssueViewMode } from "@/components/client/issues.types";
 import { isClosedIssue } from "@/components/client/issues.types";
 
 function capitalize(value: string) {
@@ -66,7 +65,6 @@ function DeveloperDashboardContent() {
     "grid",
     ["grid", "board", "list"],
   );
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [showLogHours, setShowLogHours] = useState(false);
   const [showMyHours, setShowMyHours] = useState(false);
 
@@ -325,7 +323,6 @@ function DeveloperDashboardContent() {
               issuesData={visibleIssues}
               filterState={filterState}
               onOpenChat={() => {}}
-              onEditIssue={(issue) => setEditingIssue(issue)}
               title={selectedProject ?? "All Tasks"}
               showProject
               sortBy={sortBy}
@@ -402,19 +399,6 @@ function DeveloperDashboardContent() {
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={(editingIssue as any)._project ?? projects[0]?.clientName ?? ""}
-          onClose={() => setEditingIssue(null)}
-          onSaved={() => {
-            queryClient.invalidateQueries({
-              queryKey: ["linear-issues-developer", projects.map((p) => p.clientName)],
-            });
-            queryClient.invalidateQueries({ queryKey: ["roadmap"] });
-          }}
-        />
-      )}
 
       {showLogHours && profile?.id && profile?.email && (
         <LogHoursModal

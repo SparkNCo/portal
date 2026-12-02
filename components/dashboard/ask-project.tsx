@@ -270,9 +270,9 @@ export function AskProject({
   hero?: boolean;
 }>) {
   const [question, setQuestion] = useState("");
-  // Once answered, the box is empty for the next question; the answer shows
-  // the one it's for. A failed request leaves the text to try again.
-  const ask = useMutation({ mutationFn: (q: string) => askProject(slug, q), onSuccess: () => setQuestion("") });
+  // The question stays in the box once answered (and after a failure), so it
+  // can be tweaked and asked again; the answer shows the one it's for.
+  const ask = useMutation({ mutationFn: (q: string) => askProject(slug, q) });
 
   // Only while it's answered.
   const locked = ask.isPending;
@@ -364,16 +364,16 @@ export function AskProject({
       </AnswerPanel>
   );
 
-  // Almost the whole screen, so the next panel only peeks in below: what's
-  // above it (the page's header and padding) and that peek are left out of its
-  // height. Centered until asked; then at the top, so nothing moves when the
+  // At least 70% of the screen's height (the ticket asks for 50vh at least),
+  // so the next panel only peeks in below and people see there's more on the
+  // page. Centered until asked; then at the top, so nothing moves when the
   // answer comes in.
   if (hero) {
     return (
       <section
         aria-labelledby="ask-project-heading"
         className={cn(
-          "mx-auto flex min-h-[max(50vh,calc(100svh-11rem))] w-full max-w-3xl flex-col gap-6 py-6",
+          "mx-auto flex min-h-[70svh] w-full max-w-3xl flex-col gap-6 py-6",
           !asked && "justify-center",
         )}
       >
@@ -382,7 +382,7 @@ export function AskProject({
             Ask about this project
           </h2>
           <p className="smalltext text-muted-foreground">
-            Ticket status, release dates, documents and tests, answered in one place.
+            Get answers from your tickets, demos and decisions.
           </p>
         </div>
         {form}

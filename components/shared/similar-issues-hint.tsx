@@ -5,9 +5,8 @@ import { AlertTriangle, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { API_HEADERS } from "@/lib/api-headers";
 import { getIssueCode } from "@/lib/utils";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { IssueDetailModal } from "@/components/client/issue-detail-modal";
-import { isClosedIssue, type Issue } from "@/components/client/issues.types";
+import { type Issue } from "@/components/client/issues.types";
 
 type SimilarIssueMatch = {
   id: string;
@@ -167,7 +166,6 @@ export function SimilarIssuesHint({
   const [searched, setSearched] = useState(false);
   const [loadingMatchId, setLoadingMatchId] = useState<string | null>(null);
   const [viewingIssue, setViewingIssue] = useState<Issue | null>(null);
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   // The last search failed or timed out.
   const [failed, setFailed] = useState(false);
   // "Try again": searches the same text once more.
@@ -332,24 +330,9 @@ export function SimilarIssuesHint({
           issue={viewingIssue}
           slug={slug}
           onClose={() => setViewingIssue(null)}
-          onEdit={
-            isClosedIssue(viewingIssue)
-              ? undefined
-              : () => {
-                  setEditingIssue(viewingIssue);
-                  setViewingIssue(null);
-                }
-          }
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-        />
-      )}
     </>
   );
 }
