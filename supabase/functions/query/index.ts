@@ -108,9 +108,11 @@ async function rerun(req: Request, caller): Promise<Response> {
   const body = await req.json().catch(() => null);
   if (typeof body?.id !== "string" || !UUID_RE.test(body.id)) return badRequest("Missing query");
 
+  // Anyone on the client's pages runs any of its past queries.
   const entry = await findEntry(body.id);
-  const theirs = !!entry && (caller.role === "admin" || entry.user_id === caller.id);
-  if (!theirs || !(await canQueryCustomer(caller, entry.customer_id))) return noAccess();
+  if (!entry || !(await canQueryCustomer(caller, entry.customer_id))) {
+    return noAccess();
+  }
 
   const edited = applyEdits(entry.queries ?? [], body.sql);
   if ("error" in edited) return badRequest(edited.error);
@@ -121,18 +123,21 @@ async function rerun(req: Request, caller): Promise<Response> {
   const editedIds = edited.queries.filter((q) => q.edited).map((q) => q.dataSourceId);
   const queries = toStoredQueries(answers, editedIds);
   let id = entry.id;
-  if (edited.changedIds.length > 0) {
-    // The original stays as it was, to be run again too. An edit that didn't
-    // run isn't kept.
-    const ran = answers.some((a) => !a.error && edited.changedIds.includes(a.dataSourceId));
-    if (ran) id = await saveEntry({
-      customer_id: entry.customer_id,
-      user_id: caller.id,
-      question: entry.question,
-      queries,
-      plan: entry.plan,
-      edited_from: entry.id,
-    });
+  const changed = edited.changedIds.length > 0;
+  if (changed || entry.user_id !== caller.id) {
+    // A new entry, the caller's: the original stays as it was, to be run again
+    // too (an edit, or someone else's query). One that didn't run isn't kept.
+    const ran = answers.some((a) => !a.error && (!changed || edited.changedIds.includes(a.dataSourceId)));
+    if (ran) {
+      id = await saveEntry({
+        customer_id: entry.customer_id,
+        user_id: caller.id,
+        question: entry.question,
+        queries,
+        plan: entry.plan,
+        edited_from: changed ? entry.id : null,
+      });
+    }
   } else {
     await updateAfterRun(entry.id, queries);
   }
@@ -147,7 +152,7 @@ async function history(url: URL, caller): Promise<Response> {
 
   const customerId = await findCustomerId(slug);
   if (!customerId || !(await canQueryCustomer(caller, customerId))) return noAccess();
-  return Response.json(await listEntries(customerId, caller, before));
+  return Response.json(await listEntries(customerId, before));
 }
 
 serveWithCors("query API Error", async (req) => {

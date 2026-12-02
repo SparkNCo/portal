@@ -26,8 +26,10 @@ const SHOP = {
   schema_path: '22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111.json',
   schema_refreshed_at: '2026-10-16T12:00:00.000Z',
   schema_error: null,
+  created_by: null,
   created_at: '2026-10-16T12:00:00.000Z',
   updated_at: '2026-10-16T12:00:00.000Z',
+  can_manage: true,
 };
 
 const STRUCTURE = {
@@ -148,6 +150,8 @@ test.describe('Query — page (mocked functions)', () => {
     await expect(page.getByText('Connected "Shop"')).toBeVisible();
     await expect(dialog).toHaveCount(0);
 
+    // A new connection is tested for the client it's for.
+    expect(calls.find((c) => c.path === '/test')?.body).toMatchObject({ slug: SLUG });
     const created = calls.find((c) => c.method === 'POST' && c.path === '');
     // SSL is off unless it's turned on.
     expect(created?.body).toMatchObject({ slug: SLUG, name: 'Shop', host: 'db.example.com', port: 5432, ssl: false });
@@ -404,9 +408,10 @@ test.describe('Query — past queries (mocked functions)', () => {
     ]);
   });
 
-  test('a customer asks and reruns, but sees nothing about the connections', async ({ page }) => {
+  test('a customer sees the connections and everyone’s past queries, adds one, and changes only their own', async ({ page }) => {
     test.skip(!CUSTOMER_EMAIL || !PASSWORD, 'TEST_CUSTOMER_EMAIL / TEST_PASSWORD not set in .env.test');
-    await page.route(/\/functions\/v1\/data-sources\?/, (route) => json(route, [{ id: SHOP.id, name: 'Shop', type: 'postgres', askable: true }]));
+    // Added by someone else: the customer can't change it.
+    await mockDataSources(page, [{ ...SHOP, can_manage: false }]);
     await mockHistory(page, [entry]);
     await mockRun(page);
     await performLogin(page, CUSTOMER_EMAIL!, PASSWORD!, '/dashboard');
@@ -414,19 +419,23 @@ test.describe('Query — past queries (mocked functions)', () => {
 
     await expect(page.getByRole('heading', { name: 'Query', level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByLabel(/Question/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Connect database' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Connections' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Connections' })).toBeVisible();
+    await expect(page.getByText('reader@db.example.com:5432/shop')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit Shop' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete Shop' })).toHaveCount(0);
 
     const past = page.getByRole('list', { name: 'Past queries' });
-    await expect(past.getByText('Ana')).toHaveCount(0);
+    await expect(past.getByText(/Ana · .* · Shop · 1 row/)).toBeVisible();
     await past.getByRole('button', { name: /^Rerun/ }).click();
     await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+
+    await expect(page.getByRole('button', { name: 'Connect database' })).toBeVisible();
   });
 });
 
 test.describe('Query — access', () => {
   // The real functions, as deployed.
-  test('only admins manage connections, and nobody reaches another client', async () => {
+  test('nobody reaches another client’s connections or queries', async () => {
     test.skip(!CUSTOMER_EMAIL || !PASSWORD || !SUPABASE_URL || !ANON_KEY, 'Test credentials or Supabase keys missing');
 
     const call = (path: string, token: string, init: RequestInit = {}) =>
@@ -444,7 +453,10 @@ test.describe('Query — access', () => {
     const { data, error } = await auth.auth.signInWithPassword({ email: CUSTOMER_EMAIL!, password: PASSWORD! });
     expect(error).toBeNull();
     const token = data.session!.access_token;
-    expect((await call('data-sources', token, { method: 'POST', body: '{}' })).status).toBe(403);
+    expect((await call('data-sources', token, { method: 'POST', body: JSON.stringify({ slug: 'not-a-client', name: 'x' }) })).status).toBe(403);
+    expect((await call('data-sources/test', token, { method: 'POST', body: JSON.stringify({ slug: 'not-a-client' }) })).status).toBe(403);
+    // One that doesn't exist answers the same as another client's.
+    expect((await call(`data-sources/${SHOP.id}`, token, { method: 'DELETE' })).status).toBe(403);
     expect((await call(`data-sources/${SHOP.id}/structure`, token)).status).toBe(403);
     expect((await call('data-sources?slug=not-a-client', token)).status).toBe(403);
     expect((await call('query?slug=not-a-client', token)).status).toBe(403);

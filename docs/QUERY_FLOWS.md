@@ -12,12 +12,15 @@
 
 | | Admin | Customer, stakeholder, developer |
 |---|---|---|
-| Ask, rerun, edit the SQL | Yes | Yes |
-| Past queries | Everyone's, with who asked | Their own |
-| Connect, edit, delete, refresh, view structure | Yes | No |
-| What they get of a connection | Everything but the password | Its name, engine and whether it can be asked |
+| Ask, rerun, edit the SQL (anyone's past queries) | Yes | Yes |
+| Past queries | The client's, with who asked | The client's, with who asked |
+| Connect a database, see the connections and their structure | Yes | Yes |
+| What they get of a connection | Everything but the password | Everything but the password |
+| Edit, delete, refresh the structure | Any connection | Only the ones they added |
 
-The backend checks it, not only the page: both functions resolve the caller from the **session token** (`resolveCaller`), and `canQueryCustomer` (`data-sources/clientAccess.ts`, the same rule as Ask's `canAsk`) decides about the client **the connections belong to**, never one named in the body. Anything else answers `403`, the same for what doesn't exist and what isn't theirs.
+The backend checks it, not only the page: both functions resolve the caller from the **session token** (`resolveCaller`), and `canQueryCustomer` (`data-sources/clientAccess.ts`, the same rule as Ask's `canAsk`) decides about the client **the connections belong to**, never one named in the body. Changing a connection also needs `canManage` (admin, or `data_sources.created_by` is the caller). Anything else answers `403`; for anyone but an admin, the same for what doesn't exist and what isn't theirs. The list marks each connection with `can_manage`, which shows or hides its Refresh / Edit / Delete buttons.
+
+Connections added before this change, or whose creator was removed, have no `created_by`: only admins change them.
 
 **Editing the SQL means whoever asks can read whatever the connection's database user can.** Connect with a user that only reads the tables meant to be seen.
 
@@ -25,9 +28,9 @@ The backend checks it, not only the page: both functions resolve the caller from
 
 ## What it is, end to end
 
-A client has its own database (shop orders, CRM, analytics…), in **PostgreSQL, MySQL or SQL Server** (MySQL-compatible servers and Azure SQL Database included). See "Database engines" below. An admin connects it to the portal. The portal reads the database's **structure** (tables, columns, types, keys, enum values) and stores it. Then anyone on the page can ask a question in plain text: the AI turns it into SQL using that structure, the portal runs the SQL **read-only** against the client's database and shows the rows.
+A client has its own database (shop orders, CRM, analytics…), in **PostgreSQL, MySQL or SQL Server** (MySQL-compatible servers and Azure SQL Database included). See "Database engines" below. Anyone on the client's pages connects it to the portal. The portal reads the database's **structure** (tables, columns, types, keys, enum values) and stores it. Then anyone on the page can ask a question in plain text: the AI turns it into SQL using that structure, the portal runs the SQL **read-only** against the client's database and shows the rows.
 
-1. **Connect:** an admin enters host, port, database, user, password and SSL. The connection is tested, then saved.
+1. **Connect:** someone on the client's pages enters host, port, database, user, password and SSL. The connection is tested, then saved.
 2. **Store:** the connection details go to `portal.data_sources`, and the password to Supabase Vault.
 3. **Read the structure:** `information_schema` and `pg_catalog` are queried, and the result is saved as JSON in Storage.
 4. **Ask:** the question plus the structure go to the AI, which returns SQL.
@@ -55,7 +58,7 @@ With connections:
 
 1. **Ask a question** panel at the top. It only lists connections whose structure has been read.
 2. **Past queries**.
-3. **Connections** (admins): one card per connection.
+3. **Connections**: one card per connection, for everyone. Refresh / Edit / Delete only on the ones the viewer may change (`can_manage`).
 
 Loading shows a skeleton; a failed load shows the error.
 
@@ -240,7 +243,8 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 
 Every answered question is stored: the question and, per connection, the SQL, how it went and how many rows came back (`toStoredQueries`, `query/historyEntry.ts`). **Never the rows or the database's error messages**, which can quote a value. Storing it is best-effort: an answer isn't lost because it couldn't be stored.
 
-- **Rerun** runs the same SQL again, without the AI, and updates the entry.
+- Everyone on the client's pages sees all of its past queries, with who asked.
+- **Rerun** runs the same SQL again, without the AI. Your own entry is updated; someone else's stays as it was, and the run is stored as a **new** entry of yours (if any connection answered).
 - **Edit SQL**, on an answer or a past query (Ctrl+Enter runs it). When it runs, it's stored as a **new** entry ("SQL edited", `edited_from`), so the original can still be run. An edit that fails isn't stored and stays in the editor.
 - With several connections, the others run as they were, and the rows are put together with the stored plan (`plan`).
 - A connection deleted since answers "This connection was removed."
@@ -249,20 +253,20 @@ Every answered question is stored: the question and, per connection, the SQL, ho
 
 ## API
 
-All with the session token as bearer. `data-sources` is admins only, except the list; `query` is for everyone who can open the client's pages.
+All with the session token as bearer, for everyone who can open the client's pages. In `data-sources`, `PATCH`, `DELETE`, `refresh-structure` and testing a saved connection are for admins and whoever added it.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /data-sources?slug=` | The client's connections, by name. For anyone but an admin, only `{ id, name, type, askable }` |
-| `POST /data-sources/test` | Tests details without saving. With `id`: a saved connection, with its stored password unless a new one is sent |
+| `GET /data-sources?slug=` | The client's connections, by name: everything but the password, plus `can_manage` |
+| `POST /data-sources/test` | Tests details without saving, for the client at `slug`. With `id`: a saved connection, with its stored password unless a new one is sent |
 | `POST /data-sources` | `{ slug, name, type, host, port, database, username, password, ssl }` (`type`: `postgres`, `mysql` or `sqlserver`, default `postgres`): tests, saves and reads the structure (`201`) |
 | `PATCH /data-sources/:id` | Same fields; an empty password keeps the stored one. Tests, saves, reads the structure again |
 | `DELETE /data-sources/:id` | Removes the connection, its structure file and (trigger) its password |
 | `POST /data-sources/:id/refresh-structure` | Reads the structure again. Answers with the updated row even when it fails (`schema_error`) |
 | `GET /data-sources/:id/structure` | The stored structure JSON |
 | `POST /query` | `{ dataSourceIds, question }` → one answer per connection (SQL plus rows, or the reason there are none), plus `combined` (all rows in one table) when 2+ answered, and `id`, its stored query |
-| `GET /query?slug=[&before=]` | Past queries, newest first, 20 at a time (`{ items, hasMore }`; `before`: the last one's `created_at`) |
-| `POST /query/run` | `{ id, sql? }` → same answer as `POST /query`. `sql`: edited SQL by connection id |
+| `GET /query?slug=[&before=]` | The client's past queries, everyone's, newest first, 20 at a time (`{ items, hasMore }`; `before`: the last one's `created_at`) |
+| `POST /query/run` | `{ id, sql? }` → same answer as `POST /query`. `sql`: edited SQL by connection id. Any of the client's past queries |
 
 ---
 
@@ -342,7 +346,7 @@ Good questions to try, from simple to hard: counts per country; the most expensi
 | Spec | What it covers |
 |---|---|
 | `tests/unit/query.spec.ts` (`--project=unit`) | `parseConnectionInput`, `describeConnectionError`, `readStructure` (with a fake driver), `checkSql`, `describeStructure` / `buildPrompt`. No database, AI or browser |
-| `tests/e2e/query.spec.ts` (`--project=query`) | The page against mocked functions: menu item and empty state, connect (test failure, then success, then save), structure viewer, delete with confirmation, asking (explanation, SQL, rows) and a refused query. A customer is redirected from `/{slug}/query`. The **real** functions answer `401` without a session and `403` for a customer |
+| `tests/e2e/query.spec.ts` (`--project=query`) | The page against mocked functions: menu item and empty state, connect (test failure, then success, then save), structure viewer, delete with confirmation, asking (explanation, SQL, rows), a refused query and past queries. A customer sees the connections and everyone's past queries, can connect a database, and gets no Edit / Delete on one they didn't add. The **real** functions answer `401` without a session and `403` for another client's connections and queries |
 
 The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, `connectionErrors.ts`, `introspect.ts`, `checkSql.ts`, `describeStructure.ts`) so these tests can load them.
 
@@ -355,8 +359,6 @@ The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, 
 | Query security beyond the minimum | Only the single-SELECT check, `READ ONLY`, the 15 s timeout and the 500-row cap. There's no SQL parsing, no per-client limits, and no enforced read-only user. A semicolon inside a string literal makes a query count as "more than one statement" |
 | Network | Edge functions have no fixed IP. A client database behind a firewall needs an allow-list or another route |
 | Other engines | PostgreSQL, MySQL and SQL Server only. Another one is an entry in `ENGINES` with its driver, structure and dialect (see "Database engines") |
-| Access for clients | Admins only (see "Who sees this page") |
-| History | Questions and results aren't saved; reloading clears them |
 
 ---
 
@@ -370,7 +372,7 @@ The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, 
 | `components/query/structure-viewer.tsx` | "View structure" on each card |
 | `components/query/query-runner.tsx` | "Ask a question": picker, question, SQL used, results table |
 | `lib/data-sources-api.ts` / `lib/query-api.ts` | Calls to the two functions, with the session token |
-| `supabase/functions/data-sources/index.ts` | Router and admin check |
+| `supabase/functions/data-sources/index.ts` | Router and access checks (`clientAccess.ts`) |
 | `supabase/functions/data-sources/createDataSource.ts` | Test connection, create |
 | `supabase/functions/data-sources/manageDataSources.ts` | List, saved-connection test, update, delete, refresh, get structure |
 | `supabase/functions/data-sources/engines.ts` | The adapter per engine (`engineFor`) and `configFor` |

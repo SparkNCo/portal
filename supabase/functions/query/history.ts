@@ -1,6 +1,6 @@
 // @ts-nocheck
-// Past questions and their SQL (portal.query_history). Everyone sees their
-// own; admins, all of the client's.
+// Past questions and their SQL (portal.query_history). Everyone who can open
+// the client's pages sees all of its, with who asked.
 import { supabase } from "../client.ts";
 import type { StoredQuery } from "./historyEntry.ts";
 
@@ -41,13 +41,12 @@ export async function findEntry(id: string) {
 }
 
 // Newest first. `before`: the created_at of the last one already shown.
-export async function listEntries(customerId: string, caller, before: string | null) {
+export async function listEntries(customerId: string, before: string | null) {
   let query = table()
     .select("id, question, queries, edited_from, created_at, last_run_at, user:users(email, userName)")
     .eq("customer_id", customerId)
     .order("created_at", { ascending: false })
     .limit(PAGE_SIZE + 1);
-  if (caller.role !== "admin") query = query.eq("user_id", caller.id);
   if (before) query = query.lt("created_at", before);
 
   const { data, error } = await query;

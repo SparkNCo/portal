@@ -19,13 +19,11 @@ function outcome(entry: QueryHistoryEntry): string {
 
 function HistoryItem({
   entry,
-  showUser,
   running,
   busy,
   onRun,
 }: Readonly<{
   entry: QueryHistoryEntry;
-  showUser: boolean;
   /** This one is running. */
   running: boolean;
   /** Any of them is. */
@@ -35,7 +33,7 @@ function HistoryItem({
   const withSql = entry.queries.filter((q) => q.sql);
   const when = new Date(entry.last_run_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const details = [
-    showUser ? (entry.user?.userName ?? entry.user?.email) : null,
+    entry.user?.userName ?? entry.user?.email,
     when,
     entry.queries.map((q) => q.dataSourceName).filter(Boolean).join(", "),
     outcome(entry),
@@ -83,16 +81,14 @@ function HistoryItem({
   );
 }
 
-// Past questions and their SQL, to run again as they were or edited. Your own;
-// admins see everyone's.
+// The project's past questions, with who asked and their SQL, to run again as
+// they were or edited.
 export function QueryHistory({
   slug,
-  showUser,
   runningId,
   onRun,
 }: Readonly<{
   slug: string;
-  showUser: boolean;
   runningId: string | null;
   onRun: (entry: QueryHistoryEntry, sql?: SqlEdits) => Promise<boolean>;
 }>) {
@@ -128,7 +124,7 @@ export function QueryHistory({
         </p>
       )}
       {query.isSuccess && entries.length === 0 && (
-        <p className="smalltext text-muted-foreground">The questions you ask show here, with their SQL, to run them again.</p>
+        <p className="smalltext text-muted-foreground">The questions asked about this project show here, with their SQL, to run them again.</p>
       )}
 
       {entries.length > 0 && (
@@ -137,7 +133,6 @@ export function QueryHistory({
             <HistoryItem
               key={entry.id}
               entry={entry}
-              showUser={showUser}
               running={runningId === entry.id}
               busy={runningId !== null}
               onRun={onRun}

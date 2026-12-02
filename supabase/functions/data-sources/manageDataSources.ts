@@ -1,11 +1,10 @@
 // @ts-nocheck
 import { supabase } from "../client.ts";
-import { escapeIlike } from "../utils/slug.ts";
 import { parseConnectionInput } from "./connectionInput.ts";
 import { engineFor } from "./engines.ts";
 import { refreshStructure } from "./refreshStructure.ts";
 import { DATA_SOURCE_COLUMNS, SCHEMAS_BUCKET } from "./columns.ts";
-import { canQueryCustomer, findCustomerId } from "./clientAccess.ts";
+import { accessibleCustomerId, canManage, canQueryCustomer, noAccess } from "./clientAccess.ts";
 
 // The saved connection, with the columns needed to reconnect.
 export async function findDataSource(id: string) {
@@ -43,58 +42,40 @@ async function mergedConnectionInput(existing: any, body: any) {
   });
 }
 
-// GET /data-sources?slug= — the client's connections, by name.
-export async function handleListDataSources(url: URL): Promise<Response> {
+// GET /data-sources?slug= — the client's connections, by name, for everyone
+// who can open its pages. `can_manage`: whether the caller may edit, delete
+// and refresh it.
+export async function handleListDataSources(url: URL, caller): Promise<Response> {
   const slug = url.searchParams.get("slug")?.trim();
-  if (!slug) return Response.json({ error: "Missing client" }, { status: 400 });
+  if (!slug) {
+    return Response.json({ error: "Missing client" }, { status: 400 });
+  }
 
-  const { data: customer, error: customerError } = await supabase
-    .schema("portal")
-    .from("customers")
-    .select("customer_id")
-    .ilike("clientName", escapeIlike(slug))
-    .maybeSingle();
-  if (customerError) throw new Error(customerError.message);
-  if (!customer) return Response.json({ error: "Client not found" }, { status: 404 });
-
-  const { data, error } = await supabase
-    .schema("portal")
-    .from("data_sources")
-    .select(DATA_SOURCE_COLUMNS)
-    .eq("customer_id", customer.customer_id)
-    .order("name");
-  if (error) throw new Error(error.message);
-  return Response.json(data ?? []);
-}
-
-// GET /data-sources?slug= for anyone but admins: what asking needs, and
-// nothing about how to connect (a structure error can name the host).
-export async function handleListForQuery(url: URL, caller): Promise<Response> {
-  const slug = url.searchParams.get("slug")?.trim();
-  if (!slug) return Response.json({ error: "Missing client" }, { status: 400 });
-
-  const customerId = await findCustomerId(slug);
-  if (!customerId || !(await canQueryCustomer(caller, customerId))) {
-    return Response.json({ error: "You don't have access to this project's databases" }, { status: 403 });
+  const customerId = await accessibleCustomerId(caller, slug);
+  if (!customerId) {
+    return noAccess();
   }
 
   const { data, error } = await supabase
     .schema("portal")
     .from("data_sources")
-    .select("id, name, type, schema_path, schema_error")
+    .select(DATA_SOURCE_COLUMNS)
     .eq("customer_id", customerId)
     .order("name");
-  if (error) throw new Error(error.message);
-  return Response.json(
-    (data ?? []).map((d) => ({ id: d.id, name: d.name, type: d.type, askable: !!d.schema_path && !d.schema_error })),
-  );
+  if (error) {
+    throw new Error(error.message);
+  }
+  return Response.json((data ?? []).map((d) => ({ ...d, can_manage: canManage(caller, d) })));
 }
 
 // POST /data-sources/test with `id`: a saved connection, with any edited
-// fields and, unless a new one is typed, its stored password.
-export async function testSavedConnection(id: string, body: any): Promise<Response> {
+// fields and, unless a new one is typed, its stored password. Only for who
+// may change it: it uses the stored password.
+export async function testSavedConnection(id: string, body: any, caller): Promise<Response> {
   const existing = await findDataSource(id);
-  if (!existing) return Response.json({ error: "Connection not found" }, { status: 404 });
+  if (!existing || !canManage(caller, existing) || !(await canQueryCustomer(caller, existing.customer_id))) {
+    return noAccess();
+  }
 
   const parsed = await mergedConnectionInput(existing, body);
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
@@ -106,10 +87,9 @@ export async function testSavedConnection(id: string, body: any): Promise<Respon
 // PATCH /data-sources/:id — edits a connection. An empty password keeps the
 // current one. The details are tested before anything is saved, and the
 // structure is read again afterwards (it may be another database now).
-export async function handleUpdateDataSource(id: string, req: Request): Promise<Response> {
+export async function handleUpdateDataSource(existing: any, req: Request): Promise<Response> {
   const body = await req.json();
-  const existing = await findDataSource(id);
-  if (!existing) return Response.json({ error: "Connection not found" }, { status: 404 });
+  const id = existing.id;
 
   const name = body?.name === undefined ? existing.name : String(body.name).trim();
   if (!name) return Response.json({ error: "Name is required" }, { status: 400 });
@@ -157,10 +137,7 @@ export async function handleUpdateDataSource(id: string, req: Request): Promise<
 
 // POST /data-sources/:id/refresh-structure — reads the structure again, for
 // when the client's database changed.
-export async function handleRefreshStructure(id: string): Promise<Response> {
-  const existing = await findDataSource(id);
-  if (!existing) return Response.json({ error: "Connection not found" }, { status: 404 });
-
+export async function handleRefreshStructure(existing: any): Promise<Response> {
   const parsed = await mergedConnectionInput(existing, {});
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
 
@@ -169,9 +146,7 @@ export async function handleRefreshStructure(id: string): Promise<Response> {
 
 // GET /data-sources/:id/structure — the structure JSON last read for the
 // connection (SPA-491), from the private bucket.
-export async function handleGetStructure(id: string): Promise<Response> {
-  const existing = await findDataSource(id);
-  if (!existing) return Response.json({ error: "Connection not found" }, { status: 404 });
+export async function handleGetStructure(existing: any): Promise<Response> {
   if (!existing.schema_path) return Response.json({ error: "Its structure hasn't been read yet" }, { status: 404 });
 
   const { data, error } = await supabase.storage.from(SCHEMAS_BUCKET).download(existing.schema_path);
@@ -184,17 +159,14 @@ export async function handleGetStructure(id: string): Promise<Response> {
 
 // DELETE /data-sources/:id — removes the connection and its structure file.
 // Its Vault password goes with the row (a trigger, see the migrations).
-export async function handleDeleteDataSource(id: string): Promise<Response> {
-  const existing = await findDataSource(id);
-  if (!existing) return Response.json({ error: "Connection not found" }, { status: 404 });
-
+export async function handleDeleteDataSource(existing: any): Promise<Response> {
   if (existing.schema_path) {
     const { error: storageError } = await supabase.storage.from(SCHEMAS_BUCKET).remove([existing.schema_path]);
     // A leftover file isn't worth keeping the connection for.
     if (storageError) console.error("[data-sources] removing the structure file failed", storageError.message);
   }
 
-  const { error } = await supabase.schema("portal").from("data_sources").delete().eq("id", id);
+  const { error } = await supabase.schema("portal").from("data_sources").delete().eq("id", existing.id);
   if (error) throw new Error(error.message);
   return Response.json({ deleted: true });
 }

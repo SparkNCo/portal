@@ -213,8 +213,7 @@ function CombinedResponse({
 export function QueryRunner({
   slug,
   connections,
-  isAdmin,
-}: Readonly<{ slug: string; connections: QueryConnection[]; isAdmin: boolean }>) {
+}: Readonly<{ slug: string; connections: QueryConnection[] }>) {
   const queryClient = useQueryClient();
   const askable = connections.filter((c) => c.askable);
   const [question, setQuestion] = useState("");
@@ -296,9 +295,8 @@ export function QueryRunner({
 
         {askable.length === 0 ? (
           <p className="smalltext text-muted-foreground">
-            {isAdmin
-              ? "Questions are answered from a connection's structure. Read the structure of one of the connections below (Refresh structure) to start asking."
-              : "None of this project's databases can be asked yet."}
+            Questions are answered from a connection&apos;s structure, and none of the connections below has one
+            yet. Whoever added a connection, or an admin, can read it with Refresh structure.
           </p>
         ) : (
           <form
@@ -370,7 +368,6 @@ export function QueryRunner({
 
       <QueryHistory
         slug={slug}
-        showUser={isAdmin}
         runningId={rerun.isPending ? (rerun.variables?.id ?? null) : null}
         onRun={runFromHistory}
       />
