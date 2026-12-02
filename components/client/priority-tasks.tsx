@@ -455,8 +455,9 @@ export function PriorityTasks({
                   placeholder="Search by title or code..."
                   value={titleFilter}
                   onChange={(e) => setTitleFilter(e.target.value)}
-                  // The panel's own color, edged in the cards' color.
-                  className="h-7 pl-8 bg-surface border-surface-raised text-foreground smalltext shadow-none"
+                  // Darker than the panel (like every search box), edged in
+                  // the cards' color.
+                  className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
                 />
               </div>
             )}

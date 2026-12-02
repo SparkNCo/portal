@@ -152,7 +152,7 @@ export function DocumentsList({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className={cn(
-                "w-full bg-muted border-0 pl-8 smalltext text-foreground placeholder:text-muted-foreground focus-visible:ring-primary",
+                "w-full bg-background border-surface-raised pl-8 smalltext text-foreground placeholder:text-muted-foreground focus-visible:ring-primary",
                 isFetching && debouncedSearch ? "pr-8" : "pr-3",
               )}
             />

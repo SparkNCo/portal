@@ -356,7 +356,7 @@ function BuildPageContent() {
               placeholder="Search by title or code..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-8 pl-8 bg-surface border-surface-line text-foreground smalltext shadow-none"
+              className="h-8 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
             />
           </div>
           <div className="flex min-w-0 items-center gap-2">
