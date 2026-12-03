@@ -15,6 +15,7 @@ import {
 } from '../../supabase/functions/technical-review/follow-up/templates';
 
 const BOOKING = 'https://cal.com/kabir-malkani-glnivq/consult';
+const BOOKING_TEXT = 'cal.com/kabir-malkani-glnivq/consult';
 
 test.describe('technical review follow-up drafts', () => {
   test('covers every role and stage the questionnaire asks', () => {
@@ -27,11 +28,11 @@ test.describe('technical review follow-up drafts', () => {
     );
   });
 
-  test('founder in building mode matches the draft Kabir forwards', () => {
+  test('founder in building mode matches the draft when the company is identified', () => {
     const text = renderFollowUp('founder', 'building', {
       firstName: 'David',
       company: 'Parlay Logic AI',
-      world: 'sports betting',
+      world: 'sports betting risk management',
       bookingUrl: BOOKING,
     }).trim();
 
@@ -39,13 +40,13 @@ test.describe('technical review follow-up drafts', () => {
       [
         'Hey David,',
         '',
-        'I noticed that you tried out our technical assessment, and was wondering if there were any specific concerns you needed help with.',
+        "I saw you tried out our technical assessment, and wanted to see if there's anything specific I can help with.",
         '',
-        "I see you put down that you're the founder over at Parlay Logic AI, so I'm sure you're juggling a lot on top of being in software building mode.",
+        "Pre-MVP is a tricky spot. It's easy to sink a lot of time and money into building the wrong things, or to get stuck figuring out if it'll work with real users.",
         '',
-        "Would love to chat and see how I can help, or at the least learn a bit more about the world of sports betting. Here's a link if you'd like to book a call:",
+        "If you're open to a 30-minute chat, I'd love to hear more about what you're building over at Parlay Logic AI and the problems you're tackling in sports betting risk management. Here's a link to grab a time:",
         '',
-        BOOKING,
+        BOOKING_TEXT,
         '',
         'Thanks,',
         'Kabir',
@@ -53,17 +54,27 @@ test.describe('technical review follow-up drafts', () => {
     );
   });
 
-  test('leaves out company and industry when we do not have them', () => {
+  test('leaves the company work out when it could not be identified', () => {
+    const text = renderFollowUp('founder', 'building', {
+      firstName: 'David',
+      company: 'Parlay Logic AI',
+      world: null,
+      bookingUrl: BOOKING,
+    });
+    expect(text).toContain("what you're building over at Parlay Logic AI. Here's a link");
+    expect(text).not.toContain('problems you');
+    expect(text).not.toContain('{{');
+  });
+
+  test('leaves out the company name when they did not give one', () => {
     const text = renderFollowUp('founder', 'building', {
       firstName: 'David',
       company: '  ',
       world: null,
       bookingUrl: BOOKING,
     });
-    expect(text).toContain("you're the founder, so I'm sure you're juggling a lot");
-    expect(text).toContain('how I can help. Here');
+    expect(text).toContain("what you're building. Here's a link to grab a time:");
     expect(text).not.toContain('over at');
-    expect(text).not.toContain('world of');
     expect(text).not.toContain('{{');
   });
 
@@ -77,19 +88,20 @@ test.describe('technical review follow-up drafts', () => {
           bookingUrl: BOOKING,
         });
         expect(text.startsWith('Hey Ada,')).toBe(true);
-        expect(text).toContain(BOOKING);
-        expect(text).toContain('world of clinic scheduling');
+        expect(text).toContain(BOOKING_TEXT);
+        expect(text).toContain("over at Acme and the problems you're tackling in clinic scheduling");
         expect(text).not.toContain('{{');
         expect(followUpHtml(text)).not.toContain('{{');
       }
     }
   });
 
-  test('the draft goes to Kabir, with the lead address only in the subject', () => {
+  test('the draft goes to Kabir, with the company in the subject', () => {
     expect(FOLLOW_UP_TO).toBe('kabir@buildwithspark.co');
-    const subject = followUpSubject('david.mattox@example.com');
-    expect(subject).toBe('New Technical Review Lead: david.mattox@example.com');
-    expect(prepareOutboundEmail(subject, '<p>Hey David,</p>').subject).toBe(subject);
+    const subject = followUpSubject('Parlay Logic AI');
+    expect(subject).toBe('Your technical assessment – Parlay Logic AI');
+    expect(prepareOutboundEmail(subject, '<p>Hey David,</p>').subject).toBe('Your Technical Assessment – Parlay Logic AI');
+    expect(followUpSubject('  ')).toBe('Your technical assessment');
   });
 
   test('a full name falls back to the first word when the model is unavailable', () => {

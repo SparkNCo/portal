@@ -3,8 +3,8 @@
 //   {{firstName}}   given name ("David Mattox" → David)
 //   {{#company}}…{{/company}}   dropped when they left company blank
 //   {{company}}     company name, only inside a company block
-//   {{#world}}…{{/world}}       dropped when we couldn't tell what they do
-//   {{world}}       short phrase for "the world of ___", only inside a world block
+//   {{#world}}…{{/world}}       dropped unless the company was identified for certain
+//   {{world}}       "the problems you're tackling in ___", only inside a world block
 //   {{bookingUrl}}
 
 export const FOLLOW_UP_TO = "kabir@buildwithspark.co";
@@ -17,9 +17,9 @@ export type FollowUpStage = (typeof FOLLOW_UP_STAGES)[number];
 
 const OPENING = `Hey {{firstName}},
 
-I noticed that you tried out our technical assessment, and was wondering if there were any specific concerns you needed help with.`;
+I saw you tried out our technical assessment, and wanted to see if there's anything specific I can help with.`;
 
-const CLOSING = `Would love to chat and see how I can help{{#world}}, or at the least learn a bit more about the world of {{world}}{{/world}}. Here's a link if you'd like to book a call:
+const CLOSING = `If you're open to a 30-minute chat, I'd love to hear more about what you're building{{#company}} over at {{company}}{{/company}}{{#world}} and the problems you're tackling in {{world}}{{/world}}. Here's a link to grab a time:
 
 {{bookingUrl}}
 
@@ -30,68 +30,68 @@ const draft = (middle: string) => `${OPENING}\n\n${middle}\n\n${CLOSING}`;
 
 export const FOLLOW_UP_TEMPLATES: Record<`${FollowUpRole}:${FollowUpStage}`, string> = {
   "founder:idea": draft(
-    "I see you put down that you're the founder{{#company}} over at {{company}}{{/company}}, so I'm sure you're juggling a lot while this is still an idea.",
+    "An idea is a tricky spot. It's easy to spend a lot of time on a plan that hasn't met a real user, or to start building before you know what has to be true for it to work.",
   ),
   "founder:building": draft(
-    "I see you put down that you're the founder{{#company}} over at {{company}}{{/company}}, so I'm sure you're juggling a lot on top of being in software building mode.",
+    "Pre-MVP is a tricky spot. It's easy to sink a lot of time and money into building the wrong things, or to get stuck figuring out if it'll work with real users.",
   ),
   "founder:mvp": draft(
-    "I see you put down that you're the founder{{#company}} over at {{company}}{{/company}}, so I'm sure you're juggling a lot on top of an MVP that's already with early users.",
+    "An MVP with early users is a tricky spot. It's easy to keep building for the handful of people already on it, or to miss the few things that would make the next ones stay.",
   ),
   "founder:scaling": draft(
-    "I see you put down that you're the founder{{#company}} over at {{company}}{{/company}}, so I'm sure you're juggling a lot on top of scaling the product and the team.",
+    "Scaling is a tricky spot. It's easy to chase growth while the product starts to strain, or to hire and spend ahead of what the system can actually handle.",
   ),
 
   "cto:idea": draft(
-    "I see you put down that you're the CTO{{#company}} over at {{company}}{{/company}}, so the technical call on an idea that hasn't been built yet is probably sitting with you.",
+    "An idea is a tricky spot for a technical lead. It's easy to lock in an architecture before the product is real, or to hold off so long that the build never gets started.",
   ),
   "cto:building": draft(
-    "I see you put down that you're the CTO{{#company}} over at {{company}}{{/company}}, so I'm sure the build itself is landing on your plate while everything else is still moving.",
+    "Pre-MVP is a tricky spot for a technical lead. It's easy to sink a lot of time into the build itself, or to get stuck deciding what has to be solid before anyone uses it.",
   ),
   "cto:mvp": draft(
-    "I see you put down that you're the CTO{{#company}} over at {{company}}{{/company}}, so you're the one living with whatever the MVP does once early users are on it.",
+    "An MVP with early users is a tricky spot for a technical lead. It's easy to patch whatever just broke, or to put off the parts that won't hold once more people show up.",
   ),
   "cto:scaling": draft(
-    "I see you put down that you're the CTO{{#company}} over at {{company}}{{/company}}, so growth, reliability, and the team are probably all on you at once.",
+    "Scaling is a tricky spot for a technical lead. It's easy to grow usage faster than the system can hold, or to spend the team's time on features while reliability falls behind.",
   ),
 
   "product:idea": draft(
-    "I see you put down that you're on the product side{{#company}} over at {{company}}{{/company}}, so you're the one shaping what this should be before anyone builds it.",
+    "An idea is a tricky spot on the product side. It's easy to keep refining the concept, or to commit to a scope before you know which part anyone actually wants.",
   ),
   "product:building": draft(
-    "I see you put down that you're on the product side{{#company}} over at {{company}}{{/company}}, so you're probably holding the scope together while the build is underway.",
+    "Pre-MVP is a tricky spot on the product side. It's easy to keep the scope wide, or to get stuck choosing what to cut before anyone is using it.",
   ),
   "product:mvp": draft(
-    "I see you put down that you're on the product side{{#company}} over at {{company}}{{/company}}, so you're the one watching what early users actually do with the MVP.",
+    "An MVP with early users is a tricky spot on the product side. It's easy to chase every request that comes in, or to miss the few gaps that decide whether the next users stay.",
   ),
   "product:scaling": draft(
-    "I see you put down that you're on the product side{{#company}} over at {{company}}{{/company}}, so you're balancing what to build next while usage is already growing.",
+    "Scaling is a tricky spot on the product side. It's easy to add surface area while the core experience gets harder to change, or to plan the roadmap around growth you can't yet support.",
   ),
 
   "operations:idea": draft(
-    "I see you put down that you're in operations{{#company}} over at {{company}}{{/company}}, so you're probably already thinking about how this runs once it exists.",
+    "An idea is a tricky spot in operations. It's easy to design a process for a product that doesn't exist yet, or to wait on the build before you know what will actually need to run.",
   ),
   "operations:building": draft(
-    "I see you put down that you're in operations{{#company}} over at {{company}}{{/company}}, so you're likely planning how the product will actually run while it's still being built.",
+    "Pre-MVP is a tricky spot in operations. It's easy to plan how the product will run before anyone is using it, or to get stuck waiting on the build before any of that can be tested.",
   ),
   "operations:mvp": draft(
-    "I see you put down that you're in operations{{#company}} over at {{company}}{{/company}}, so the day-to-day of an MVP with early users is probably already on you.",
+    "An MVP with early users is a tricky spot in operations. It's easy to run everything by hand for the first few customers, or to get stuck when that stops working for the next ones.",
   ),
   "operations:scaling": draft(
-    "I see you put down that you're in operations{{#company}} over at {{company}}{{/company}}, so keeping things steady while usage grows is likely the job in front of you.",
+    "Scaling is a tricky spot in operations. It's easy to keep the current process in place while volume outgrows it, or to add steps that slow the team down.",
   ),
 
   "other:idea": draft(
-    "I see you started the assessment{{#company}} at {{company}}{{/company}} while the product is still an idea, so I wanted to reach out directly.",
+    "An idea is a tricky spot. It's easy to spend a lot of time shaping something that hasn't been tested, or to start building before you know what has to be true for it to work.",
   ),
   "other:building": draft(
-    "I see you started the assessment{{#company}} at {{company}}{{/company}} while the product is in software building mode, so I wanted to reach out directly.",
+    "Pre-MVP is a tricky spot. It's easy to sink a lot of time and money into building the wrong things, or to get stuck figuring out if it'll work with real users.",
   ),
   "other:mvp": draft(
-    "I see you started the assessment{{#company}} at {{company}}{{/company}} while an MVP is already with early users, so I wanted to reach out directly.",
+    "An MVP with early users is a tricky spot. It's easy to keep reacting to the people already on it, or to miss what would make the next ones stay.",
   ),
   "other:scaling": draft(
-    "I see you started the assessment{{#company}} at {{company}}{{/company}} while the product is scaling, so I wanted to reach out directly.",
+    "Scaling is a tricky spot. It's easy to grow faster than the product can hold, or to sink time into new work while the basics start to slip.",
   ),
 };
 
@@ -103,8 +103,11 @@ export function isFollowUpStage(stage: unknown): stage is FollowUpStage {
   return typeof stage === "string" && (FOLLOW_UP_STAGES as readonly string[]).includes(stage);
 }
 
-export function followUpSubject(leadEmail: string): string {
-  return `New Technical Review Lead: ${leadEmail}`;
+// The subject Kabir can send on. Company is the name they typed; left off when blank.
+export function followUpSubject(company?: string | null): string {
+  const name = company?.trim();
+  if (!name) return "Your technical assessment";
+  return `Your technical assessment – ${name}`;
 }
 
 const NAME_TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "prof", "mx"]);
@@ -149,7 +152,9 @@ export function renderFollowUp(role: FollowUpRole, stage: FollowUpStage, fields:
   text = text.replace(/\{\{#world\}\}([\s\S]*?)\{\{\/world\}\}/g, (_match, inner: string) =>
     world ? inner.replaceAll("{{world}}", world) : "",
   );
-  text = text.replaceAll("{{firstName}}", fields.firstName.trim()).replaceAll("{{bookingUrl}}", fields.bookingUrl);
+  text = text
+    .replaceAll("{{firstName}}", fields.firstName.trim())
+    .replaceAll("{{bookingUrl}}", fields.bookingUrl.trim().replace(/^https?:\/\//, ""));
   text = text.replace(/[ \t]{2,}/g, " ");
   text = text.replace(/[ \t]+\n/g, "\n");
   return `${text.trim()}\n`;
