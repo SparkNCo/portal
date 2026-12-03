@@ -1,13 +1,14 @@
 "use client";
 
 import { useId, useState } from "react";
-import { AlertTriangle, ExternalLink, Rocket } from "lucide-react";
+import { AlertCircle, AlertTriangle, ExternalLink, Rocket } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { useReleases } from "@/hooks/use-releases";
 import { useUser } from "context/UserContext";
 import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 // Only the status text carries its color; the cards all look the same.
 const STATUS: Record<ReleaseStatus, { label: string; text: string }> = {
@@ -27,47 +28,76 @@ function formatDay(iso: string): string {
 function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release; selected: boolean; onClick: () => void }>) {
   const status = STATUS[release.status];
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      title={release.milestones
-        .map((m) => [m.name, m.projectName, m.targetDate ? formatDay(m.targetDate) : "No date"].filter(Boolean).join(" · "))
-        .join("\n")}
-      className={cn(
-        // relative: keeps its sr-only text inside the scrolling row.
-        "relative flex w-48 shrink-0 flex-col gap-1 rounded-lg border border-surface-line bg-surface-raised p-3 text-left",
-        // Hover: a bit brighter and lifted.
-        "transition duration-200 hover:bg-[hsl(0_0%_18%)] hover:shadow-lg hover:shadow-black/40 motion-safe:hover:-translate-y-1",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-        selected && "ring-2 ring-primary",
-      )}
-    >
-      <span className="flex w-full items-baseline justify-between gap-2">
-        <span className="text-lg font-semibold text-foreground">
-          <span className="sr-only">Release </span>
-          {release.number}
-        </span>
-        <span className={cn("smalltext font-semibold whitespace-nowrap", status.text)}>{status.label}</span>
-      </span>
-      <span className="smalltext text-muted-foreground">
-        {release.targetDate ? formatDay(release.targetDate) : "No date"}
-      </span>
-      {release.datesDiffer && (
-        <span className="flex items-start gap-1.5 smalltext !leading-snug text-warning">
-          <AlertTriangle className="mt-1 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          Dates differ, latest shown
-        </span>
-      )}
-      <span className="smalltext text-muted-foreground tabular-nums">
-        {release.total === 0 ? "No tickets" : `${release.closed} of ${release.total} done`}
-      </span>
-      {release.projectNames.length > 0 && (
-        <span className="smalltext truncate text-muted-foreground" title={release.projectNames.join(", ")}>
-          {release.projectNames.join(", ")}
-        </span>
-      )}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-pressed={selected}
+          className={cn(
+            // relative: keeps its sr-only text inside the scrolling row.
+            "relative flex w-48 shrink-0 flex-col gap-1 rounded-lg border border-surface-line bg-surface-raised p-3 text-left",
+            // Hover: a bit brighter and lifted.
+            "transition duration-200 hover:bg-[hsl(0_0%_18%)] hover:shadow-lg hover:shadow-black/40 motion-safe:hover:-translate-y-1",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            selected && "ring-2 ring-primary",
+          )}
+        >
+          <span className="flex w-full items-baseline justify-between gap-2">
+            <span className="text-lg font-semibold text-foreground">
+              <span className="sr-only">Release </span>
+              {release.number}
+            </span>
+            <span className={cn("smalltext font-semibold whitespace-nowrap", status.text)}>{status.label}</span>
+          </span>
+          <span className="flex items-center gap-1.5 smalltext text-muted-foreground">
+            {release.targetDate ? formatDay(release.targetDate) : "No date"}
+            {release.datesDiffer && (
+              // The card's tooltip explains it.
+              <span className="inline-flex">
+                <AlertCircle className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="sr-only">Dates differ, latest shown</span>
+              </span>
+            )}
+          </span>
+          <span className="smalltext text-muted-foreground tabular-nums">
+            {release.total === 0 ? "No tickets" : `${release.closed} of ${release.total} done`}
+          </span>
+          {release.projectNames.length > 0 && (
+            <span className="smalltext truncate text-muted-foreground">
+              {release.projectNames.join(", ")}
+            </span>
+          )}
+        </button>
+      </TooltipTrigger>
+      {/* Its milestones, and why the dates may not match: the project's own
+          colors, and 16px so it can be read. */}
+      <TooltipContent
+        side="bottom"
+        align="start"
+        className="max-w-sm rounded-lg border border-surface-line bg-surface-raised px-3 py-2 smalltext text-foreground shadow-lg shadow-black/40"
+      >
+        {release.datesDiffer && (
+          <p className="mb-1.5 flex items-center gap-1.5 font-medium text-primary">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Dates differ, latest shown
+          </p>
+        )}
+        <ul className="space-y-1">
+          {release.milestones.map((m) => (
+            <li key={m.id}>
+              <span className="font-medium">{m.name}</span>
+              <span className="text-muted-foreground">
+                {[m.projectName, m.targetDate ? formatDay(m.targetDate) : "No date"]
+                  .filter(Boolean)
+                  .map((part) => ` · ${part}`)
+                  .join("")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -137,8 +167,11 @@ export function ReleaseCards({
 }>) {
   const { profile } = useUser();
   const { releases, unnumbered, query } = useReleases(slug);
-  // Clients can't rename them.
-  const toNumber = profile?.role === "admin" ? unnumbered : [];
+  // Only Spark & Co can rename them: admins and our own developers, not the
+  // ones a customer added ("internal", External to admins) nor clients.
+  const canRename =
+    profile?.role === "admin" || (profile?.role === "developer" && profile.developerType !== "internal");
+  const toNumber = canRename ? unnumbered : [];
   const [showPast, setShowPast] = useState(false);
 
   // Nothing to show once we know there are none.
@@ -188,16 +221,18 @@ export function ReleaseCards({
         )}
         {shown.length > 0 && (
           // Room around them for the focus and selection rings, and the hover lift.
-          <div className="-m-1 -mt-2 flex gap-3 overflow-x-auto p-1 pb-3 pt-2 custom-scrollbar">
-            {shown.map((release) => (
-              <ReleaseCard
-                key={release.number}
-                release={release}
-                selected={release.number === selectedNumber}
-                onClick={() => onSelect(release.number === selectedNumber ? null : release)}
-              />
-            ))}
-          </div>
+          <TooltipProvider delayDuration={200}>
+            <div className="-m-1 -mt-2 flex gap-3 overflow-x-auto p-1 pb-3 pt-2 custom-scrollbar">
+              {shown.map((release) => (
+                <ReleaseCard
+                  key={release.number}
+                  release={release}
+                  selected={release.number === selectedNumber}
+                  onClick={() => onSelect(release.number === selectedNumber ? null : release)}
+                />
+              ))}
+            </div>
+          </TooltipProvider>
         )}
       </CardContent>
     </Card>

@@ -22,6 +22,7 @@ import { AskProject } from "@/components/dashboard/ask-project";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { DeveloperRoadmap } from "@/components/developer/developer-roadmap";
+import { ReleaseCards } from "@/components/roadmap/release-cards";
 import type { CycleSelection } from "@/components/roadmap/ProjectRow";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
@@ -137,22 +138,29 @@ function DeveloperDashboardContent() {
     : allIssues;
 
   // What's picked on the roadmap (a project, a release or a cycle of either)
-  // filters the list. Tied to the initiative it was picked in, so switching
-  // initiative drops it.
+  // or a release card above it filters the list. Tied to the initiative it was
+  // picked in, so switching initiative drops it.
   const [roadmapPick, setRoadmapPick] = useState<{
     initiative: string;
     selection: CycleSelection;
     label: string;
+    // Set when it's a release card.
+    releaseNumber?: string;
   } | null>(null);
   const ticketsRef = useRef<HTMLDivElement>(null);
   const stopScrollRef = useRef<(() => void) | null>(null);
   useEffect(() => () => stopScrollRef.current?.(), []);
 
-  const pickOnRoadmap = (initiative: string, selection: CycleSelection | null, label: string) => {
-    setRoadmapPick(selection ? { initiative, selection, label } : null);
+  const pickOnRoadmap = (
+    initiative: string,
+    selection: CycleSelection | null,
+    label: string,
+    releaseNumber?: string,
+  ) => {
+    setRoadmapPick(selection ? { initiative, selection, label, releaseNumber } : null);
     // Down to the tickets for a release or a cycle. Not for a whole project:
     // that click also opens its releases, which would go off screen.
-    if (ticketsRef.current && (selection?.milestoneId || selection?.cycleKey)) {
+    if (ticketsRef.current && (selection?.milestoneId || selection?.cycleKey || selection?.milestoneIds?.length)) {
       stopScrollRef.current?.();
       // 80px: under the sticky header.
       stopScrollRef.current = smoothScrollTo(ticketsRef.current, 80);
@@ -294,12 +302,42 @@ function DeveloperDashboardContent() {
           </div>
         )}
 
+        {/* Same cards as on Monitor: one picked lists its tickets, whatever
+            the project. */}
+        {selectedProject && (
+          <div className="-mx-4 sm:mx-0 empty:hidden">
+            <ReleaseCards
+              key={selectedProject}
+              slug={selectedProject}
+              selectedNumber={roadmapFilter?.releaseNumber ?? null}
+              onSelect={(release) =>
+                pickOnRoadmap(
+                  selectedProject,
+                  release
+                    ? {
+                        projectName: "",
+                        projectId: null,
+                        milestoneName: null,
+                        milestoneId: null,
+                        cycleKey: null,
+                        milestoneIds: release.milestoneIds,
+                      }
+                    : null,
+                  release ? `Release ${release.number}` : "",
+                  release?.number,
+                )
+              }
+            />
+          </div>
+        )}
+
         {selectedProject && (
           <div className="-mx-4 sm:mx-0">
             <DeveloperRoadmap
               key={selectedProject}
               slug={selectedProject}
-              selection={roadmapFilter?.selection ?? null}
+              // A release card's pick isn't anything on the timeline.
+              selection={roadmapFilter?.releaseNumber ? null : (roadmapFilter?.selection ?? null)}
               onSelectionChange={(selection, label) => pickOnRoadmap(selectedProject, selection, label)}
             />
           </div>
