@@ -41,27 +41,37 @@ async function fetchEvent(eventId: string): Promise<NotificationEvent | null> {
   return data as NotificationEvent | null;
 }
 
-// Read notifications are kept (read = true), never deleted, so they can be
-// listed again — capped since, unlike unread ones, they only ever pile up.
-const SEEN_LIMIT = 200;
+// How many the "See all" modal loads at a time; scrolling to the end loads
+// the next ones.
+export const NOTIFICATIONS_PAGE_SIZE = 50;
 
-// The "See all" modal's data source, fetched each time it opens (or switches
-// tab) rather than kept live: every unread notification (no PAGE_SIZE cap),
-// or with `read`, the SEEN_LIMIT most recent already-read ones.
-export async function fetchAllNotifications(read = false): Promise<Notification[]> {
+// The "See all" modal's data source, a page at a time, newest first:
+// unread ones, or with `read`, the already-read ones (kept, never deleted).
+// `since`: only from then on (the modal's time filter). `hasMore`: there's
+// at least one more after this page.
+export async function fetchNotificationsPage(
+  read: boolean,
+  offset: number,
+  since: string | null = null,
+): Promise<{ rows: Notification[]; hasMore: boolean }> {
   let request = supabase
     .schema("portal")
     .from("notifications")
     .select("*, event:events(*)")
     .eq("read", read)
-    .order("created_at", { ascending: false });
-  if (read) request = request.limit(SEEN_LIMIT);
+    .order("created_at", { ascending: false })
+    // One past the page, to know whether there's more.
+    .range(offset, offset + NOTIFICATIONS_PAGE_SIZE);
+  if (since) {
+    request = request.gte("created_at", since);
+  }
   const { data, error } = await request;
   if (error) {
-    console.error("Fetch all notifications error:", error);
-    return [];
+    console.error("Fetch notifications page error:", error);
+    return { rows: [], hasMore: false };
   }
-  return (data ?? []) as Notification[];
+  const rows = (data ?? []) as Notification[];
+  return { rows: rows.slice(0, NOTIFICATIONS_PAGE_SIZE), hasMore: rows.length > NOTIFICATIONS_PAGE_SIZE };
 }
 
 // chat_id → portal.chats.project_slug, for telling which customer a chat
