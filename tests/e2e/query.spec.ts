@@ -380,15 +380,17 @@ test.describe('Query — past queries (mocked functions)', () => {
 
     const past = page.getByRole('list', { name: 'Past queries' });
     await expect(past.getByText('How many orders are there?')).toBeVisible();
-    await expect(past.getByText(/Ana · .* · Shop · 1 row/)).toBeVisible();
+    await expect(past.getByText(/^Ana · .+/)).toBeVisible();
+    // Only the question, who asked and when: no SQL in the list.
+    await expect(past.getByText('SELECT count(*) FROM public.orders')).toHaveCount(0);
 
     await past.getByRole('button', { name: 'Rerun: How many orders are there?' }).click();
     await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
     expect(runs).toEqual([{ id: entry.id }]);
 
-    // Edited from the answer. What doesn't run stays in the editor.
+    // Edited from the answer: "Edit SQL" is in sight without opening the SQL.
+    // What doesn't run stays in the editor.
     const answer = page.getByRole('region', { name: 'Ask a question' });
-    await answer.getByText('SQL used').click();
     await answer.getByRole('button', { name: 'Edit the SQL for Shop' }).click();
     const editor = answer.getByRole('textbox', { name: 'SQL for Shop' });
     await expect(editor).toHaveValue('SELECT count(*) FROM public.orders');
@@ -402,6 +404,39 @@ test.describe('Query — past queries (mocked functions)', () => {
     await expect(editor).toHaveCount(0);
     await expect(answer.getByText('SELECT 42 AS total')).toBeVisible();
     await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+    expect(runs.slice(1)).toEqual([
+      { id: entry.id, sql: { [SHOP.id]: 'SELECT broken' } },
+      { id: entry.id, sql: { [SHOP.id]: 'SELECT 42 AS total' } },
+    ]);
+  });
+
+  test('a past query’s SQL is seen, used as it is, and edited from the list', async ({ page }) => {
+    test.skip(!ADMIN_EMAIL || !PASSWORD, 'TEST_ADMIN_EMAIL / TEST_PASSWORD not set in .env.test');
+    await mockDataSources(page, [SHOP]);
+    await mockHistory(page, [entry]);
+    const runs = await mockRun(page);
+    await openQueryPage(page);
+
+    const past = page.getByRole('list', { name: 'Past queries' });
+    await expect(past.getByText('SELECT count(*) FROM public.orders')).toHaveCount(0);
+    await past.getByRole('button', { name: 'See the SQL: How many orders are there?' }).click();
+    await expect(past.getByText('SELECT count(*) FROM public.orders')).toBeVisible();
+
+    // Use: as it is, a plain rerun.
+    await past.getByRole('button', { name: 'Use the SQL for Shop' }).click();
+    await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+    expect(runs).toEqual([{ id: entry.id }]);
+
+    // Edit: what doesn't run stays in the editor.
+    await past.getByRole('button', { name: 'Edit the SQL for Shop' }).click();
+    const editor = past.getByRole('textbox', { name: 'SQL for Shop' });
+    await expect(editor).toHaveValue('SELECT count(*) FROM public.orders');
+    await editor.fill('SELECT broken');
+    await past.getByRole('button', { name: 'Run SQL' }).click();
+    await expect(editor).toHaveValue('SELECT broken');
+    await editor.fill('SELECT 42 AS total');
+    await editor.press('Control+Enter');
+    await expect(editor).toHaveCount(0);
     expect(runs.slice(1)).toEqual([
       { id: entry.id, sql: { [SHOP.id]: 'SELECT broken' } },
       { id: entry.id, sql: { [SHOP.id]: 'SELECT 42 AS total' } },
@@ -425,7 +460,7 @@ test.describe('Query — past queries (mocked functions)', () => {
     await expect(page.getByRole('button', { name: 'Delete Shop' })).toHaveCount(0);
 
     const past = page.getByRole('list', { name: 'Past queries' });
-    await expect(past.getByText(/Ana · .* · Shop · 1 row/)).toBeVisible();
+    await expect(past.getByText(/^Ana · .+/)).toBeVisible();
     await past.getByRole('button', { name: /^Rerun/ }).click();
     await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
 

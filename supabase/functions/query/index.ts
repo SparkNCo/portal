@@ -127,6 +127,8 @@ async function rerun(req: Request, caller): Promise<Response> {
   if (changed || entry.user_id !== caller.id) {
     // A new entry, the caller's: the original stays as it was, to be run again
     // too (an edit, or someone else's query). One that didn't run isn't kept.
+    // Someone else's query run again by the caller reuses the caller's own
+    // entry for that question, if they have one (saveEntry).
     const ran = answers.some((a) => !a.error && (!changed || edited.changedIds.includes(a.dataSourceId)));
     if (ran) {
       id = await saveEntry({

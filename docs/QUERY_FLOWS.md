@@ -243,9 +243,10 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 
 Every answered question is stored: the question and, per connection, the SQL, how it went and how many rows came back (`toStoredQueries`, `query/historyEntry.ts`). **Never the rows or the database's error messages**, which can quote a value. Storing it is best-effort: an answer isn't lost because it couldn't be stored.
 
-- Everyone on the client's pages sees all of its past queries, with who asked.
+- Everyone on the client's pages sees all of its past queries: only the question, who asked and when (last run), 5 at a time with **Show more**, last run first. The SQL stays hidden until **See SQL** (next to Rerun) opens it, one block per connection, with **Edit** and **Use** under it: Use runs it as it is (a plain rerun), Edit opens it in the editor first.
+- The **same question asked again** by the same person (case aside) updates their entry — new SQL, run now, back to the top — instead of listing it twice. Someone else asking it gets their own entry.
 - **Rerun** runs the same SQL again, without the AI. Your own entry is updated; someone else's stays as it was, and the run is stored as a **new** entry of yours (if any connection answered).
-- **Edit SQL**, on an answer or a past query (Ctrl+Enter runs it). When it runs, it's stored as a **new** entry ("SQL edited", `edited_from`), so the original can still be run. An edit that fails isn't stored and stays in the editor.
+- **Edit SQL**, on a past query (See SQL → Edit) or on an answer — after asking, or after a Rerun. The button sits next to "SQL used", in sight without opening it, and opens the SQL in an editor (Ctrl+Enter runs it). It only shows when the answer was stored (it has an `id`). When it runs, it's stored as a **new** entry ("SQL edited", `edited_from`), so the original can still be run. An edit that fails isn't stored and stays in the editor.
 - With several connections, the others run as they were, and the rows are put together with the stored plan (`plan`).
 - A connection deleted since answers "This connection was removed."
 
@@ -265,7 +266,7 @@ All with the session token as bearer, for everyone who can open the client's pag
 | `POST /data-sources/:id/refresh-structure` | Reads the structure again. Answers with the updated row even when it fails (`schema_error`) |
 | `GET /data-sources/:id/structure` | The stored structure JSON |
 | `POST /query` | `{ dataSourceIds, question }` → one answer per connection (SQL plus rows, or the reason there are none), plus `combined` (all rows in one table) when 2+ answered, and `id`, its stored query |
-| `GET /query?slug=[&before=]` | The client's past queries, everyone's, newest first, 20 at a time (`{ items, hasMore }`; `before`: the last one's `created_at`) |
+| `GET /query?slug=[&before=]` | The client's past queries, everyone's, last run first, 5 at a time (`{ items, hasMore }`; `before`: the last one's `last_run_at`) |
 | `POST /query/run` | `{ id, sql? }` → same answer as `POST /query`. `sql`: edited SQL by connection id. Any of the client's past queries |
 
 ---

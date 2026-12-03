@@ -1,21 +1,13 @@
 "use client";
 
+import { useId, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { History, Loader2, RotateCw } from "lucide-react";
+import { Code, History, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
 import { fetchQueryHistory, type QueryHistoryEntry, type SqlEdits } from "@/lib/query-api";
-import { SqlUsed } from "./sql-used";
+import { SqlBlock } from "./sql-used";
 
 export const queryHistoryKey = (slug: string) => ["query-history", slug.toLowerCase()];
-
-function outcome(entry: QueryHistoryEntry): string {
-  const ran = entry.queries.filter((q) => q.status === "ok");
-  if (ran.length === 0) {
-    return entry.queries.some((q) => q.status === "failed") ? "Failed" : "Couldn't be answered";
-  }
-  const rows = ran.reduce((sum, q) => sum + (q.rowCount ?? 0), 0);
-  return `${rows} ${rows === 1 ? "row" : "rows"}`;
-}
 
 function HistoryItem({
   entry,
@@ -30,59 +22,76 @@ function HistoryItem({
   busy: boolean;
   onRun: (entry: QueryHistoryEntry, sql?: SqlEdits) => Promise<boolean>;
 }>) {
+  const [showSql, setShowSql] = useState(false);
+  const sqlId = useId();
   const withSql = entry.queries.filter((q) => q.sql);
+  const hasSql = withSql.length > 0;
   const when = new Date(entry.last_run_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  const details = [
-    entry.user?.userName ?? entry.user?.email,
-    when,
-    entry.queries.map((q) => q.dataSourceName).filter(Boolean).join(", "),
-    outcome(entry),
-  ].filter(Boolean);
+  const details = [entry.user?.userName ?? entry.user?.email, when].filter(Boolean);
 
   return (
-    <li className="space-y-2 rounded-lg border border-surface-line bg-surface-raised p-4 text-foreground">
+    <li className="space-y-3 rounded-lg border border-surface-line bg-surface-raised p-4 text-foreground">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="smalltext !font-medium break-words">{entry.question}</p>
-          <p className="smalltext text-muted-foreground break-words">
-            {details.join(" · ")}
-            {entry.edited_from && <span className="text-primary"> · SQL edited</span>}
-          </p>
+          <p className="smalltext text-muted-foreground break-words">{details.join(" · ")}</p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="shrink-0 smalltext"
-          disabled={busy || withSql.length === 0}
-          title={withSql.length === 0 ? "No SQL was written for this one" : "Run the same SQL again"}
-          aria-label={`Rerun: ${entry.question}`}
-          onClick={() => void onRun(entry)}
-        >
-          {running ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <RotateCw className="h-4 w-4" aria-hidden="true" />
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          {hasSql && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="smalltext"
+              aria-expanded={showSql}
+              aria-controls={sqlId}
+              aria-label={`${showSql ? "Hide" : "See"} the SQL: ${entry.question}`}
+              onClick={() => setShowSql((s) => !s)}
+            >
+              <Code className="h-4 w-4" aria-hidden="true" />
+              {showSql ? "Hide SQL" : "See SQL"}
+            </Button>
           )}
-          {running ? "Running…" : "Rerun"}
-        </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="smalltext"
+            disabled={busy || !hasSql}
+            title={hasSql ? "Run the same SQL again" : "No SQL was written for this one"}
+            aria-label={`Rerun: ${entry.question}`}
+            onClick={() => void onRun(entry)}
+          >
+            {running ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+            )}
+            {running ? "Running…" : "Rerun"}
+          </Button>
+        </div>
       </div>
-      {withSql.map((q) => (
-        <SqlUsed
-          key={q.dataSourceId}
-          sql={q.sql}
-          label={entry.queries.length > 1 ? `SQL · ${q.dataSourceName}` : "SQL"}
-          name={q.dataSourceName}
-          disabled={busy}
-          onRun={(sql) => onRun(entry, { [q.dataSourceId]: sql })}
-        />
-      ))}
+      {showSql && (
+        <div id={sqlId} className="space-y-4">
+          {withSql.map((q) => (
+            <SqlBlock
+              key={q.dataSourceId}
+              sql={q.sql}
+              label={entry.queries.length > 1 ? q.dataSourceName : undefined}
+              name={q.dataSourceName}
+              disabled={busy}
+              // Unchanged, it's a plain rerun; changed, a new entry.
+              onRun={(sql) => (sql === q.sql ? onRun(entry) : onRun(entry, { [q.dataSourceId]: sql }))}
+            />
+          ))}
+        </div>
+      )}
     </li>
   );
 }
 
-// The project's past questions, with who asked and their SQL, to run again as
-// they were or edited.
+// The project's past questions, with who asked and when, a few at a time.
+// "See SQL" opens each one's SQL, to run as it is (Use) or edited (Edit).
 export function QueryHistory({
   slug,
   runningId,
@@ -96,7 +105,7 @@ export function QueryHistory({
     queryKey: queryHistoryKey(slug),
     queryFn: ({ pageParam }) => fetchQueryHistory(slug, pageParam),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.created_at : undefined),
+    getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.last_run_at : undefined),
   });
   const entries = query.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -117,14 +126,14 @@ export function QueryHistory({
       )}
       {query.isError && (
         <p role="alert" className="flex flex-wrap items-center gap-x-2 smalltext text-red-400">
-          Couldn&apos;t load the past queries.
+          {query.error?.message ?? "Couldn't load the past queries"}.
           <button type="button" onClick={() => void query.refetch()} className="font-medium text-primary hover:underline">
             Try again
           </button>
         </p>
       )}
       {query.isSuccess && entries.length === 0 && (
-        <p className="smalltext text-muted-foreground">The questions asked about this project show here, with their SQL, to run them again.</p>
+        <p className="smalltext text-muted-foreground">The questions asked about this project show here, to run them again.</p>
       )}
 
       {entries.length > 0 && (
