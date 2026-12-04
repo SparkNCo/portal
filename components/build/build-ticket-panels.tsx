@@ -38,8 +38,7 @@ export function recentlyCreated(issues: any[], now = Date.now()): any[] {
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-// One search over several ticket panels (Build, and the Dashboard's pinned
-// Build panels): each panel with its matches, hidden while searching if it
+// One search over several ticket panels (Build): each panel with its matches, hidden while searching if it
 // has none (one still loading isn't), and the summary for the search row.
 export function searchTicketPanels(panels: TicketPanelSpec[], appliedSearch: string) {
   const matchesOf = (issues: any[]) => (appliedSearch ? issues.filter((i) => matchesIssueSearch(i, appliedSearch)) : issues);
@@ -211,8 +210,7 @@ export function TicketPanel({
 // searching, panels without matches hide (one still loading doesn't) and a
 // summary says how many tickets matched in how many panels; with no search
 // they all show, empty or not, since that says something too. Each panel has
-// its own pin: pinned to the Dashboard one by one, where one search filters
-// the pinned ones (dashboard/page.tsx).
+// its own pin: pinned to the Dashboard one by one, with no search there.
 export function BuildTicketPanels({
   slug,
   panels,

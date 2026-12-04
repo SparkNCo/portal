@@ -20,7 +20,6 @@ export function SortablePinnedPanel({
   onUnpin,
   toolbarInside = false,
   readOnly = false,
-  hidden = false,
   children,
 }: Readonly<{
   // Stakeholders: no drag / width / unpin buttons (dragging only starts
@@ -34,9 +33,6 @@ export function SortablePinnedPanel({
   // title, with no strip above it (ticket panels, which leave room for them —
   // see isBuildTicketPanel in lib/pinnable-panels.ts).
   toolbarInside?: boolean;
-  // Left out by the page's search; still mounted, so a ticket open in it
-  // doesn't close.
-  hidden?: boolean;
   children: React.ReactNode;
 }>) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -52,7 +48,6 @@ export function SortablePinnedPanel({
     <div
       ref={setNodeRef}
       style={style}
-      hidden={hidden}
       className={`relative ${fullWidth ? "md:col-span-2" : ""}`}
     >
       {/* Grouped in one toolbar so dragging, resizing and unpinning don't

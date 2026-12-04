@@ -20,8 +20,6 @@ import {
   useUnpinPanel,
 } from "@/hooks/use-pinned-panels";
 import { PinnedPanelRenderer, dashboardTicketPanels } from "@/components/dashboard/pinned-panel-renderer";
-import { NoTicketsMatch, TicketSearchRow, searchTicketPanels } from "@/components/build/build-ticket-panels";
-import { useTicketSearch } from "@/components/client/ticket-search";
 import { SortablePinnedPanel } from "@/components/dashboard/sortable-pinned-panel";
 import { DEFAULT_PANEL_IDS, isBuildTicketPanel, type PinnablePanelId } from "@/lib/pinnable-panels";
 import { safeDecodeURIComponent } from "@/lib/utils";
@@ -123,16 +121,13 @@ export default function ClientDashboard() {
 
   const pinnedIds = new Set(pinnedPanels?.map((p) => p.panel_id) ?? []);
 
-  // Build's ticket panels are pinned one by one; one search above the grid
-  // filters the pinned ones (a ticket in none of them doesn't show). While
-  // searching, those without matches hide, as on Build.
-  const ticketSearch = useTicketSearch();
-  const pinnedTicketPanels = dashboardTicketPanels(
-    allIssues.filter((i: any) => selectedProjects.size === 0 || selectedProjects.has(i.project?.id)),
-    issuesLoading,
-  ).filter((p) => pinnedIds.has(p.panelId));
-  const ticketResults = searchTicketPanels(pinnedTicketPanels, ticketSearch.appliedSearch);
-  const ticketResultById = new Map(ticketResults.shown.map((r) => [r.panel.panelId, r]));
+  // Build's ticket panels, pinned one by one. No search here: that's on Build.
+  const ticketPanelById = new Map(
+    dashboardTicketPanels(
+      allIssues.filter((i: any) => selectedProjects.size === 0 || selectedProjects.has(i.project?.id)),
+      issuesLoading,
+    ).map((p) => [p.panelId, p]),
+  );
   const missingDefaultPanels = DEFAULT_PANEL_IDS.filter(
     (id) => !pinnedIds.has(id),
   );
@@ -195,27 +190,6 @@ export default function ClientDashboard() {
             always empty so nothing is
             filtered out. */}
 
-        {pinnedTicketPanels.length > 0 && (
-          <div className="space-y-4">
-            <TicketSearchRow
-              search={ticketSearch.search}
-              onSearchChange={ticketSearch.setSearch}
-              inputRef={ticketSearch.inputRef}
-              appliedSearch={ticketSearch.appliedSearch}
-              summary={ticketResults.summary}
-              nothingFound={ticketResults.nothingFound}
-              onClear={ticketSearch.clear}
-            />
-            <NoTicketsMatch
-              nothingFound={ticketResults.nothingFound}
-              appliedSearch={ticketSearch.appliedSearch}
-              suffix=" in your pinned panels"
-              anyError={!!issuesError}
-              onClear={ticketSearch.clear}
-            />
-          </div>
-        )}
-
         {pinnedPanels && pinnedPanels.length > 0 ? (
           <DndContext
             sensors={dndSensors}
@@ -237,7 +211,6 @@ export default function ClientDashboard() {
                     id={pin.panel_id}
                     fullWidth={pin.full_width}
                     toolbarInside={isBuildTicketPanel(pin.panel_id)}
-                    hidden={!!ticketResultById.get(pin.panel_id)?.hidden}
                     readOnly={dashboardReadOnly}
                     onToggleWidth={() =>
                       togglePanelWidth.mutate({
@@ -252,8 +225,7 @@ export default function ClientDashboard() {
                       slug={slug}
                       allIssues={allIssues}
                       selectedProjectIds={selectedProjects}
-                      ticketPanel={ticketResultById.get(pin.panel_id)?.panel}
-                      ticketSearch={ticketSearch.appliedSearch}
+                      ticketPanel={ticketPanelById.get(pin.panel_id)}
                       hidePinButton
                       readOnly={dashboardReadOnly}
                     />

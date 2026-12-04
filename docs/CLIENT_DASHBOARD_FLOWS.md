@@ -56,9 +56,9 @@ Every user can put the menu items in their own order by **dragging** them: each 
 - Saving is optimistic: the menu changes at once, and if saving fails it goes back to the previous order with a "Couldn't save the menu order" toast (`hooks/use-user-layout.ts`).
 - Built with `@dnd-kit` (`SortableNavList` / `SortableNavItem` in `components/sidebar.tsx`), the same library as the Dashboard's panels. Only the handle starts a drag (after 5 px of movement), so clicking an item still just opens it.
 
-### Build's ticket panels and their one search
+### Build's ticket panels
 
-Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting Deployment, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. When at least one is pinned, one search row sits above the grid and filters the pinned ones (`searchTicketPanels`): those without matches hide while searching, with a summary ("4 tickets in 2 panels") and Clear; with no search every panel shows. A ticket that isn't in any pinned panel doesn't show. The drag / width / unpin buttons sit in each panel's top-right corner, level with its title. Each panel's "View all" is saved as `dashboard:<panel id>:all`. The search isn't saved.
+Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting Deployment, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. There's no search on the Dashboard (it's on Build). The drag / width / unpin buttons sit in each panel's top-right corner, level with its title. Each panel's "View all" is saved as `dashboard:<panel id>:all`.
 
 ### Expanding panels on other pages
 

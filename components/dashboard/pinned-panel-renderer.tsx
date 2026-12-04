@@ -63,18 +63,14 @@ export function PinnedPanelRenderer({
   selectedProjectIds,
   hidePinButton,
   ticketPanel,
-  ticketSearch = "",
   readOnly = false,
 }: Readonly<{
   panelId: PinnablePanelId;
   slug: string;
   allIssues: any[];
   selectedProjectIds?: Set<string>;
-  /** A Build ticket panel: its tickets, already narrowed by the search
-   * (dashboardTicketPanels, searchTicketPanels). */
+  /** A Build ticket panel: its tickets (dashboardTicketPanels). */
   ticketPanel?: TicketPanelSpec;
-  /** The Dashboard's one search over its Build ticket panels. */
-  ticketSearch?: string;
   hidePinButton?: boolean;
   /** Stakeholder's view of the customer's Dashboard: no corner buttons, so
    * no room kept for them. */
@@ -123,12 +119,13 @@ export function PinnedPanelRenderer({
   if (ticketPanel) {
     // The drag / width / unpin buttons sit in its corner, level with its
     // title (SortablePinnedPanel's toolbarInside): room kept for the three.
+    // No search on the Dashboard: an empty one, so no search box either.
     return (
       <TicketPanel
         page="dashboard"
         panel={ticketPanel}
         slug={slug}
-        searchQuery={ticketSearch}
+        searchQuery=""
         reserveTopRight={readOnly ? undefined : 3}
       />
     );
@@ -193,8 +190,7 @@ const newestUpdatedFirst = (a: any, b: any) =>
   new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime();
 
 // Build's ticket panels from the Dashboard's issues, in Build's order, with
-// the same filters and sorting as there. The page keeps the ones pinned and
-// runs its one search over them.
+// the same filters and sorting as there. The page shows the ones pinned.
 export function dashboardTicketPanels(allIssues: any[], loading: boolean): TicketPanelSpec[] {
   const inStatus = (name: string) => allIssues.filter((i) => i.state?.name === name);
   const bugs = allIssues

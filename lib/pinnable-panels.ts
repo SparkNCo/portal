@@ -3,8 +3,7 @@ export type PinnablePanelId =
   | "software_kpis"
   | "roadmap_timeline"
   | "metrics_panel"
-  // Build's ticket panels, each pinned on its own. On the Dashboard one search
-  // filters the pinned ones (BUILD_TICKET_PANEL_IDS).
+  // Build's ticket panels, each pinned on its own (BUILD_TICKET_PANEL_IDS).
   | "bugs_list"
   // Shown as "Clarification Needed" (Business Review tickets); the id
   // predates the rename and stays, so panels people already pinned keep working.
@@ -39,8 +38,7 @@ export const PINNABLE_PANELS: Record<
   build_backlog: { label: "Unscheduled", sourceDashboard: "build", fullWidth: true },
 };
 
-// Build's ticket panels, in Build's order: on the Dashboard one search above
-// the panels filters the ones pinned.
+// Build's ticket panels, in Build's order.
 export const BUILD_TICKET_PANEL_IDS: PinnablePanelId[] = [
   "bugs_list",
   "build_product_decisions",

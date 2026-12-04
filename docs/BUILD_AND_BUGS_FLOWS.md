@@ -52,11 +52,11 @@ One bar above the panels, for **every** ticket panel at once:
 | **Project** | Dropdown (`All Projects` + one per project found in the tickets) | Single-select, by `issue.project.id` |
 | **Search** | "Search by title or code..." next to it | Part of the title or the ticket code, any case (`searchQuery` in `PriorityTasks`, which then has no search box of its own). Applies 200 ms after the last key. While searching, panels without matches hide (they stay mounted) and a summary shows next to it ("4 tickets in 2 panels", each ticket counted once) with **Clear**; with no match at all, one message with **Clear search**. With no search every panel shows, empty or not |
 
-The bar, the panels and the search are one component, `BuildTicketPanels` (`components/build/build-ticket-panels.tsx`). Its pieces (`TicketPanel`, `TicketSearchRow`, `NoTicketsMatch`, `searchTicketPanels`) are also used by the Dashboard for the pinned ones.
+The bar, the panels and the search are one component, `BuildTicketPanels` (`components/build/build-ticket-panels.tsx`). Its `TicketPanel` is also used by the Dashboard for the pinned ones.
 
 ### Pinning to the Dashboard
 
-Each ticket panel has its own **Pin** button, in its top-right corner, and is pinned to the Dashboard on its own (pinning them all together lost the point of pinning: you might as well open Build). On the Dashboard one search above the panels filters the pinned ones, with the same hiding, summary and Clear as here; a ticket that isn't in any pinned panel doesn't show. For a while they were pinned together as one `build_tickets` panel (`20261202120000_pin_build_tickets_together.sql`); `20261204120000_pin_build_panels_one_by_one.sql` turns that pin back into the six panels, in its place.
+Each ticket panel has its own **Pin** button, in its top-right corner, and is pinned to the Dashboard on its own (pinning them all together lost the point of pinning: you might as well open Build). On the Dashboard they have no search: searching is here, on Build. For a while they were pinned together as one `build_tickets` panel (`20261202120000_pin_build_tickets_together.sql`); `20261204120000_pin_build_panels_one_by_one.sql` turns that pin back into the six panels, in its place.
 
 ### Sort
 

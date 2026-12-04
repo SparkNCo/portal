@@ -9,8 +9,7 @@ import { cn } from "@/lib/utils";
 // (on Build), and shouldn't come and go with every letter.
 const SEARCH_DELAY_MS = 200;
 
-// One search for several ticket panels (Build page, Dashboard's pinned
-// panels): what's typed, and what's applied once typing pauses.
+// One search for several ticket panels (Build page): what's typed, and what's applied once typing pauses.
 export function useTicketSearch() {
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
