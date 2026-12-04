@@ -378,11 +378,12 @@ export function AskProject({
         )}
       >
         <div className="space-y-2 text-center">
-          <h2 id="ask-project-heading" className="heading1 text-foreground">
-            Ask about this project
+          {/* Larger than heading1 (40px): the page's headline. */}
+          <h2 id="ask-project-heading" className="text-[40px] font-bold leading-tight tracking-tight text-foreground md:text-[56px]">
+            Ask your app anything
           </h2>
           <p className="smalltext text-muted-foreground">
-            Get answers from your tickets, demos and decisions.
+            How it works, how it&apos;s built and what its current status is.
           </p>
         </div>
         {form}
@@ -397,7 +398,7 @@ export function AskProject({
         <CardHeader className="pb-3">
           <CardTitle level={2} className="body font-semibold flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-            Ask about this project
+            Ask your app anything
           </CardTitle>
         </CardHeader>
         <CardContent>{form}</CardContent>

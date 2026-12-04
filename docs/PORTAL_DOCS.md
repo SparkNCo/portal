@@ -622,7 +622,7 @@ A row of filter buttons at the top — one "All" button plus one per unique proj
 
 The **New project Request** button (`components/client/request-project-dialog.tsx`), next to the project filters, opens a dialog with a Title field and an optional rich-text Description. It does **not** create anything in Linear — submitting calls `POST /project-requests`, which looks up every `portal.users` row with `role === "admin"` and emails each one the request via Resend (`supabase/functions/project-requests/`). A success toast confirms the email was sent.
 
-### 5.2c Ask about this project
+### 5.2c Ask your app anything
 
 At the top of the Dashboard, `AskProject` (`components/dashboard/ask-project.tsx`) answers a plain-text question from this client's documents, test cases and issues, citing them, or says nothing relevant was found (`POST /ask`, SPA-582). Customers, stakeholders and admins ask from here; developers from the bottom of their Developer page. Who may ask is checked by the backend. See `docs/ASK_FLOWS.md`.
 
@@ -791,7 +791,7 @@ allIssues
 **Row 2 — All Tasks**  
 Full-width `PriorityTasks` with all active issues. Title changes to the selected customer name when a project filter is active.
 
-**Row 3 — Ask about this project**
+**Row 3 — Ask your app anything**
 The global query panel (§5.2c) for the initiative selected on the page. See `docs/ASK_FLOWS.md`.
 
 > The CreateIssue button is currently commented out.
@@ -1307,7 +1307,7 @@ When creating new tables (e.g. `services`/`diagrams`, see [section 4.6](#46-desi
 
 ## 12. AI Features & Config-Driven AI Client
 
-Every edge function that calls an LLM goes through one shared client, **`supabase/functions/lib/aiClient.ts`** (SPA-514). Provider, model, base URL and key all come from env vars, so switching providers (Google Gemini, OpenAI, Hugging Face router, self-hosted vLLM, Ollama, or anything else OpenAI-compatible) is a config change, not a code change. It's used by suggested features, the debounce analyzers (called by the marketing site, see 12.5), Query (§13) and the global query "Ask about this project" (`docs/ASK_FLOWS.md`).
+Every edge function that calls an LLM goes through one shared client, **`supabase/functions/lib/aiClient.ts`** (SPA-514). Provider, model, base URL and key all come from env vars, so switching providers (Google Gemini, OpenAI, Hugging Face router, self-hosted vLLM, Ollama, or anything else OpenAI-compatible) is a config change, not a code change. It's used by suggested features, the debounce analyzers (called by the marketing site, see 12.5), Query (§13) and the global query "Ask your app anything" (`docs/ASK_FLOWS.md`).
 
 ### 12.1 Environment variables
 

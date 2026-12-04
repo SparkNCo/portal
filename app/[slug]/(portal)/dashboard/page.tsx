@@ -2,14 +2,15 @@
 
 import { Header } from "@/components/headerDashboard";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { useParams } from "next/navigation";
 import { RequestProjectDialog } from "@/components/client/request-project-dialog";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { API_HEADERS } from "@/lib/api-headers";
 import { Button } from "@/components/components/ui/button";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Loader2 } from "lucide-react";
 import {
   usePinnedPanels,
   usePinnedPanelsOwnerId,
@@ -101,6 +102,17 @@ export default function ClientDashboard() {
   const addPanels = useAddPanels(pinnedPanelsUserId);
   const togglePanelWidth = useTogglePanelWidth(pinnedPanelsUserId);
   const unpinPanel = useUnpinPanel(pinnedPanelsUserId);
+  // "View your dashboard": down to the pinned panels, the divider just under
+  // the sticky header (80px).
+  const dashboardStartRef = useRef<HTMLHRElement>(null);
+  const stopScrollRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopScrollRef.current?.(), []);
+  const scrollToDashboard = () => {
+    if (!dashboardStartRef.current) return;
+    stopScrollRef.current?.();
+    stopScrollRef.current = smoothScrollTo(dashboardStartRef.current, 80);
+  };
+
   const dndSensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 5 },
@@ -190,6 +202,24 @@ export default function ClientDashboard() {
             always empty so nothing is
             filtered out. */}
 
+        {/* Under the Ask panel, which nearly fills the screen: says the
+            pinned panels are below, and takes you there. The arrows are
+            decorative; the text names the button. */}
+        <div className="flex flex-col items-center gap-1 pt-2">
+          <button
+            type="button"
+            onClick={scrollToDashboard}
+            className="group flex flex-col items-center gap-1 rounded-md px-3 py-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className="smalltext">View your dashboard</span>
+            <span className="flex flex-col items-center text-primary" aria-hidden="true">
+              <ChevronDown className="h-5 w-5 motion-safe:animate-nudge-down" />
+              <ChevronDown className="-mt-3 h-5 w-5 motion-safe:animate-nudge-down [animation-delay:200ms]" />
+            </span>
+          </button>
+          <hr ref={dashboardStartRef} className="mt-2 w-full border-surface-line" />
+        </div>
+
         {pinnedPanels && pinnedPanels.length > 0 ? (
           <DndContext
             sensors={dndSensors}
@@ -235,8 +265,9 @@ export default function ClientDashboard() {
             </SortableContext>
           </DndContext>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/40 p-10 text-center">
-            <p className="text-sm text-muted-foreground">
+          // Tall enough to be worth scrolling to from "View your dashboard".
+          <div className="flex min-h-[50svh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/40 p-10 text-center">
+            <p className="smalltext text-muted-foreground">
               {dashboardReadOnly
                 ? "No panels on this dashboard yet. They're added by the project's owner."
                 : "Pin your favorite panels from Monitor or Build to see them here."}

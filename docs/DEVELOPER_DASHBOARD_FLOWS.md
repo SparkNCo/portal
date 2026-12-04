@@ -151,7 +151,7 @@ The card title changes dynamically:
 
 Clicking any issue card opens the **Issue Detail Modal** with up to six tabs: Description, Chat, Tests, Clarifications, Design, and Demo (Design is hidden for Bug issues; Demo shows for both). See `app/docs/FEATURES_FLOWS.md` for the full interaction flows inside the modal.
 
-### Row 3 — Ask about this project (full width)
+### Row 3 — Ask your app anything (full width)
 
 **Source:** `components/dashboard/ask-project.tsx`
 
@@ -227,7 +227,7 @@ allIssues (merged, Done removed, sorted by question count)
 | `app/[slug]/(portal)/dashboard/page.tsx` | Exports `fetchIssues` reused by the developer dashboard |
 | `components/developer/quick-links.tsx` | Quick Links card with Airtable form links |
 | `components/developer/tool-shortcuts.tsx` | Tool Shortcuts card (JumpCloud, PostHog, GitHub) |
-| `components/dashboard/ask-project.tsx` | "Ask about this project" panel at the bottom (global query, `ASK_FLOWS.md`) |
+| `components/dashboard/ask-project.tsx` | "Ask your app anything" panel at the bottom (global query, `ASK_FLOWS.md`) |
 | `components/client/priority-tasks.tsx` | Issue list with filter, sort, and search |
 | `components/client/issue-detail-modal.tsx` | Issue detail modal — Description / Chat / Tests / Clarifications / Design / Demo |
 | `components/client/issue-cards.tsx` | Individual issue card and list row rendering |

@@ -1,4 +1,4 @@
-# Ask about this project (global query) — Flows & How It Works
+# Ask your app anything (global query) — Flows & How It Works
 
 > SPA-582. A plain-text question about one client's project, answered as a short title and bullet points (a short text for status and date questions) from that project's stored **documents, test cases and issues**, with the sources it came from.
 > Panel: `components/dashboard/ask-project.tsx` → `AskProject`. Backend: `supabase/functions/ask/`.
