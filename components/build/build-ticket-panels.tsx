@@ -161,32 +161,27 @@ const noopFilterState = {
 };
 
 // One ticket panel: full width, with its "View all" kept per user and page,
-// filtered by the page's search (no search box of its own). `corner`: buttons
-// in its top-right corner, level with the title (Build's pin); `reserveTopRight`
-// leaves room for them, or for the Dashboard's drag / width / unpin.
+// filtered by the page's search (no search box of its own). `headerButtons`:
+// next to "View all", in the same group (Build's pin; the Dashboard's drag /
+// width / unpin).
 export function TicketPanel({
   page,
   panel,
   slug,
   searchQuery,
-  corner,
-  reserveTopRight,
+  headerButtons,
 }: Readonly<{
   page: string;
   panel: TicketPanelSpec;
   slug: string;
   searchQuery: string;
-  corner?: ReactNode;
-  reserveTopRight?: 1 | 2 | 3;
+  headerButtons?: ReactNode;
 }>) {
   const showAll = usePanelShowAll(page, panel.panelId);
   return (
     // Phones: each panel its own bordered, rounded box (as on desktop), so
     // one category of tickets is clearly apart from the next.
     <div className="relative flex min-w-0 flex-col max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-surface-line">
-      {/* Level with the header row; 1px lower on phones, where this wrapper
-          has its own border around the card's. */}
-      {corner && <div className="absolute right-3 top-4 z-10 flex items-center gap-1.5 sm:top-[15px]">{corner}</div>}
       <PriorityTasks
         loading={panel.loading}
         issuesData={panel.issues}
@@ -197,10 +192,10 @@ export function TicketPanel({
         slug={slug}
         lightCard
         viewMode="row"
-        reserveTopRight={reserveTopRight}
         expanded={showAll.expanded}
         onExpandedChange={showAll.set}
         searchQuery={searchQuery}
+        headerButtons={headerButtons}
       />
     </div>
   );
@@ -265,8 +260,7 @@ export function BuildTicketPanels({
               panel={panel}
               slug={slug}
               searchQuery={appliedSearch}
-              corner={<PinButton panelId={panel.panelId as PinnablePanelId} inline />}
-              reserveTopRight={1}
+              headerButtons={<PinButton panelId={panel.panelId as PinnablePanelId} inline />}
             />
           </div>
         ))}

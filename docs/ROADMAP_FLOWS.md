@@ -89,7 +89,7 @@ A second, distinct use of the same `roadmap` function — fetches the *real, com
 
 ## Page Layout
 
-The page renders four stacked sections. Every one of them is individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (see "Pinned panels" below):
+The page renders four stacked sections. Every one of them is individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below):
 
 ```
 ┌───────────────────────┬───────────────────────┐

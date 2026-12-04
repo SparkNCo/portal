@@ -99,14 +99,9 @@ export default function RoadmapPage() {
             <SoftwareKPIs linearName={slug} headerClassName="pr-16 md:pr-24" />
           </PagePanel>
         </div>
-        <div className="relative -mx-4 sm:mx-0">
-          {/* The pin sits inside the timeline card's corner; its header moves
-              the cycle arrows left of it. */}
-          <div className="absolute top-[30px] right-6 z-10">
-            <PinButton panelId="roadmap_timeline" inline />
-          </div>
+        <div className="-mx-4 sm:mx-0">
           <div>
-            {isLoading && <RoadmapSkeleton headerClassName="pr-16" />}
+            {isLoading && <RoadmapSkeleton />}
             {!isLoading && error && (
               <p className="p-6 text-destructive">Failed to load roadmap</p>
             )}
@@ -125,7 +120,8 @@ export default function RoadmapPage() {
                 onLoadMoreProjects={handleLoadMoreProjects}
                 completedPaging={completedPaging}
                 upcomingPaging={upcomingPaging}
-                headerClassName="pr-16"
+                // The pin next to the cycle arrows, in the same group.
+                headerButtons={<PinButton panelId="roadmap_timeline" inline />}
                 release={release}
                 onReleaseClose={() => setPickedRelease(null)}
               />

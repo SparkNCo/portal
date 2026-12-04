@@ -50,9 +50,11 @@ interface TimelineHeaderProps {
   // Extra classes for the card header (e.g. right padding, so buttons a
   // page puts in the card's top-right corner don't cover anything).
   className?: string;
+  // After the arrows, in the same group (e.g. Monitor's pin).
+  headerButtons?: React.ReactNode;
 }
 
-export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, className }: TimelineHeaderProps) {
+export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, className, headerButtons }: TimelineHeaderProps) {
   return (
     <CardHeader className={cn("flex flex-row items-start justify-between gap-2", className)}>
       <div className="min-w-0">
@@ -82,6 +84,7 @@ export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, classN
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
+        {headerButtons}
       </div>
     </CardHeader>
   );

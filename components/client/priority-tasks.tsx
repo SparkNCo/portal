@@ -304,6 +304,7 @@ export function PriorityTasks({
   icon,
   expanded: expandedProp,
   onExpandedChange,
+  headerButtons,
 }: PriorityTasksProps) {
   // Room right of the header for the corner buttons (see CORNER_ROOM).
   const cornerRoom = reserveTopRight ? CORNER_ROOM[reserveTopRight] : "";
@@ -466,6 +467,7 @@ export function PriorityTasks({
                 className={`ml-1 h-3 w-3 transition-transform ${expanded ? "rotate-90" : ""}`}
               />
             </Button>
+            {headerButtons}
           </div>
         </div>
         {subtitle && <p className="smalltext text-muted-foreground -mt-1">{subtitle}</p>}

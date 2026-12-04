@@ -58,7 +58,7 @@ Every user can put the menu items in their own order by **dragging** them: each 
 
 ### Build's ticket panels
 
-Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting Deployment, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. There's no search on the Dashboard (it's on Build). The drag / width / unpin buttons sit in each panel's top-right corner, level with its title. Each panel's "View all" is saved as `dashboard:<panel id>:all`.
+Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting Deployment, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. There's no search on the Dashboard (it's on Build). The drag / width / unpin buttons sit next to each panel's "View all", in the same group (`SortablePinnedPanel` hands them to the panel's header). Each panel's "View all" is saved as `dashboard:<panel id>:all`.
 
 ### Expanding panels on other pages
 

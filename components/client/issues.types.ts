@@ -322,6 +322,8 @@ export type PriorityTasksProps = {
    * expand, drag…): the header leaves room for them, level with the title.
    * E.g. PagePanel's toolbar="inside", the Dashboard's pinned panels. */
   reserveTopRight?: 1 | 2 | 3;
+  /** Buttons right after "View all", in the same group (e.g. Build's pin). */
+  headerButtons?: ReactNode;
   /** "View all" (every ticket, in several rows) controlled by the page, to
    * keep it per user (hooks/use-user-layout.ts → usePanelShowAll). Without
    * it, the panel keeps its own, forgotten on reload. */

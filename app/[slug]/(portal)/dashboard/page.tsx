@@ -250,15 +250,17 @@ export default function ClientDashboard() {
                     }
                     onUnpin={() => unpinPanel.mutate(pin.panel_id)}
                   >
+                    {(toolbar) => (
                     <PinnedPanelRenderer
                       panelId={pin.panel_id as PinnablePanelId}
                       slug={slug}
                       allIssues={allIssues}
                       selectedProjectIds={selectedProjects}
                       ticketPanel={ticketPanelById.get(pin.panel_id)}
+                      headerButtons={toolbar}
                       hidePinButton
-                      readOnly={dashboardReadOnly}
                     />
+                    )}
                   </SortablePinnedPanel>
                 ))}
               </div>

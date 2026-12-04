@@ -90,6 +90,8 @@ type RoadmapTimelineProps = {
   // Extra classes for the card header (e.g. right padding, so buttons a
   // page puts in the card's top-right corner don't cover anything).
   headerClassName?: string;
+  // Next to the cycle arrows, in the same group (Monitor's pin).
+  headerButtons?: React.ReactNode;
   // What's selected, when the page keeps it: the timeline then only selects
   // (e.g. the Developer page, which filters its own tickets by it) and shows
   // no ticket panel of its own. `label` names it ("Portal · Beta · #25").
@@ -181,6 +183,7 @@ export function RoadmapTimeline({
   completedPaging,
   upcomingPaging,
   headerClassName,
+  headerButtons,
   selection: controlledSelection,
   onSelectionChange,
   release = null,
@@ -547,6 +550,7 @@ export function RoadmapTimeline({
           canGoBack={canGoBack}
           canGoForward={canGoForward}
           className={headerClassName}
+          headerButtons={headerButtons}
         />
 
         <CardContent className="overflow-x-auto px-2 sm:px-6">

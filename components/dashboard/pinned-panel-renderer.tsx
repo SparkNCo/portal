@@ -63,7 +63,7 @@ export function PinnedPanelRenderer({
   selectedProjectIds,
   hidePinButton,
   ticketPanel,
-  readOnly = false,
+  headerButtons,
 }: Readonly<{
   panelId: PinnablePanelId;
   slug: string;
@@ -71,10 +71,9 @@ export function PinnedPanelRenderer({
   selectedProjectIds?: Set<string>;
   /** A Build ticket panel: its tickets (dashboardTicketPanels). */
   ticketPanel?: TicketPanelSpec;
+  /** The Dashboard's drag / width / unpin, for a ticket panel's header. */
+  headerButtons?: ReactNode;
   hidePinButton?: boolean;
-  /** Stakeholder's view of the customer's Dashboard: no corner buttons, so
-   * no room kept for them. */
-  readOnly?: boolean;
 }>) {
   const matchesSelectedProject = (i: any) =>
     !selectedProjectIds ||
@@ -117,16 +116,16 @@ export function PinnedPanelRenderer({
   }
 
   if (ticketPanel) {
-    // The drag / width / unpin buttons sit in its corner, level with its
-    // title (SortablePinnedPanel's toolbarInside): room kept for the three.
-    // No search on the Dashboard: an empty one, so no search box either.
+    // The drag / width / unpin buttons next to "View all", in the same group
+    // (SortablePinnedPanel's toolbarInside). No search on the Dashboard: an
+    // empty one, so no search box either.
     return (
       <TicketPanel
         page="dashboard"
         panel={ticketPanel}
         slug={slug}
         searchQuery=""
-        reserveTopRight={readOnly ? undefined : 3}
+        headerButtons={headerButtons}
       />
     );
   }
