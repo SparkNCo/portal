@@ -20,12 +20,15 @@ import { resolveCaller } from "../users/resolveCaller.ts";
 import { AiBusyError, aiEnabled, requestJson } from "../lib/aiClient.ts";
 import { searchProject, type ProjectMatch } from "../lib/vector.ts";
 import { canAsk, findClient } from "./access.ts";
-import { ticketsForSlug } from "../lib/tickets/provider.ts";
+import { roadmapForCustomer, ticketsForSlug } from "../lib/tickets/provider.ts";
 import { deriveIssueKind } from "../lib/vector.ts";
 import {
   buildAskPrompt,
   citedNumbers,
   citedTickets,
+  highlightValues,
+  isTicketStatusQuestion,
+  releasesOf,
   numberCitations,
   issueCodesIn,
   ticketList,
@@ -34,6 +37,7 @@ import {
   withExactMatches,
   withoutSourcesLine,
   type AskReply,
+  type ReleaseInfo,
   type Source,
   type TicketRow,
 } from "./prompt.ts";
@@ -172,6 +176,9 @@ function toTicketRow(issue: any): TicketRow | null {
     kind: deriveIssueKind(issue.labels?.nodes),
     closed: CLOSED_STATUSES.has(status ?? "") || !!issue.completedAt || !!issue.canceledAt,
     updatedAt: issue.updatedAt ?? null,
+    milestone: issue.projectMilestone?.name
+      ? { name: issue.projectMilestone.name, targetDate: issue.projectMilestone.targetDate ?? null }
+      : null,
   };
 }
 
@@ -194,6 +201,18 @@ async function liveTickets(clientName: string): Promise<TicketRow[]> {
   } catch (err) {
     console.error("[ask] ticket list failed (answering without it):", err);
     return [];
+  }
+}
+
+// The release cards' numbers and dates, for "when will it be in production?".
+// Best-effort: without them, each ticket's own milestone date is used.
+async function liveReleases(clientName: string): Promise<Map<string, ReleaseInfo>> {
+  try {
+    const { customer } = await ticketsForSlug(clientName);
+    return releasesOf((await roadmapForCustomer(customer).releases()).releases);
+  } catch (err) {
+    console.error("[ask] releases failed (answering without them):", err);
+    return new Map();
   }
 }
 
@@ -233,10 +252,13 @@ serveWithCors("ask API Error", async (req) => {
     return Response.json({ error: "You don't have access to this project" }, { status: 403 });
   }
 
-  const [exact, similar, tickets] = await Promise.all([
+  // Only these questions need the releases (an extra request).
+  const aboutStatus = isTicketStatusQuestion(question);
+  const [exact, similar, tickets, releases] = await Promise.all([
     issuesByCode(client.linearSlug, question),
     searchProject(client.linearSlug, question),
     liveTickets(client.clientName),
+    aboutStatus ? liveReleases(client.clientName) : undefined,
   ]);
   const matches = withExactMatches(exact, relevantSources(similar), matchKey);
   const sources = await withDetails(matches);
@@ -252,14 +274,14 @@ serveWithCors("ask API Error", async (req) => {
 
   let reply: AskReply;
   try {
-    reply = await requestJson<AskReply>(buildAskPrompt(question, sources, ticketList(tickets), client.clientName), {
+    reply = await requestJson<AskReply>(buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases), client.clientName), {
       name: "project_answer",
       schema: {
         type: "object",
         properties: {
           found: { type: "boolean" },
           title: { type: "string", description: "A short heading for the answer, in English. Empty when found is false." },
-          answer: { type: "string", description: "Markdown bullet points, always in English." },
+          answer: { type: "string", description: "Markdown, always in English." },
           // Strings tolerated (the AI sometimes puts a ticket code here, which
           // would fail the whole answer); citedNumbers keeps only valid numbers.
           sources: { type: "array", items: { type: ["integer", "string"] } },
@@ -289,11 +311,13 @@ serveWithCors("ask API Error", async (req) => {
     : [];
   const shown = [...cited, ...listed];
   // [n] in the text = the n-th source as the page lists it.
-  const answer = numberCitations(
+  const numbered = numberCitations(
     withoutSourcesLine(reply.answer ?? ""),
     citedNos,
     shown.map((s) => (s.type === "issue" ? s.ref : null)),
   );
+  const answer =
+    aboutStatus && reply.found ? highlightValues(numbered, shown.map((s) => s.status)) : numbered;
   return Response.json({
     question,
     found: !!reply.found && !!reply.answer?.trim(),

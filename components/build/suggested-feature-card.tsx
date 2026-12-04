@@ -8,7 +8,7 @@ import { Button } from "@/components/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { priorityColors } from "@/components/client/issues.types";
-import { fetchMilestones, fetchProjects } from "@/lib/issues-api";
+import { fetchMilestones, fetchProjects, releaseLabel } from "@/lib/issues-api";
 import { InlineSelect } from "@/components/shared/inline-select";
 import {
   acceptSuggestedFeature,
@@ -207,19 +207,19 @@ export function SuggestedFeatureCard({
                   (generateSuggestion.ts's matchedMilestone check and
                   updateSuggestionMilestone.ts's re-validation). */}
               <div className="space-y-1.5 min-w-0">
-                <p className="smalltext font-medium text-muted-foreground">Milestone</p>
+                <p className="smalltext font-medium text-muted-foreground">Release</p>
                 <InlineSelect
                   {...PICKER_STYLE}
-                  label={feature.linear_milestone_name ?? "No milestone"}
+                  label={feature.linear_milestone_name ?? "No release"}
                   loading={loadingMilestones}
-                  options={milestones.map((m) => ({ value: m.id, label: m.name }))}
+                  options={milestones.map((m) => ({ value: m.id, label: releaseLabel(m) }))}
                   value={feature.linear_milestone_id}
                   onOpenChange={setMilestoneOpen}
                   onSelect={(id) => milestoneMutation.mutate(id)}
                   disabled={pickersDisabled}
                   // A project change also clears the milestone server-side.
                   saving={milestoneMutation.isPending || projectMutation.isPending}
-                  clearLabel="No milestone"
+                  clearLabel="No release"
                   onClear={() => milestoneMutation.mutate(null)}
                 />
               </div>

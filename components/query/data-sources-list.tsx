@@ -17,7 +17,8 @@ import { type DataSource, deleteDataSource, engineLabel, refreshDataSourceStruct
 import { StructureViewer } from "./structure-viewer";
 
 // A client's connected databases (SPA-489): what each one points at, the
-// state of its structure (SPA-490) and Refresh structure / Edit / Delete.
+// state of its structure (SPA-490) and, for admins and whoever added it,
+// Refresh structure / Edit / Delete.
 
 function structureStatus(dataSource: DataSource): { label: string; tone: "muted" | "ok" | "error" } {
   if (dataSource.schema_error) return { label: `Couldn't read its structure: ${dataSource.schema_error}`, tone: "error" };
@@ -96,42 +97,45 @@ export function DataSourcesList({
                   <Database className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                   <h3 className="body font-semibold truncate">{dataSource.name}</h3>
                 </div>
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label={`Read the structure of ${dataSource.name} again`}
-                    title="Refresh structure"
-                    disabled={refreshStructure.isPending}
-                    onClick={() => refreshStructure.mutate(dataSource)}
-                  >
-                    <RefreshCw
-                      className={`h-4 w-4 ${
-                        refreshStructure.isPending && refreshStructure.variables?.id === dataSource.id ? "animate-spin" : ""
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label={`Edit ${dataSource.name}`}
-                    onClick={() => onEdit(dataSource)}
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 hover:text-destructive"
-                    aria-label={`Delete ${dataSource.name}`}
-                    onClick={() => setDeleting(dataSource)}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </div>
+                {/* Admins and whoever added it (the function checks it too). */}
+                {dataSource.can_manage && (
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label={`Read the structure of ${dataSource.name} again`}
+                      title="Refresh structure"
+                      disabled={refreshStructure.isPending}
+                      onClick={() => refreshStructure.mutate(dataSource)}
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${
+                          refreshStructure.isPending && refreshStructure.variables?.id === dataSource.id ? "animate-spin" : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label={`Edit ${dataSource.name}`}
+                      onClick={() => onEdit(dataSource)}
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 hover:text-destructive"
+                      aria-label={`Delete ${dataSource.name}`}
+                      onClick={() => setDeleting(dataSource)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
 
               <p className="smalltext text-muted-foreground font-mono break-all">

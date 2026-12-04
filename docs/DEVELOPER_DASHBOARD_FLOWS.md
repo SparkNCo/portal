@@ -43,6 +43,14 @@ Same as the client dashboard: fetches the number of unanswered decisions per iss
 
 ---
 
+## Roadmap
+
+Above the tickets, the **Projects Timeline** (`components/developer/developer-roadmap.tsx`; the same `RoadmapTimeline` as Monitor, which developers don't have). It starts minimized, only fetches once opened, and whether it's open is kept per user (`user_layout`, `developer:roadmap`).
+
+Clicking a project, a release or a cycle of either **filters the page's own tickets** by it, on top of the search and the other filters: no second list. A release or a cycle also scrolls smoothly down to them (`lib/smooth-scroll.ts`); a whole project doesn't, since that click opens its releases. A chip next to Refresh names it and clears it, also with the roadmap minimized; switching initiative drops it. All of the selection's tickets are loaded (`useRoadmapIssues`, `hooks/use-roadmap-issues.ts`), and like the rest of the list only the open ones show (not Approved or Done).
+
+---
+
 ## Policy Approval Modal
 
 When the dashboard loads, it checks whether the developer has agreed to the company policies via `GET /agreePolicies/check?user_id={id}`. If the response returns `approved: false`, a **blocking modal** appears immediately over the dashboard.
@@ -143,7 +151,7 @@ The card title changes dynamically:
 
 Clicking any issue card opens the **Issue Detail Modal** with up to six tabs: Description, Chat, Tests, Clarifications, Design, and Demo (Design is hidden for Bug issues; Demo shows for both). See `app/docs/FEATURES_FLOWS.md` for the full interaction flows inside the modal.
 
-### Row 3 — Ask about this project (full width)
+### Row 3 — Ask your app anything (full width)
 
 **Source:** `components/dashboard/ask-project.tsx`
 
@@ -160,7 +168,7 @@ User lands on /{slug}/developer
           │
           ├── AuthGate checks Supabase session → if invalid, redirect to /
           │
-          ├── Sidebar renders with developer nav (Developer, Build, Bugs, Demos, Chat, Documents)
+          ├── Sidebar renders with developer nav (Developer, Build, Demos, Chat, Documents)
           │
           ├── profile.assignment_id[] resolved
           │     → projects list built [ { clientName, slug }, ... ]
@@ -219,11 +227,11 @@ allIssues (merged, Done removed, sorted by question count)
 | `app/[slug]/(portal)/dashboard/page.tsx` | Exports `fetchIssues` reused by the developer dashboard |
 | `components/developer/quick-links.tsx` | Quick Links card with Airtable form links |
 | `components/developer/tool-shortcuts.tsx` | Tool Shortcuts card (JumpCloud, PostHog, GitHub) |
-| `components/dashboard/ask-project.tsx` | "Ask about this project" panel at the bottom (global query, `ASK_FLOWS.md`) |
+| `components/dashboard/ask-project.tsx` | "Ask your app anything" panel at the bottom (global query, `ASK_FLOWS.md`) |
 | `components/client/priority-tasks.tsx` | Issue list with filter, sort, and search |
 | `components/client/issue-detail-modal.tsx` | Issue detail modal — Description / Chat / Tests / Clarifications / Design / Demo |
 | `components/client/issue-cards.tsx` | Individual issue card and list row rendering |
 | `components/ui/PolicyApprovalModal.tsx` | Blocking policy agreement modal shown on first access |
 | `context/UserContext.tsx` | Provides `profile` including `assignment_id[]` |
 
-> The developer sidebar also has **Build**, **Bugs**, **Demos** and **Documents** (`/{slug}/build`, `/{slug}/bugs`, `/{slug}/demos`, `/{slug}/documents`) — each scoped to the initiative in the URL. See `app/docs/BUILD_AND_BUGS_FLOWS.md` and `app/docs/DEMOS_FLOWS.md`.
+> The developer sidebar also has **Build**, **Demos** and **Documents** (`/{slug}/build`, `/{slug}/demos`, `/{slug}/documents`) — each scoped to the initiative in the URL. See `app/docs/BUILD_AND_BUGS_FLOWS.md` and `app/docs/DEMOS_FLOWS.md`.

@@ -13,6 +13,28 @@ The URL follows the pattern `/{clientName}/monitor`.
 
 ---
 
+## Release cards
+
+At the top of Monitor, and on the Developer Dashboard above the roadmap (`components/roadmap/release-cards.tsx`): one card per **release number**, the number milestone titles start with, two to four numbers with dots ("2.1: MCP Auth" → 2.1; `releaseNumber`, `lib/releases.ts`), whatever their project, left to right by target date (the latest one when a number has several; undated last). About five fit the row; more scroll sideways. The row starts scrolled to the next upcoming release, so past ones (released or past due) are to its left, newest first as you scroll back. When its milestones have different dates, an orange "!" shows next to the card's date. Hovering the card shows a tooltip (theme colors, 16px) with each milestone's project and date, headed by "Dates differ, latest shown" when they don't agree.
+
+The status colors the whole card (background and border); its text is gray and in italics.
+
+| Target date | All its tickets Approved or Done | Card |
+|---|---|---|
+| Past | Yes (or no tickets) | Released, plain card (left of the start) |
+| Past | No | Past due, red card (left of the start) |
+| The next upcoming one | Yes | Ready to deploy, green card |
+| The next upcoming one | No (or no tickets) | In progress, yellow card |
+| Later, or none | Either | Planned, plain card |
+
+Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
+
+**Admins and Spark & Co developers** (not the ones a customer added, `developerType: "internal"`, nor clients) also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project (no link to Linear or Jira: nobody gets one, so no role check is needed); not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
+
+Creating a ticket (Request a Feature, Report a Bug, Bulk Import) in a release without a number asks first (`components/shared/release-number-warning.tsx`): Go back, or Create anyway.
+
+---
+
 ## Data loaded on mount
 
 Three independent queries fire when the page mounts:
@@ -67,7 +89,7 @@ A second, distinct use of the same `roadmap` function — fetches the *real, com
 
 ## Page Layout
 
-The page renders four stacked sections. Every one of them is individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (see "Pinned panels" below):
+The page renders four stacked sections. Every one of them is individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below):
 
 ```
 ┌───────────────────────┬───────────────────────┐
@@ -159,15 +181,15 @@ This section was rebuilt around Linear **cycles** (sprints), not calendar months
 
 ### Cycle-column navigation
 
-The timeline's x-axis is a window of **5 cycles** at a time (2 before + the active one + 2 after), pooled from every project's shared team cycle list (deduped by `id`, sorted chronologically) and fetched from `roadmap.cycles` (see "Data loaded on mount" above). It defaults to centering on whichever cycle has `isActive: true` (or the most recent one if none is active). Left/right arrows ("Show earlier/later cycles") slide this 5-wide window across the full cycle history — they don't jump by year, and there's no concept of "the current year." Each column header shows the cycle number (`#N`) or name, with a tooltip on hover showing its actual date range; the active cycle is highlighted.
+The timeline's x-axis is a window of **5 cycles** at a time (2 before + the active one + 2 after), pooled from every project's shared team cycle list (deduped by `id`, sorted chronologically) and fetched from `roadmap.cycles` (see "Data loaded on mount" above). It defaults to centering on whichever cycle has `isActive: true` (or the most recent one if none is active). Left/right arrows ("Show earlier/later cycles") slide this 5-wide window across the full cycle history — they don't jump by year, and there's no concept of "the current year." Each column header shows "Cycle N" (or the sprint's own name) over its dates; the active cycle's name is orange, with an "In progress" tag under its dates.
 
 ### Project rows
 
-Milestones are grouped by `projectName`. Each group renders as a **ProjectRow** with a header (project name, milestone count, Expand/Collapse toggle) and a row of cells — one per visible cycle column. A project with zero milestones still gets a row (backed by a placeholder milestone) so it isn't silently missing from the timeline.
+The UI calls milestones **"Releases"**; the code, the API and Linear keep the name milestone. Milestones are grouped by `projectName`. Each group renders as a **ProjectRow** with a header (project name, one neutral bar per cycle the project has tickets in, with or without releases, Expand/Collapse toggle) and a row of cells — one per visible cycle column. A project with zero milestones still gets a row (backed by a placeholder milestone) so it isn't silently missing from the timeline.
 
-#### Collapsed view — `ProjectSummaryBar`
+#### The project's own bars — `ProjectCycleBars`
 
-When collapsed (the default), each cycle cell is highlighted if **any** of the project's milestones have an issue that belongs to that cycle — determined by real cycle membership (`issue.cycle.id`) pulled from the milestone's own issue list, not by comparing date ranges (many milestones have no `targetDate` at all, so date math isn't reliable here). Hovering a highlighted cell shows a tooltip listing which milestone(s) fall in that cycle and their status. Clicking a cell opens the cycle drill-down panel (see below) scoped to the whole project.
+Every project row, open or not and with or without releases, has one bar per cycle it has tickets in (canceled ones don't count): gray, lighter for the current cycle, shorter than the column, and a bit taller and wider than the releases' own bars. Only the project's title has the light background. They come from `GET /roadmap?projectCycles={ids}&cycles={ids}` (`useProjectCycles`, `hooks/use-project-cycles.ts`), asked for the cycles on screen and apart from the rest, so if it fails the timeline just shows without them. Clicking one opens the project's tickets in that cycle; the rest of the row opens the whole project. There's no release count on the row.
 
 #### Expanded view — `MilestoneRow`
 
@@ -188,11 +210,11 @@ Clicking any cycle cell (project-level or milestone-level) opens a panel below t
 
 - **Pagination:** "Load more issues" appends the next page via the cursor Linear returns (`pageInfo.endCursor`/`hasNextPage`).
 - **Search + filters:** a text search (title or identifier) plus status and priority pill filters, all client-side over whatever's currently loaded — options are derived from the loaded issues themselves, so only statuses/priorities actually present in this cycle show up as filter buttons.
-- **Issue cards** show identifier, type icon (from labels), priority badge, title, estimate, status badge, other labels, assignee, due date, and completed date.
+- **Same panel as the Developer page** (`PriorityTasks`, `components/client/priority-tasks.tsx`): grid, board or list (remembered in the browser), search, filters and "View all" (kept per user). Cards also show the due and completed dates (`showDates`).
 
 ### Opening an issue from the timeline
 
-Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). A **pencil/edit button** on each card (new alongside the drill-down rework) opens `EditIssueModal` directly instead, and on save invalidates the `["roadmap", slug]` query so the timeline reflects the change.
+Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). The **pencil** in that modal (cards have none; who sees it: `FEATURES_FLOWS.md`, Roles) opens `EditIssueModal`, and on save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
 
 ---
 
@@ -210,7 +232,7 @@ The response contains two arrays:
 
 ### Filter bar
 
-Three controls let the user narrow the data:
+Under the title ("Cycle & Issue Metrics") and its subtitle, a panel holds the controls that narrow both charts:
 
 | Control | What it does |
 |---|---|

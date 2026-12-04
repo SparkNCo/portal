@@ -5,6 +5,7 @@
 //   cycles(projectNodes)   → { nodes, pageInfo }
 //   *Issues(...)           → { nodes, pageInfo }
 import { TicketError, type TicketCustomer } from "../errors.ts";
+import { countReleaseTickets, mayBeRelease, type OtherMilestone, type ReleaseMilestone } from "../releases.ts";
 import { linearRequest } from "./client.ts";
 import {
   CYCLE_ISSUES_QUERY,
@@ -13,6 +14,10 @@ import {
   PROJECT_ISSUES_QUERY,
   PROJECT_TEAM_QUERY,
   PROJECTS_QUERY,
+  PROJECT_CYCLES_QUERY,
+  RELEASES_QUERY,
+  RELEASE_TICKETS_QUERY,
+  MILESTONES_ISSUES_QUERY,
   TEAM_CYCLES_QUERY,
 } from "./roadmapQueries.ts";
 
@@ -70,6 +75,30 @@ export function linearRoadmap(customer: TicketCustomer | null) {
       return cyclesData?.team?.cycles ?? EMPTY_PAGE;
     },
 
+    // { projectId: ids of the given cycles it has tickets in }. Canceled
+    // tickets aren't work, so they don't count.
+    async projectCycles(projectIds: string[], cycleIds: string[]) {
+      const found: Record<string, Set<string>> = {};
+      let after: string | null = null;
+      do {
+        const data = await linearRequest(PROJECT_CYCLES_QUERY, {
+          filter: {
+            project: { id: { in: projectIds } },
+            cycle: { id: { in: cycleIds } },
+            state: { type: { neq: "canceled" } },
+          },
+          after,
+        });
+        for (const issue of data?.issues?.nodes ?? []) {
+          if (issue.project?.id && issue.cycle?.id) {
+            (found[issue.project.id] ??= new Set()).add(issue.cycle.id);
+          }
+        }
+        after = data?.issues?.pageInfo?.hasNextPage ? data.issues.pageInfo.endCursor : null;
+      } while (after);
+      return Object.fromEntries(Object.entries(found).map(([id, cycles]) => [id, [...cycles]]));
+    },
+
     // A cycle clicked: its issues, optionally narrowed to a project and/or milestone.
     async cycleIssues(cycleId: string, after: string | null, projectId: string | null, milestoneId: string | null) {
       const filter: Record<string, unknown> = {};
@@ -77,6 +106,60 @@ export function linearRoadmap(customer: TicketCustomer | null) {
       if (milestoneId) filter.projectMilestone = { id: { eq: milestoneId } };
       const data = await linearRequest(CYCLE_ISSUES_QUERY, { cycleId, after, filter: Object.keys(filter).length ? filter : null });
       return data?.cycle?.issues ?? EMPTY_PAGE;
+    },
+
+    // The milestones that start with a number, in every project, with how many
+    // tickets they have and how many are finished (the release cards). Apart,
+    // the rest of them in projects that aren't over (the warning for admins).
+    async releases(): Promise<{ releases: ReleaseMilestone[]; others: OtherMilestone[] }> {
+      const others: OtherMilestone[] = [];
+      const milestones: Omit<ReleaseMilestone, "total" | "closed">[] = [];
+      let after: string | null = null;
+      do {
+        const data = await linearRequest(RELEASES_QUERY, { initiativeId: initiativeId(), after });
+        const projects = data?.initiative?.projects;
+        for (const project of projects?.nodes ?? []) {
+          const finished =
+            project.status?.name === COMPLETED_STATUS || ["completed", "canceled"].includes(project.status?.type);
+          for (const m of project.projectMilestones?.nodes ?? []) {
+            const base = { id: m.id, name: m.name, projectName: project.name, url: project.url ?? null, finished };
+            if (mayBeRelease(m.name)) {
+              milestones.push({ ...base, targetDate: m.targetDate ?? null });
+            } else if (!finished) {
+              others.push(base);
+            }
+          }
+        }
+        after = projects?.pageInfo?.hasNextPage ? projects.pageInfo.endCursor : null;
+      } while (after);
+      if (milestones.length === 0) return { releases: [], others };
+
+      const tickets: { milestoneId: string; state: string; canceled: boolean }[] = [];
+      do {
+        const data = await linearRequest(RELEASE_TICKETS_QUERY, {
+          filter: { projectMilestone: { id: { in: milestones.map((m) => m.id) } } },
+          after,
+        });
+        for (const issue of data?.issues?.nodes ?? []) {
+          if (issue.trashed || !issue.projectMilestone?.id) continue;
+          tickets.push({
+            milestoneId: issue.projectMilestone.id,
+            state: issue.state?.name ?? "",
+            canceled: ["canceled", "duplicate"].includes(issue.state?.type),
+          });
+        }
+        after = data?.issues?.pageInfo?.hasNextPage ? data.issues.pageInfo.endCursor : null;
+      } while (after);
+      return { releases: countReleaseTickets(milestones, tickets), others };
+    },
+
+    // A release clicked: the tickets of all its milestones.
+    async milestonesIssues(milestoneIds: string[], after: string | null) {
+      const data = await linearRequest(MILESTONES_ISSUES_QUERY, {
+        filter: { projectMilestone: { id: { in: milestoneIds } } },
+        after,
+      });
+      return data?.issues ?? EMPTY_PAGE;
     },
 
     // A milestone clicked (no cycle): every issue in it.

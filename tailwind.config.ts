@@ -121,6 +121,12 @@ const config = {
             height: "0",
           },
         },
+        // Down and back, fading in on the way: the Dashboard's "View your
+        // dashboard" arrows, saying there's more below.
+        "nudge-down": {
+          "0%, 100%": { transform: "translateY(0)", opacity: "0.35" },
+          "50%": { transform: "translateY(4px)", opacity: "1" },
+        },
         // A bar sliding across its track, for waits with no known length.
         "progress-slide": {
           from: { transform: "translateX(-100%)" },
@@ -131,6 +137,7 @@ const config = {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "progress-slide": "progress-slide 1.2s ease-in-out infinite",
+        "nudge-down": "nudge-down 1.6s ease-in-out infinite",
       },
     },
   },

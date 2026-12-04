@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,23 +35,39 @@ export function TitleContinueRow({
   // The rest of the form's text (description, steps…), searched with the title.
   searchText?: string;
 }) {
+  // Generated (here and below): Build has both forms on the same page.
+  const titleId = useId();
+  const [searchingSimilar, setSearchingSimilar] = useState(false);
   return (
     <div className="space-y-2">
-      {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} kind={kind} />}
+      {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} kind={kind} onSearchingChange={setSearchingSimilar} />}
       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
         <div className="flex-1 space-y-1.5">
-          <Label htmlFor="issue-title" className="smalltext">Title</Label>
-          <Input
-            id="issue-title"
-            placeholder="Brief summary..."
-            value={title}
-            onChange={(e) => onTitleChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !detailsRevealed && title.trim()) onContinue();
-            }}
-            className="bg-card border-0 text-card-foreground placeholder:text-card-foreground/40"
-            autoComplete="off"
-          />
+          <Label htmlFor={titleId} className="smalltext">Title</Label>
+          <div className="relative">
+            <Input
+              id={titleId}
+              placeholder="Brief summary..."
+              value={title}
+              onChange={(e) => onTitleChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !detailsRevealed && title.trim()) onContinue();
+              }}
+              className="bg-card border-0 pr-9 text-card-foreground placeholder:text-card-foreground/40"
+              autoComplete="off"
+            />
+            {searchingSimilar && (
+              <span
+                title="Looking for similar tickets…"
+                className="absolute inset-y-0 right-3 z-10 flex items-center"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+              </span>
+            )}
+            <span role="status" className="sr-only">
+              {searchingSimilar ? "Looking for similar tickets…" : ""}
+            </span>
+          </div>
         </div>
         {!detailsRevealed && (
           <Button
@@ -78,9 +94,10 @@ export function ProjectField({
   onValueChange: (value: string) => void;
   required?: boolean;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="issue-project" className="smalltext">
+      <Label htmlFor={id} className="smalltext">
         Project
         {!required && (
           <>
@@ -90,7 +107,7 @@ export function ProjectField({
         )}
       </Label>
       <ProjectSelect
-        id="issue-project"
+        id={id}
         projects={projects}
         value={value}
         onValueChange={onValueChange}
@@ -105,22 +122,29 @@ export function MilestoneField({
   milestones,
   value,
   onValueChange,
+  loading,
+  failed,
 }: {
   milestones: { id: string; name: string; targetDate: string | null }[];
   value: string;
   onValueChange: (value: string) => void;
+  loading?: boolean;
+  failed?: boolean;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="issue-milestone" className="smalltext">
-        Milestone{" "}
+      <Label htmlFor={id} className="smalltext">
+        Release{" "}
         <span className="text-muted-foreground font-normal">(optional)</span>
       </Label>
       <MilestoneSelect
-        id="issue-milestone"
+        id={id}
         milestones={milestones}
         value={value}
         onValueChange={onValueChange}
+        loading={loading}
+        failed={failed}
       />
     </div>
   );
@@ -133,10 +157,11 @@ export function PriorityField({
   value: string;
   onValueChange: (value: string) => void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="issue-priority" className="smalltext">Priority</Label>
-      <PrioritySelect id="issue-priority" value={value} onValueChange={onValueChange} />
+      <Label htmlFor={id} className="smalltext">Priority</Label>
+      <PrioritySelect id={id} value={value} onValueChange={onValueChange} />
     </div>
   );
 }
@@ -145,22 +170,50 @@ export function SubmitButton({
   onClick,
   disabled,
   pending,
+  pendingLabel = "Submitting…",
   label,
+  hint,
+  error,
 }: {
   onClick: () => void;
   disabled: boolean;
   pending: boolean;
+  pendingLabel?: string;
   label: string;
+  /** What's missing to be able to submit. */
+  hint?: string | null;
+  /** Why the last try failed (what was typed is kept). */
+  error?: string | null;
 }) {
+  const hintId = useId();
   return (
-    <div className="flex justify-end">
-      <Button
-        onClick={onClick}
-        disabled={disabled}
-        className="bg-primary text-primary-foreground hover:bg-primary/90"
-      >
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : label}
-      </Button>
+    <div className="space-y-2">
+      {error && !pending && (
+        <p role="alert" className="smalltext text-red-400 break-words">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+        {hint && !pending && (
+          <p id={hintId} className="smalltext text-muted-foreground">
+            {hint}
+          </p>
+        )}
+        <Button
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          aria-busy={pending}
+          aria-describedby={hint && !pending ? hintId : undefined}
+          className="bg-primary text-primary-foreground hover:bg-primary/90"
+        >
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {pending ? pendingLabel : label}
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {pending ? "Submitting…" : ""}
+      </p>
     </div>
   );
 }

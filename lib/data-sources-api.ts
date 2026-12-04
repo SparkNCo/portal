@@ -1,8 +1,10 @@
 import { supabase } from "@/lib/supabase-client";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
 
-// Calls to the `data-sources` edge function (Query, SPA-488). It's admins
-// only and checks that from the session token, so every call sends it.
+// Calls to the `data-sources` edge function (Query, SPA-488). Everyone who can
+// open the client's pages lists and adds connections; editing, deleting and
+// refreshing one is for admins and whoever added it. The function checks that
+// from the session token, so every call sends it.
 
 const BASE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/data-sources`;
 
@@ -49,9 +51,27 @@ export type DataSource = {
   schema_path: string | null;
   schema_refreshed_at: string | null;
   schema_error: string | null;
+  // Who added it (null for older ones, or if that user was removed).
+  created_by: string | null;
   created_at: string;
   updated_at: string;
+  // Whether the caller may edit, delete and refresh it (admins, and whoever
+  // added it). Only in the list.
+  can_manage?: boolean;
 };
+
+// What asking a question needs to know of a connection.
+export type QueryConnection = Pick<DataSource, "id" | "name" | "type"> & {
+  // Its structure was read and the last read didn't fail: the AI writes from it.
+  askable: boolean;
+};
+
+export const toQueryConnection = (d: DataSource): QueryConnection => ({
+  id: d.id,
+  name: d.name,
+  type: d.type,
+  askable: !!d.schema_path && !d.schema_error,
+});
 
 // A connection's structure as last read (supabase/functions/data-sources/introspect.ts).
 export type DatabaseStructure = {
@@ -91,14 +111,16 @@ export async function listDataSources(slug: string): Promise<DataSource[]> {
 
 // Null if the database answered; otherwise why it didn't. With `id`, tests
 // that saved connection — an empty password then means its stored one.
+// `slug`: the client a new connection is for.
 export async function testDataSourceConnection(
+  slug: string,
   details: ConnectionDetails,
   id?: string,
 ): Promise<string | null> {
   const res = await fetch(`${BASE_URL}/test`, {
     method: "POST",
     headers: await authHeaders(),
-    body: JSON.stringify(id ? { ...details, id } : details),
+    body: JSON.stringify(id ? { ...details, id } : { ...details, slug }),
   });
   if (!res.ok) throw await errorFrom(res, "Couldn't test the connection");
   const body = (await res.json()) as { ok: boolean; error?: string };

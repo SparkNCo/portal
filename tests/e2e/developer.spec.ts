@@ -139,10 +139,12 @@ test.describe('Developer — panels', () => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
 
-    // The feature panel is the only issue form on Build.
-    await page.locator('#issue-title').first().fill('qzxv unmatched gibberish title 48213');
+    const form = page.getByRole('tabpanel', { name: 'Request a Feature' });
+    await form.getByLabel('Title', { exact: true }).fill('qzxv unmatched gibberish title 48213');
+    await expect(form.getByTitle('Looking for similar tickets…')).toBeVisible();
     // Searches 1s after typing stops (title and description).
-    await expect(page.getByText('No similar tickets found')).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByText('No similar tickets found')).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByTitle('Looking for similar tickets…')).toHaveCount(0);
   });
 
   // Only opens and switches the forms — never adds a version.
@@ -246,15 +248,49 @@ test.describe('Developer — panels', () => {
     });
   }
 
-  test('Build and Bugs have no Pin to Dashboard buttons', async ({ page }) => {
+  // Opens and minimizes the roadmap (kept per user), leaving it minimized.
+  test('the roadmap starts minimized and filters the tickets below by what is clicked', async ({ page }) => {
+    await expect(page.getByRole('link', { name: 'Monitor' })).toHaveCount(0);
+    const minimize = page.getByRole('button', { name: 'Minimize roadmap' });
+    const show = page.getByRole('button', { name: /^Projects Timeline/ });
+    await expect(show.or(minimize)).toBeVisible({ timeout: 20_000 });
+    if (await show.isVisible()) await show.click();
+
+    const project = page.getByRole('button', { name: /^(Expand .+|Show .+ tickets)$/ }).first();
+    await project.waitFor({ timeout: 20_000 });
+    await project.click();
+    const clear = page.getByRole('button', { name: /^Clear roadmap filter: / });
+    await expect(clear).toBeVisible();
+    // Its tickets are the page's own list, not a second one.
+    await expect(page.getByRole('button', { name: 'Close cycle details' })).toHaveCount(0);
+
+    await minimize.click();
+    await expect(show).toBeVisible();
+    await expect(clear).toBeVisible();
+    await clear.click();
+    await expect(clear).toHaveCount(0);
+  });
+
+  test('Build has no Pin to Dashboard buttons', async ({ page }) => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Refinement').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Unscheduled').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
+  });
 
-    await page.getByRole('link', { name: 'Bugs' }).click();
-    await expect(page.getByRole('heading', { name: 'Bugs', level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
+  // Read-only: no form is submitted.
+  test('Bugs is part of Build: both forms, the Bugs row first and one search for every panel', async ({ page }) => {
+    await expect(page.getByRole('link', { name: 'Bugs', exact: true })).toHaveCount(0);
+    const slug = new URL(page.url()).pathname.split('/')[1];
+    // Old links keep working, with their query string.
+    await page.goto(`/${slug}/bugs?from=e2e`);
+    await expect(page).toHaveURL(new RegExp(`/${slug}/build\\?from=e2e$`), { timeout: 20_000 });
+
+    await expect(page.getByRole('tab', { name: 'Request a Feature' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('tab', { name: 'Report a Bug' })).toBeVisible();
+    const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Clarification Needed)$/ });
+    await expect(panelTitles).toHaveText(['Bugs', 'Clarification Needed'], { timeout: 15_000 });
+    await expect(page.getByPlaceholder('Search by title or code...')).toHaveCount(1);
   });
 
   // ── Chat panel ─────────────────────────────────────────────────────────────

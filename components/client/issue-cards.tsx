@@ -6,7 +6,6 @@ import {
   Bug,
   Lightbulb,
   Mail,
-  Pencil,
   RefreshCw,
   type LucideIcon,
 } from "lucide-react";
@@ -137,7 +136,6 @@ const PRIORITY_TEXT_COLORS: Record<Issue["priorityLabel"], string> = {
 export function IssueCard({
   issue,
   onOpen,
-  onEdit,
   dueDate,
   completedAt,
   hasUpdate,
@@ -147,9 +145,6 @@ export function IssueCard({
 }: {
   readonly issue: Issue;
   readonly onOpen: () => void;
-  // Roadmap's cards need a quick-edit shortcut Bugs doesn't — omitted (no
-  // button rendered) wherever the caller doesn't pass it.
-  readonly onEdit?: () => void;
   /** Only the status and cycle plates — no estimate or label pills (e.g. the board view). */
   readonly statusAndCycleOnly?: boolean;
   readonly dueDate?: string | null;
@@ -194,22 +189,6 @@ export function IssueCard({
         aria-label={issue.title}
       />
 
-      {onEdit && (
-        <button
-          type="button"
-          className={cn(
-            "absolute top-2 right-2 z-10 p-1.5 rounded-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
-            lightCard ? "light-card-chip" : "hover:bg-secondary",
-          )}
-          onClick={(e) => {
-            e.stopPropagation();
-            onEdit();
-          }}
-          aria-label="Edit ticket"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-      )}
       <div className="flex flex-1 flex-col p-4 pl-5">
         <div className="flex items-center gap-1.5 mb-2">
           {typeIcon && (

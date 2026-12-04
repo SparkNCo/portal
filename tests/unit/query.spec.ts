@@ -10,6 +10,7 @@ import { buildSqlServerStructure, checkValues, sqlServerType } from '../../supab
 import { buildMysqlStructure, enumValues } from '../../supabase/functions/data-sources/mysqlStructure';
 import { readStructure } from '../../supabase/functions/data-sources/introspect';
 import { checkSql } from '../../supabase/functions/query/checkSql';
+import { applyEdits, MAX_SQL_LENGTH, toStoredQueries } from '../../supabase/functions/query/historyEntry';
 import { buildColumnsPrompt, buildPrompt, cleanColumns, cleanPlan, describeStructure, MAX_ROWS } from '../../supabase/functions/query/describeStructure';
 import { combineAnswers } from '../../supabase/functions/query/combineAnswers';
 
@@ -180,14 +181,74 @@ test.describe('checkSql', () => {
   });
 
   test('refuses anything else', () => {
-    expect(checkSql('')).toEqual({ error: 'No query was generated.' });
+    expect(checkSql('')).toEqual({ error: "There's no SQL to run." });
     expect(checkSql('select 1; drop table orders')).toEqual({
-      error: "The generated SQL has more than one statement, so it wasn't run.",
+      error: "The SQL has more than one statement, so it wasn't run.",
     });
     expect(checkSql('delete from public.orders')).toEqual({
-      error: "The generated SQL isn't a SELECT query, so it wasn't run.",
+      error: "The SQL isn't a SELECT query, so it wasn't run.",
     });
-    expect(checkSql('selection from x')).toEqual({ error: "The generated SQL isn't a SELECT query, so it wasn't run." });
+    expect(checkSql('selection from x')).toEqual({ error: "The SQL isn't a SELECT query, so it wasn't run." });
+  });
+});
+
+test.describe('checkSql, SQL edited by hand', () => {
+  test("doesn't reach beyond the tables: files, other servers, other sessions", () => {
+    for (const sql of [
+      "select * from t into outfile '/tmp/x'",
+      "select load_file('/etc/passwd')",
+      "select pg_read_file('x')",
+      "select * from dblink_connect('host=x')",
+      'select pg_terminate_backend(1)',
+      'select /*!50000 1 */ 1',
+    ]) {
+      expect(checkSql(sql), sql).toHaveProperty('error');
+    }
+    expect(checkSql('select profile, outfiles from t /* note */')).toHaveProperty('sql');
+  });
+
+  test('a long run of semicolons is dropped quickly', () => {
+    expect(checkSql(`select 1${'; '.repeat(10_000)}`)).toEqual({ sql: 'select 1' });
+  });
+});
+
+test.describe('past queries', () => {
+  const answers = [
+    { dataSourceId: 'a', dataSourceName: 'Shop', explanation: 'x', sql: 'select 1', rows: [['secret'], ['data']] },
+    { dataSourceId: 'b', dataSourceName: 'CRM', explanation: 'No such table', sql: '', error: 'No such table', unanswerable: true },
+    { dataSourceId: 'c', dataSourceName: 'Logs', sql: 'select 2', error: 'invalid input: "secret"' },
+  ];
+
+  test('keeps the SQL and how many rows, never the rows or the errors', () => {
+    const stored = toStoredQueries(answers, ['a']);
+    expect(stored.map((q) => [q.status, q.rowCount, q.edited])).toEqual([
+      ['ok', 2, true],
+      ['unanswerable', null, false],
+      ['failed', null, false],
+    ]);
+    expect(JSON.stringify(stored)).not.toContain('secret');
+  });
+
+  test('edited SQL replaces the stored one, and only then counts as a change', () => {
+    const stored = toStoredQueries(answers);
+    expect(applyEdits(stored, undefined)).toEqual({ queries: stored, changedIds: [] });
+    expect(applyEdits(stored, { a: ' select 1; ' })).toEqual({ queries: stored, changedIds: [] });
+
+    const edited = applyEdits(stored, { a: 'select 9;' });
+    if ('error' in edited) throw new Error(edited.error);
+    expect(edited.changedIds).toEqual(['a']);
+    expect(edited.queries[0]).toMatchObject({ sql: 'select 9', explanation: '', edited: true });
+    expect(edited.queries.slice(1)).toEqual(stored.slice(1));
+    // SQL written for one the AI couldn't answer.
+    expect(applyEdits(stored, { b: 'select 3' })).toMatchObject({ changedIds: ['b'] });
+  });
+
+  test("refuses SQL that's empty, too long or for another connection", () => {
+    const stored = toStoredQueries(answers);
+    expect(applyEdits(stored, { z: 'select 1' })).toHaveProperty('error');
+    expect(applyEdits(stored, { a: '  ' })).toHaveProperty('error');
+    expect(applyEdits(stored, { a: 'x'.repeat(MAX_SQL_LENGTH + 1) })).toHaveProperty('error');
+    expect(applyEdits(stored, ['select 1'])).toHaveProperty('error');
   });
 });
 

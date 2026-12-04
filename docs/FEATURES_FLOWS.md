@@ -14,6 +14,8 @@ Reference for how the main customer-developer collaboration flows work end to en
 
 These permissions are derived from `profile.role` (UserContext) and evaluated as `canAnswer` (customer/stakeholder) and `canAsk` (developer/admin) inside `IssueDetailModal`.
 
+**Editing a ticket (the pencil):** the same rule wherever `IssueDetailModal` opens (Build, Dashboard, Developer, Demos, Roadmap, Monitor, Ask your app anything, similar-ticket warnings, deep links): admins and developers always see it; customers and stakeholders only while the ticket is open (not Done, Approved or Canceled). It opens `EditIssueModal` (`components/build/edit-issue-modal.tsx`) over the ticket, from the ticket modal itself on every page (`canEditTicket`, `editingHere`); pages don't open it. **Cancel** or **Save** goes back to the ticket, which shows what was saved right away (title, description; priority and status as they're picked) through `onChanged`, while every ticket list (Build, Dashboard, Developer, Roadmap, Demos) refetches.
+
 ---
 
 ## 1. Create a Feature Request
@@ -33,7 +35,7 @@ These permissions are derived from `profile.role` (UserContext) and evaluated as
 6. The issue is created in Linear and returns an identifier (e.g. `SPA-42`).
 7. A success toast shows the identifier. The dialog closes and resets.
 
-> The same flow applies to **Bug Report** and **UAT Test Case** types — only the form fields differ. **Milestone** goes through a separate `POST /issues/milestone` endpoint and requires a project to be selected first. **Project** goes through its own `POST /issues/project` endpoint — see section below.
+> The same flow applies to **Bug Report** and **UAT Test Case** types — only the form fields differ. **Release** (a Linear milestone) goes through a separate `POST /issues/milestone` endpoint and requires a project to be selected first. **Project** goes through its own `POST /issues/project` endpoint — see section below.
 
 **How the Project dropdown gets populated:** `CreateIssue` calls `GET /issues/projects?slug={slug}`, which reads the `linear_projects` array from `portal.customers` and fetches their names from Linear. This means the dropdown always reflects `customers.linear_projects` as the source of truth — including any projects created via the portal.
 
@@ -473,14 +475,14 @@ Shown as a non-blocking "Similar existing tickets" hint under the title field wh
 ### Frontend behavior
 
 1. Nothing happens until the typed title reaches `MIN_QUERY_LENGTH` (7 characters) — too little text isn't meaningful to embed.
-2. After a **3 second debounce** (`DEBOUNCE_MS`) with no further typing, `GET /issues/similar?slug={slug}&q={title}&kind={bug|feature}` fires.
+2. After a **1 second debounce** (`DEBOUNCE_MS`) with no further typing (title or description; a small loader in the title's input shows from typing until it's done), `GET /issues/similar?slug={slug}&q={title}&kind={bug|feature}` fires.
 3. Results are filtered server-side (see "Similarity thresholds" below) — the frontend just renders whatever comes back, it no longer applies its own cutoff.
-4. Up to 3 matches render as `IssueCard`s (fetching each match's full issue via `GET /issues/by-id` for ticket code/labels). Clicking one opens `EditIssueModal` instead of continuing to create a new ticket.
+4. Up to 3 matches render as one-line rows (fetching each match's full issue via `GET /issues/by-id` for its code and status). Clicking one opens the ticket's regular detail modal. With none: "No similar tickets found". If the search fails, answers something unexpected or takes over 10 seconds (`SEARCH_TIMEOUT_MS`): "Couldn't check for similar tickets. You can still submit." with **Try again**.
 5. `kind` scopes matches to the same panel — a Bug Report never surfaces a Feature Request as "similar" or vice versa.
 
 ### Backend — `supabase/functions/issues/similar` (routed inside `issues/index.ts`)
 
-`handleGetSimilarIssues` (`supabase/functions/issues/updateIsste.ts`) resolves `slug` (clientName) to the customer's real `linear_slug` via `resolveLinearSlug("portal", slug)` (`supabase/functions/utils/slug.ts` — see "`clientName` vs `linear_slug`" in `PORTAL_DOCS.md` §1), then calls `queryTopIssueMatches(linearSlug, q, 3, kind)` (`supabase/functions/lib/vector.ts`).
+`handleGetSimilarIssues` (`supabase/functions/issues/updateIsste.ts`) resolves `slug` (clientName) to the customer's real `linear_slug` via `resolveLinearSlug("portal", slug)` (`supabase/functions/utils/slug.ts` — see "`clientName` vs `linear_slug`" in `PORTAL_DOCS.md` §1), then calls `queryTopIssueMatches(linearSlug, q, 6, kind)` (`supabase/functions/lib/vector.ts`) and keeps the 3 best that still exist: the stored copies learn of a deletion late, so the matches are checked against Linear or Jira first (`withoutDeletedTickets`, `supabase/functions/lib/similarTickets.ts`). Trashed ones also lose their stored copy; ones the ticket system doesn't return are only hidden. If that check fails or takes over 3 seconds, the matches are shown unchecked. A failed search answers `502`, not an empty list.
 
 ### Vector search (pgvector)
 
@@ -528,7 +530,7 @@ Embeddings are written from three places:
   2. Fetches issues **trashed** (deleted) since that checkpoint — Linear soft-deletes, so a deleted ticket is still queryable via `includeArchived: true`; `trashed` is requested as an output field and filtered in JS (it isn't a filterable `IssueFilter` input). Without this step, a deleted ticket could keep surfacing as a "similar" match forever.
   3. Advances the checkpoint — to `syncStartedAt` when everything pending was processed, or, if the word budget left some behind, only up to the **last processed issue's own `updatedAt`**, so the next run picks up where this one stopped. It's only advanced if every write succeeded, so a failure is retried instead of aging out of the `since` window.
 
-  Worst-case staleness for a deletion is ~1 day (the cron interval) — accepted as a low-stakes tradeoff rather than adding a Linear webhook.
+  Worst-case staleness for a deletion is ~1 day (the cron interval) — accepted as a low-stakes tradeoff rather than adding a Linear webhook. The similar-tickets hint checks its matches itself, so it doesn't show them meanwhile (see above); the global query can.
 
 ### Backfilling embeddings
 
@@ -597,7 +599,7 @@ It stops a loop early if a batch makes no progress (rows that keep failing to em
 | `context/CustomerSlugContext.tsx` | Source of `project_slug` for the Design tab — same slug used across the portal, role-independent |
 | `components/client/demo-tab.tsx` | Demo tab — version picker, upload/embed/select-existing forms (new version + replace-in-place), player, per-version feedback thread |
 | `components/developer/demo-picker.tsx` | `DemoPicker` — search combobox for "Select Existing", shared by the Demo tab and (indirectly) the Demos sidebar page |
-| `components/client/preview-links-banner.tsx` | Renders a customer's admin-set Preview Links at the top of the Demo tab / Demos page — see `app/docs/ADMIN_FLOWS.md` |
+| `components/client/preview-links-banner.tsx` | Renders a customer's admin-set Preview Links as the Demos page's "Test Environments" panel — see `app/docs/ADMIN_FLOWS.md` |
 | `lib/demo-video-utils.ts` | Shared `Demo`/`DemoUser` types, `groupDemosByContent` (dedupe by actual content across issues), `fetchProjectDemos` (issues + demos for a whole project) |
 | `supabase/functions/demo-videos/index.ts` | Router — `GET`/`POST`/`PUT` for demo videos and their comments; routes on `source_demo_id` (attach-existing) vs. `embed_url` (new link) for POST/PUT, and `issue_ids` vs. `issue_id` for GET |
 | `supabase/functions/demo-videos/createDemoVideo.ts` | Adds a new version from an upload, an embed link, or an existing demo (`createDemoVideoFromExisting`, no re-upload) — `getNextVersion` = max + 1 |

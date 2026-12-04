@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { API_HEADERS } from "@/lib/api-headers";
 import { getIssueCode } from "@/lib/utils";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { IssueDetailModal } from "@/components/client/issue-detail-modal";
-import { isClosedIssue, type Issue } from "@/components/client/issues.types";
+import { type Issue } from "@/components/client/issues.types";
 
 type SimilarIssueMatch = {
   id: string;
@@ -25,6 +24,9 @@ const DEBOUNCE_MS = 1000;
 // gte-small reads ~512 tokens; the start of a long description says enough.
 const MAX_QUERY_LENGTH = 1000;
 const MAX_MATCHES = 3;
+// A search that takes longer than this counts as failed, so the loader never
+// spins forever.
+const SEARCH_TIMEOUT_MS = 10_000;
 
 // Client-side safety net only: the backend already drops matches under 0.8
 // (SIMILARITY_THRESHOLD in supabase/functions/issues/updateIsste.ts), so this
@@ -35,19 +37,23 @@ async function fetchSimilarIssues(
   slug: string,
   query: string,
   kind: "bug" | "feature",
+  signal: AbortSignal,
 ): Promise<SimilarIssueMatch[]> {
   const params = new URLSearchParams({ slug, q: query, kind });
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/similar?${params.toString()}`,
-    { headers: API_HEADERS },
+    { headers: API_HEADERS, signal },
   );
-  if (!res.ok) return [];
-  return res.json();
+  // Throws rather than returning none: "couldn't check" isn't "no matches".
+  if (!res.ok) throw new Error("Failed to search similar tickets");
+  const matches: unknown = await res.json();
+  if (!Array.isArray(matches)) throw new Error("Unexpected similar tickets response");
+  return matches as SimilarIssueMatch[];
 }
 
 // The vector match only carries { id, title } metadata — "Edit this instead" needs
 // the full Issue shape EditIssueModal expects, fetched from Linear on demand.
-async function fetchIssueById(id: string): Promise<Issue> {
+export async function fetchIssueById(id: string): Promise<Issue> {
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/by-id?id=${encodeURIComponent(id)}`,
     { headers: API_HEADERS },
@@ -70,6 +76,60 @@ export function plainSearchText(...parts: string[]): string {
     .slice(0, MAX_QUERY_LENGTH);
 }
 
+// A new ticket and the existing ones it looks like.
+export type SimilarTickets = {
+  key: string;
+  title: string;
+  matches: { id: string; title: string; issue: Issue | null }[];
+};
+
+// Their code and status are extra: not worth waiting long for.
+const DETAILS_TIMEOUT_MS = 3_000;
+
+// The same search as the hint below, once, for the warning before submitting
+// (which shows even if the hint was dismissed or hadn't finished). Null when
+// there's nothing similar, or it couldn't be checked: that never blocks
+// creating a ticket.
+export async function findSimilarTickets(
+  slug: string,
+  draft: { key: string; title: string; text: string; kind: "bug" | "feature" },
+): Promise<SimilarTickets | null> {
+  const query = plainSearchText(draft.title, draft.text);
+  if (query.length < MIN_QUERY_LENGTH) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  try {
+    const results = await fetchSimilarIssues(slug, query, draft.kind, controller.signal);
+    const matches = results.filter((m) => m.score >= SIMILARITY_THRESHOLD).slice(0, MAX_MATCHES);
+    if (matches.length === 0) {
+      return null;
+    }
+    const issues = await Promise.all(
+      matches.map((m) =>
+        Promise.race([
+          fetchIssueById(m.id).catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), DETAILS_TIMEOUT_MS)),
+        ]),
+      ),
+    );
+    return {
+      key: draft.key,
+      title: draft.title.trim(),
+      matches: matches.map((m, i) => ({
+        id: m.id,
+        title: issues[i]?.title ?? m.metadata?.title ?? "Existing ticket",
+        issue: issues[i] ?? null,
+      })),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 // Non-blocking "this might already exist" nudge above the title while
 // creating a Feature Request or Bug Report — backed by the issues vector
 // search (pgvector), scoped to the current customer's namespace. Searches
@@ -81,6 +141,7 @@ export function SimilarIssuesHint({
   slug,
   query,
   kind,
+  onSearchingChange,
 }: {
   readonly slug: string;
   // Title and description together, as plain text (see plainSearchText).
@@ -89,45 +150,83 @@ export function SimilarIssuesHint({
   // suggests a feature request as its "similar ticket" or vice versa. Tickets
   // with neither label (no Bug/Feature label in Linear) show up on both.
   readonly kind: "bug" | "feature";
+  // For a page that shows the search itself (a loader in the title's input):
+  // true from when they type until the results are in. The hint then shows
+  // no loader of its own.
+  readonly onSearchingChange?: (searching: boolean) => void;
 }) {
   const [matches, setMatches] = useState<SimilarIssueMatch[]>([]);
   const [matchIssues, setMatchIssues] = useState<Record<string, Issue>>({});
   const [dismissed, setDismissed] = useState(false);
   const [searching, setSearching] = useState(false);
+  // Waiting for them to stop typing, or searching.
+  const [pending, setPending] = useState(false);
   // A search has finished for this text (so "no matches" can be told apart
   // from "hasn't searched yet").
   const [searched, setSearched] = useState(false);
   const [loadingMatchId, setLoadingMatchId] = useState<string | null>(null);
   const [viewingIssue, setViewingIssue] = useState<Issue | null>(null);
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
-  // Only the newest search may update the list (an older, slower one could
-  // land after it).
-  const latestRequest = useRef(0);
+  // The last search failed or timed out.
+  const [failed, setFailed] = useState(false);
+  // "Try again": searches the same text once more.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const text = query.trim();
     if (text.length < MIN_QUERY_LENGTH) {
       // Form cleared (or barely started): start over, hint back on.
-      latestRequest.current++;
       setMatches([]);
+      setFailed(false);
       setSearching(false);
+      setPending(false);
       setSearched(false);
       setDismissed(false);
       return;
     }
+    setPending(true);
     // The current matches stay on screen while the next search waits and
     // runs, so the hint doesn't flicker or jump while they type.
+    // Only the newest search may update the list: writing on cancels the one
+    // in flight.
+    let cancelled = false;
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(async () => {
-      const request = ++latestRequest.current;
       setSearching(true);
-      const results = await fetchSimilarIssues(slug, text, kind).catch(() => null);
-      if (request !== latestRequest.current) return;
-      if (results) setMatches(results.filter((m) => m.score >= SIMILARITY_THRESHOLD).slice(0, MAX_MATCHES));
-      setSearching(false);
-      setSearched(true);
+      timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+      try {
+        const results = await fetchSimilarIssues(slug, text, kind, controller.signal);
+        if (cancelled) return;
+        setMatches(results.filter((m) => m.score >= SIMILARITY_THRESHOLD).slice(0, MAX_MATCHES));
+        setFailed(false);
+      } catch {
+        if (cancelled) return;
+        // The ones on screen were for other text.
+        setMatches([]);
+        setFailed(true);
+      } finally {
+        clearTimeout(timeout);
+        if (!cancelled) {
+          setSearching(false);
+          setPending(false);
+          setSearched(true);
+        }
+      }
     }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [slug, query, kind]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [slug, query, kind, attempt]);
+
+  // Nothing to announce once they've dismissed the hint.
+  const announced = pending && !dismissed;
+  useEffect(() => {
+    onSearchingChange?.(announced);
+  }, [announced, onSearchingChange]);
+  const showOwnLoader = searching && !onSearchingChange;
 
   // The vector match only carries { id, title } — fetch the full issue for each
   // match (ticket code, status) for the row.
@@ -161,10 +260,22 @@ export function SimilarIssuesHint({
   return (
     <>
       {/* One short muted line, so it doesn't push the form down. */}
-      {!dismissed && searched && matches.length === 0 && (
+      {!dismissed && searched && failed && !pending && (
+        <p className="flex flex-wrap items-center gap-x-2 smalltext text-muted-foreground" role="status">
+          Couldn't check for similar tickets. You can still submit.
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      {!dismissed && searched && !failed && matches.length === 0 && (
         <p className="flex items-center gap-1.5 smalltext text-muted-foreground" role="status">
           No similar tickets found
-          {searching && <Loader2 className="h-3 w-3 animate-spin" aria-label="Updating" />}
+          {showOwnLoader && <Loader2 className="h-3 w-3 animate-spin" aria-label="Updating" />}
         </p>
       )}
 
@@ -174,7 +285,7 @@ export function SimilarIssuesHint({
             <p className="flex items-center gap-1.5 font-semibold">
               <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
               Similar existing ticket{matches.length === 1 ? "" : "s"}
-              {searching && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-label="Updating" />}
+              {showOwnLoader && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-label="Updating" />}
             </p>
             <button
               type="button"
@@ -219,24 +330,9 @@ export function SimilarIssuesHint({
           issue={viewingIssue}
           slug={slug}
           onClose={() => setViewingIssue(null)}
-          onEdit={
-            isClosedIssue(viewingIssue)
-              ? undefined
-              : () => {
-                  setEditingIssue(viewingIssue);
-                  setViewingIssue(null);
-                }
-          }
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-        />
-      )}
     </>
   );
 }

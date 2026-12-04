@@ -68,6 +68,7 @@ query Issues($filter: IssueFilter) {
         }
       }
       dueDate
+      projectMilestone { name targetDate }
       estimate
       priorityLabel
       prioritySortOrder
@@ -93,6 +94,16 @@ const GET_ISSUE_BY_ID_QUERY = `
       attachments(first: 1) { nodes { id } }
       project { id name }
       createdAt
+    }
+  }
+`;
+
+// Deleted tickets are soft-deleted ("trashed") and left out of normal queries;
+// `includeArchived` makes them visible (`trashed` can't be filtered by).
+const ISSUES_TRASHED_QUERY = `
+  query IssuesTrashed($ids: [ID!]!, $first: Int!) {
+    issues(first: $first, filter: { id: { in: $ids } }, includeArchived: true) {
+      nodes { id trashed }
     }
   }
 `;
@@ -375,6 +386,17 @@ export function linearTickets(customer: TicketCustomer | null) {
     async getIssue(issueId: string) {
       const data = await linearRequest(GET_ISSUE_BY_ID_QUERY, { id: issueId });
       return data?.issue ?? null;
+    },
+
+    // Which of these tickets are deleted (see lib/similarTickets.ts).
+    async goneIssues(ids: string[]) {
+      const data = await linearRequest(ISSUES_TRASHED_QUERY, { ids, first: ids.length });
+      const nodes: { id: string; trashed?: boolean | null }[] = data.issues?.nodes ?? [];
+      const found = new Set(nodes.map((n) => n.id));
+      return {
+        trashed: nodes.filter((n) => n.trashed === true).map((n) => n.id),
+        missing: ids.filter((id) => !found.has(id)),
+      };
     },
 
     // Returns Linear's issueUpdate payload plus the state it had before.

@@ -34,7 +34,7 @@ import {
 import { ProjectSelect } from "@/components/shared/project-select";
 import { PrioritySelect } from "@/components/shared/priority-select";
 import { DialogFooterActions } from "@/components/shared/dialog-footer-actions";
-import { fetchProjects, isProjectRequired, postCreateIssue } from "@/lib/issues-api";
+import { fetchMilestones, fetchProjects, isProjectRequired, postCreateIssue, releaseLabel } from "@/lib/issues-api";
 
 type IssueType = "bug" | "feature" | "uat" | "project" | "milestone";
 
@@ -97,7 +97,7 @@ function buildDescription(type: IssueType, data: IssueFields): string {
         data.projectDescription?.trim() ? `### Description\n${data.projectDescription.trim()}` : null,
         data.projectDueDate ? `### Due Date\n${data.projectDueDate}` : null,
         data.projectMilestones
-          ? `### Milestones\n${data.projectMilestones}`
+          ? `### Releases\n${data.projectMilestones}`
           : null,
       ]
         .filter(Boolean)
@@ -154,21 +154,8 @@ async function postCreateMilestone(payload: {
       body: JSON.stringify(payload),
     },
   );
-  if (!res.ok) throw new Error("Failed to create milestone");
+  if (!res.ok) throw new Error("Failed to create release");
   return res.json();
-}
-
-async function fetchMilestones(projectId: string) {
-  const res = await fetch(
-    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/milestones?projectId=${projectId}`,
-    {
-      headers: API_HEADERS,
-    },
-  );
-  if (!res.ok) throw new Error("Failed to fetch milestones");
-  return res.json() as Promise<
-    { id: string; name: string; targetDate?: string }[]
-  >;
 }
 
 async function fetchLabels(slug: string) {
@@ -213,14 +200,14 @@ const TYPE_OPTIONS: {
   {
     type: "project",
     label: "Project",
-    description: "New project with goals & milestones",
+    description: "New project with goals & releases",
     icon: FolderKanban,
     color: "text-muted-foreground",
   },
   {
     type: "milestone",
-    label: "Milestone",
-    description: "Add a milestone to a project",
+    label: "Release",
+    description: "Add a release to a project",
     icon: Lightbulb,
     color: "text-chart-1",
   },
@@ -381,10 +368,10 @@ export function CreateIssue({
   const milestoneMutation = useMutation({
     mutationFn: postCreateMilestone,
     onSuccess: () => {
-      toast.success("Milestone created successfully");
+      toast.success("Release created successfully");
       handleClose();
     },
-    onError: () => toast.error("Failed to create milestone. Please try again."),
+    onError: () => toast.error("Failed to create release. Please try again."),
   });
 
   const isPending = issueMutation.isPending || milestoneMutation.isPending || projectMutation.isPending;
@@ -603,7 +590,7 @@ export function CreateIssue({
                   </div>
                   <div className="space-y-1.5">
                     <Label>
-                      Milestones{" "}
+                      Releases{" "}
                       <span className="text-muted-foreground font-normal">
                         (optional)
                       </span>
@@ -651,7 +638,7 @@ export function CreateIssue({
                       </span>
                     </Label>
                     <Textarea
-                      placeholder="What does this milestone represent?"
+                      placeholder="What does this release represent?"
                       value={fields.milestoneDescription ?? ""}
                       onChange={(e) =>
                         setField("milestoneDescription", e.target.value)
@@ -666,7 +653,7 @@ export function CreateIssue({
                 <>
                   <div className="space-y-1.5">
                     <Label>
-                      Milestone{" "}
+                      Release{" "}
                       <span className="text-muted-foreground font-normal">(optional)</span>
                     </Label>
                     <ProjectSelect
@@ -677,12 +664,12 @@ export function CreateIssue({
                     {selectedProjectId && (
                       <Select value={selectedMilestoneId} onValueChange={setSelectedMilestoneId}>
                         <SelectTrigger className="bg-secondary border-0 mt-1.5">
-                          <SelectValue placeholder={milestones.length ? "Select a milestone…" : "No milestones found"} />
+                          <SelectValue placeholder={milestones.length ? "Select a release…" : "No releases found"} />
                         </SelectTrigger>
                         <SelectContent>
                           {milestones.map((m) => (
                             <SelectItem key={m.id} value={m.id}>
-                              {m.name}{m.targetDate ? ` — ${new Date(m.targetDate).toLocaleDateString()}` : ""}
+                              {releaseLabel(m)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -774,7 +761,7 @@ export function CreateIssue({
                   issueType === "feature"
                     ? "Next"
                     : issueType === "milestone"
-                      ? "Create Milestone"
+                      ? "Create Release"
                       : issueType === "project"
                         ? "Create Project"
                         : "Submit Issue"

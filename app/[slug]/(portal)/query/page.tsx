@@ -9,14 +9,42 @@ import { Button } from "@/components/components/ui/button";
 import { DataSourceForm } from "@/components/query/data-source-form";
 import { DataSourcesList, DataSourcesListSkeleton } from "@/components/query/data-sources-list";
 import { QueryRunner } from "@/components/query/query-runner";
-import { type DataSource, listDataSources } from "@/lib/data-sources-api";
+import { type DataSource, listDataSources, toQueryConnection } from "@/lib/data-sources-api";
+import { useUser } from "context/UserContext";
 import { safeDecodeURIComponent } from "@/lib/utils";
 
-// Query: connect a client's own databases and ask them questions in plain
-// text. Admins only for now (PAGE_ROLES in lib/route-access.ts).
+// Query: ask a client's own databases questions in plain text. Everyone who
+// can open the client's pages asks, sees its connections and adds new ones;
+// editing, deleting and refreshing one is for admins and whoever added it.
 export default function QueryPage() {
+  const { profile } = useUser();
   const { slug: rawSlug } = useParams<{ slug: string }>();
   const slug = rawSlug ? safeDecodeURIComponent(rawSlug) : "";
+  if (!profile) {
+    return null;
+  }
+  return <QueryPageContent key={slug} slug={slug} />;
+}
+
+function LoadError({ error }: Readonly<{ error: unknown }>) {
+  return (
+    <p role="alert" className="smalltext text-destructive">
+      {(error as Error).message}
+    </p>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/40 p-10 text-center">
+      <Database className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+      <p className="smalltext font-medium text-foreground">No databases connected yet</p>
+      <p className="smalltext text-muted-foreground">Connect one of this project&apos;s databases to start asking it questions.</p>
+    </div>
+  );
+}
+
+function QueryPageContent({ slug }: Readonly<{ slug: string }>) {
   const queryClient = useQueryClient();
 
   // The form is open for a new connection ("new") or for one being edited.
@@ -34,25 +62,13 @@ export default function QueryPage() {
   if (isLoading) {
     content = <DataSourcesListSkeleton />;
   } else if (error) {
-    content = (
-      <p role="alert" className="smalltext text-destructive">
-        {(error as Error).message}
-      </p>
-    );
+    content = <LoadError error={error} />;
   } else if (dataSources.length === 0) {
-    content = (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/40 p-10 text-center">
-        <Database className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-        <p className="smalltext font-medium text-foreground">No databases connected yet</p>
-        <p className="smalltext text-muted-foreground">
-          Connect one of this client&apos;s databases to start asking it questions.
-        </p>
-      </div>
-    );
+    content = <EmptyState />;
   } else {
     content = (
       <>
-        <QueryRunner dataSources={dataSources} />
+        <QueryRunner slug={slug} connections={dataSources.map(toQueryConnection)} />
         <section aria-labelledby="connections-heading" className="space-y-3">
           <h2 id="connections-heading" className="body font-semibold">
             Connections
@@ -67,7 +83,7 @@ export default function QueryPage() {
     <div className="min-h-screen">
       <Header
         title="Query"
-        subtitle="Connect this client's databases and ask them questions in plain text"
+        subtitle="Connect this project's databases and ask them questions in plain text"
         subtitleClassName="smalltext"
         actions={
           <Button size="sm" onClick={() => setFormFor("new")}>

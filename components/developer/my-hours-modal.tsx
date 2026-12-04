@@ -237,80 +237,42 @@ function buildDayPoint(
 // on every single day made it look like something was logged even on days
 // with nothing at all.
 //
-// Each dot opens its own day (`payload.date`) when clicked or tapped. The
-// chart's own onClick isn't used: recharts 3 reports the pointer's previous
-// state there (its click resets the active index — see its
-// mouseEventsMiddleware), so the first click opened the wrong, often empty,
-// day and only the second one the right day. An invisible 18px-radius circle
+// Each dot opens its own day (`payload.date`) as soon as it's pressed
+// (pointer down), not on click. The chart's own onClick isn't used: recharts 3
+// reports the pointer's previous state there (its click resets the active
+// index — see its mouseEventsMiddleware), so the first click opened the wrong,
+// often empty, day. That same reset redraws the hovered ("active") dot between
+// press and release, so a click on it was often lost: pressing doesn't wait
+// for the release.
+//
+// The handler is `onDaySelect`, not `onSelect`: recharts rewraps any prop
+// named like a DOM event (onSelect, onClick…) on a custom dot to call it with
+// the dot's props instead of our date, so the picked "day" was an object that
+// matched no day and the details never showed.
+//
+// An invisible 18px-radius circle
 // around the dot makes it easy to hit, on phones too. `r` is the visible size
 // (the hovered "active" dot is bigger).
 const DOT_HIT_RADIUS = 18;
 
 function ChartDot(props: any) {
-  const { cx, cy, fill, value, payload, onSelect, r = 4 } = props;
+  const { cx, cy, fill, value, payload, onDaySelect, r = 4 } = props;
   if (cx == null || cy == null) return null;
   if (!value) return null;
   const color = fill ?? LINE_COLOR;
   return (
     <g
-      onClick={() => payload?.date && onSelect?.(payload.date)}
-      style={{ cursor: onSelect ? "pointer" : undefined }}
+      onPointerDown={(e) => {
+        // Only the main button (or a touch); a right-click doesn't open it.
+        if (e.button === 0 && payload?.date) {
+          onDaySelect?.(payload.date);
+        }
+      }}
+      style={{ cursor: onDaySelect ? "pointer" : undefined }}
     >
       <circle cx={cx} cy={cy} r={DOT_HIT_RADIUS} fill="transparent" />
       <circle cx={cx} cy={cy} r={r} fill={color} stroke="oklch(0.13 0 0)" strokeWidth={1} />
     </g>
-  );
-}
-
-function DayTooltip({
-  active,
-  payload,
-  isMultiProject,
-}: {
-  active?: boolean;
-  payload?: any[];
-  isMultiProject?: boolean;
-}) {
-  if (!active || !payload?.length) return null;
-  const point = payload[0]?.payload as DayPoint | undefined;
-  if (!point) return null;
-
-  return (
-    <div
-      className="rounded-md border px-3 py-2 smalltext"
-      style={{
-        backgroundColor: "oklch(0.13 0 0)",
-        borderColor: "oklch(0.22 0 0)",
-        color: "oklch(0.95 0 0)",
-      }}
-    >
-      <div className="font-medium">{formatDate(point.date)}{!isMultiProject && ` · ${point.hours}h`}</div>
-      {isMultiProject && (
-        <ul className="mt-1 space-y-0.5">
-          {payload
-            .filter((p) => (p.value ?? 0) > 0)
-            .map((p) => (
-              <li key={p.name} style={{ color: p.color }}>
-                {p.name}: {p.value}h
-              </li>
-            ))}
-          {payload.every((p) => (p.value ?? 0) === 0) && (
-            <li style={{ color: "oklch(0.6 0 0)" }}>No hours logged</li>
-          )}
-        </ul>
-      )}
-      {point.ticketCodes.length > 0 ? (
-        <ul className="mt-1 space-y-0.5" style={{ color: "oklch(0.75 0 0)" }}>
-          {/* By position: two tickets still loading share the same text. */}
-          {point.ticketCodes.map((label, i) => (
-            <li key={`${i}-${label}`}>{label}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1" style={{ color: "oklch(0.6 0 0)" }}>No tickets logged</p>
-      )}
-      <p className="mt-1.5" style={{ color: "oklch(0.55 0 0)" }}>Click point for details</p>
-    </div>
   );
 }
 
@@ -340,7 +302,29 @@ function HoursLoading() {
   );
 }
 
-// The chart's tooltip on phones: nothing (see the <Tooltip> below).
+// The chart's tooltip, kept small: the day, how many tickets were worked on
+// and the total hours. The full list (entries, tickets, summaries) opens below
+// the chart when the dot is clicked; listing every ticket here outgrew the
+// chart and made the modal scroll.
+function DaySummaryTooltip({ active, payload }: { active?: boolean; payload?: any[] }) {
+  const point = active ? (payload?.[0]?.payload as DayPoint | undefined) : undefined;
+  if (!point) {
+    return null;
+  }
+  const tickets = point.ticketCodes.length;
+  return (
+    <div className="rounded-md border border-border bg-background px-3 py-2 smalltext text-foreground shadow-md">
+      <p className="font-medium">{formatDate(point.date)}</p>
+      <p className="text-muted-foreground">
+        {tickets} {tickets === 1 ? "ticket" : "tickets"} · <span className="text-foreground tabular-nums">{point.hours}h</span> total
+      </p>
+      <p className="text-muted-foreground">Click for details</p>
+    </div>
+  );
+}
+
+// The chart's tooltip on phones: nothing (it covered the chart); tapping a dot
+// opens its details below.
 const NoTooltip = () => null;
 
 // Below Tailwind's `sm` breakpoint, the chart is too narrow for every day's
@@ -763,12 +747,9 @@ export function MyHoursModal({
                               width={40}
                               allowDecimals={false}
                             />
-                            {/* Phones: no floating box (it covered the whole
-                                chart); tapping a dot shows its day's details
-                                below instead. */}
-                            <Tooltip
-                              content={isSmallScreen ? NoTooltip : <DayTooltip isMultiProject={isMultiProject} />}
-                            />
+                            {/* A small summary on hover (none on phones);
+                                clicking a dot shows its day's details below. */}
+                            <Tooltip content={isSmallScreen ? NoTooltip : <DaySummaryTooltip />} />
                             {isMultiProject && (
                               <Legend
                                 wrapperStyle={{ fontSize: 16 }}
@@ -803,8 +784,8 @@ export function MyHoursModal({
                                     dataKey={(d: DayPoint) => d.projectHours[name] ?? 0}
                                     stroke={color}
                                     strokeWidth={2}
-                                    dot={<ChartDot fill={color} onSelect={setSelectedDay} />}
-                                    activeDot={<ChartDot fill={color} r={6} onSelect={setSelectedDay} />}
+                                    dot={<ChartDot fill={color} onDaySelect={setSelectedDay} />}
+                                    activeDot={<ChartDot fill={color} r={6} onDaySelect={setSelectedDay} />}
                                   />
                                 );
                               })
@@ -814,13 +795,18 @@ export function MyHoursModal({
                                 dataKey="hours"
                                 stroke={LINE_COLOR}
                                 strokeWidth={2}
-                                dot={<ChartDot onSelect={setSelectedDay} />}
-                                activeDot={<ChartDot r={6} onSelect={setSelectedDay} />}
+                                dot={<ChartDot onDaySelect={setSelectedDay} />}
+                                activeDot={<ChartDot r={6} onDaySelect={setSelectedDay} />}
                               />
                             )}
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
+                      {!selectedDayData && (
+                        <p className="smalltext text-muted-foreground text-center">
+                          Click a point to see that day&apos;s details.
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
                 )}

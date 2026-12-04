@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { toast } from "sonner";
 import {
   Bell,
+  CheckCheck,
+  Loader2,
   MessageCircle,
   AtSign,
   CornerUpLeft,
@@ -36,11 +39,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
-import { safeDecodeURIComponent } from "@/lib/utils";
+import { cn, safeDecodeURIComponent } from "@/lib/utils";
 import { resolveChatRouteSlug } from "@/lib/chat-links";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
-import { fetchAllNotifications, fetchChatProjectSlugs, useNotifications, type Notification } from "./useNotifications";
+import { fetchChatProjectSlugs, fetchNotificationsPage, useNotifications, type Notification } from "./useNotifications";
 
 // The ticket wants each item to show action, object, user and created
 // time as distinct fields, not a single canned sentence — "<user> <action
@@ -160,9 +163,8 @@ function resolveChatBasePath(role: string | undefined, ownSlug: string | undefin
   return "/chat";
 }
 
-// build/page.tsx and bugs/page.tsx each read `?issueId=`/`&tab=` and, once
-// their own issues list has loaded, open that issue's detail modal straight
-// on the right tab — the notification wouldn't be worth much if it just
+// build/page.tsx reads `?issueId=`/`&tab=` and, once its issues have loaded,
+// opens that issue's detail modal straight on the right tab — the notification wouldn't be worth much if it just
 // dropped you on the dashboard to go find the ticket yourself.
 const OBJECT_TYPE_TABS: Record<string, string> = {
   issue_decision: "decisions",
@@ -171,9 +173,9 @@ const OBJECT_TYPE_TABS: Record<string, string> = {
   design_resource: "design",
 };
 
-// `event.link` is baked in server-side as `/${projectSlug}/build`,
-// `/${projectSlug}/bugs`, or `/${projectSlug}/documents` (see
-// resolveIssueDashboardLink/resolveDocumentsLink in
+// `event.link` is baked in server-side as `/${projectSlug}/build` or
+// `/${projectSlug}/documents` (older ones of bugs: `/${projectSlug}/bugs`,
+// which redirects to Build; see resolveIssueDashboardLink/resolveDocumentsLink in
 // supabase/functions/utils/notify.ts). Every role, developers included, uses
 // those /{slug} pages, so the link is used as-is; the sidebar's "Working on"
 // dropdown follows the slug when a developer lands there.
@@ -316,11 +318,31 @@ function groupByDate(list: Notification[]): { group: DateGroup; items: Notificat
   return DATE_GROUPS.filter((g) => byGroup.has(g)).map((group) => ({ group, items: byGroup.get(group)! }));
 }
 
+// The "See all" modal's time filter: how far back to look, on top of the
+// date headers. "Today" starts at midnight, like the "Today" header; the
+// others count whole days back from today. Applied by the query itself, so
+// paging only goes through that range.
+const ANY_TIME = "__any__";
+const TIME_RANGES = [
+  { key: "today", label: "Today", days: 0 },
+  { key: "7d", label: "Last 7 days", days: 6 },
+  { key: "30d", label: "Last 30 days", days: 29 },
+  { key: "90d", label: "Last 90 days", days: 89 },
+] as const;
+
+function timeRangeStart(rangeKey: string, now: Date): string | null {
+  const range = TIME_RANGES.find((r) => r.key === rangeKey);
+  if (!range) {
+    return null;
+  }
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return new Date(startOfToday - range.days * 24 * 60 * 60 * 1000).toISOString();
+}
+
 // Same list (and cache key) as the admin sidebar's Initiative dropdown.
 type CustomerSummary = { clientName: string | null; linear_slug: string | null };
 
 const ALL_CUSTOMERS = "__all__";
-const NO_CUSTOMER = "__none__";
 // First path segments of event links that aren't a customer slug.
 const NON_CUSTOMER_SEGMENTS = new Set(["admin", "dev", "chat"]);
 
@@ -371,12 +393,15 @@ function AllNotificationsModal({
   open,
   onOpenChange,
   onOpen,
+  onMarkAllRead,
   isAdmin,
   startTab = "unread",
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onOpen: (n: Notification) => void;
+  // Resolves to whether it was saved.
+  readonly onMarkAllRead: () => Promise<boolean>;
   readonly isAdmin: boolean;
   // Tab the modal opens on; "seen" when there's nothing unread.
   readonly startTab?: NotificationsTab;
@@ -384,9 +409,21 @@ function AllNotificationsModal({
   const [all, setAll] = useState<Notification[]>([]);
   const [chatSlugs, setChatSlugs] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(false);
+  // Infinite scroll: more pages to load, one loading now, and whether the
+  // end of the list is on screen (then the next page loads).
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  // Rows fetched so far, where the next page starts (not the list's length:
+  // a page can bring ones already listed, or one can leave the list).
+  const fetchedCount = useRef(0);
+  const [markingAll, setMarkingAll] = useState(false);
   const [query, setQuery] = useState("");
   const [customerFilter, setCustomerFilter] = useState(ALL_CUSTOMERS);
   const [typeFilter, setTypeFilter] = useState(ALL_TYPES);
+  const [timeFilter, setTimeFilter] = useState(ANY_TIME);
   const [tab, setTab] = useState<NotificationsTab>(startTab);
   // Wider and taller (lg up), like the ticket modal's expand button.
   const [expanded, setExpanded] = useState(false);
@@ -412,38 +449,103 @@ function AllNotificationsModal({
     enabled: isAdmin && open,
   });
 
+  // Filters start clear on opening and on switching tab.
+  useEffect(() => {
+    if (!open) return;
+    setCustomerFilter(ALL_CUSTOMERS);
+    setTypeFilter(ALL_TYPES);
+    setTimeFilter(ANY_TIME);
+  }, [open, tab]);
+
+  // Chat notifications' customers (admins' customer filter), for a page.
+  const chatSlugsFor = async (rows: Notification[]) => {
+    const chatIds = isAdmin ? rows.filter((n) => isChatType(n.event.object_type)).map((n) => n.event.object_id) : [];
+    return fetchChatProjectSlugs([...new Set(chatIds)]);
+  };
+
+  // The first page, again when the tab or the time range changes.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setCustomerFilter(ALL_CUSTOMERS);
-    setTypeFilter(ALL_TYPES);
     setLoading(true);
+    setHasMore(false);
     const load = async () => {
-      const rows = await fetchAllNotifications(tab === "seen");
-      const chatIds = isAdmin ? rows.filter((n) => isChatType(n.event.object_type)).map((n) => n.event.object_id) : [];
-      const slugs = await fetchChatProjectSlugs([...new Set(chatIds)]);
+      const page = await fetchNotificationsPage(tab === "seen", 0, timeRangeStart(timeFilter, new Date()));
+      const slugs = await chatSlugsFor(page.rows);
       if (cancelled) return;
-      setAll(rows);
+      setAll(page.rows);
+      fetchedCount.current = page.rows.length;
       setChatSlugs(slugs);
+      setHasMore(page.hasMore);
       setLoading(false);
+      scrollRef.current?.scrollTo({ top: 0 });
     };
     load();
     return () => {
       cancelled = true;
     };
-  }, [open, isAdmin, tab]);
+    // chatSlugsFor only reads isAdmin, already listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isAdmin, tab, timeFilter]);
+
+  // Whether the end of the list is on screen.
+  useEffect(() => {
+    const end = endRef.current;
+    if (!open || !end) return;
+    const observer = new IntersectionObserver(([entry]) => setAtEnd(!!entry?.isIntersecting), {
+      root: scrollRef.current,
+      rootMargin: "200px",
+    });
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [open, loading]);
+
+  // The next page while the end is on screen. Also when filters leave few
+  // (or no) matches among those loaded: it keeps loading until the list
+  // fills past the end or there's nothing more. `listVersion` drops a page
+  // that comes back after the tab or time range changed.
+  const loadingMoreRef = useRef(false);
+  const listVersion = useRef(0);
+  useEffect(() => {
+    listVersion.current += 1;
+  }, [open, tab, timeFilter]);
+  useEffect(() => {
+    if (!open || loading || !hasMore || !atEnd || loadingMoreRef.current) return;
+    const version = listVersion.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const loadMore = async () => {
+      const page = await fetchNotificationsPage(tab === "seen", fetchedCount.current, timeRangeStart(timeFilter, new Date()));
+      const slugs = await chatSlugsFor(page.rows);
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      if (version !== listVersion.current) return;
+      fetchedCount.current += page.rows.length;
+      // A notification that came in meanwhile shifts the pages by one:
+      // skip what's already listed.
+      setAll((prev) => {
+        const listed = new Set(prev.map((n) => n.id));
+        return [...prev, ...page.rows.filter((n) => !listed.has(n.id))];
+      });
+      setChatSlugs((prev) => ({ ...prev, ...slugs }));
+      setHasMore(page.hasMore);
+    };
+    loadMore();
+    // chatSlugsFor only reads isAdmin; loadingMore re-runs it once a page is in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, loading, loadingMore, hasMore, atEnd, tab, timeFilter]);
 
   // One option per customer that actually has notifications here, by name.
+  // Every notification belongs to a customer; the few old ones without one
+  // aren't worth an option of their own (they still show under "All customers").
   const customerOptions = useMemo(() => {
     if (!isAdmin) return [];
-    const keys = new Set(all.map((n) => customerKeyOf(n, chatSlugs, customers) ?? NO_CUSTOMER));
+    const keys = new Set(
+      all.map((n) => customerKeyOf(n, chatSlugs, customers)).filter((key): key is string => key !== null),
+    );
     return [...keys]
-      .map((key) => ({ key, label: key === NO_CUSTOMER ? "No customer" : customerLabel(key, customers) }))
-      .sort((a, b) => {
-        if (a.key === NO_CUSTOMER) return 1;
-        if (b.key === NO_CUSTOMER) return -1;
-        return a.label.localeCompare(b.label);
-      });
+      .map((key) => ({ key, label: customerLabel(key, customers) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [all, chatSlugs, customers, isAdmin]);
 
   // One option per type that actually has notifications here, in the
@@ -456,7 +558,7 @@ function AllNotificationsModal({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all.filter((n) => {
-      if (customerFilter !== ALL_CUSTOMERS && (customerKeyOf(n, chatSlugs, customers) ?? NO_CUSTOMER) !== customerFilter) {
+      if (customerFilter !== ALL_CUSTOMERS && customerKeyOf(n, chatSlugs, customers) !== customerFilter) {
         return false;
       }
       if (typeFilter !== ALL_TYPES && categoryOf(n.event.action) !== typeFilter) return false;
@@ -464,10 +566,28 @@ function AllNotificationsModal({
     });
   }, [all, chatSlugs, customers, query, customerFilter, typeFilter]);
 
-  const isFiltering = query.trim() !== "" || customerFilter !== ALL_CUSTOMERS || typeFilter !== ALL_TYPES;
+  const isFiltering =
+    query.trim() !== "" || customerFilter !== ALL_CUSTOMERS || typeFilter !== ALL_TYPES || timeFilter !== ANY_TIME;
   const showCustomerFilter = isAdmin && customerOptions.length > 0;
   // Only worth a filter with more than one type to tell apart.
   const showTypeFilter = typeOptions.length > 1;
+  // Always there once there's anything to filter (or a range is already on).
+  const showTimeFilter = all.length > 0 || timeFilter !== ANY_TIME;
+  const filterCount = [showCustomerFilter, showTypeFilter, showTimeFilter].filter(Boolean).length;
+
+  const handleMarkAllRead = async () => {
+    setMarkingAll(true);
+    const saved = await onMarkAllRead();
+    setMarkingAll(false);
+    // Only the unread ones go: they may have switched to Seen meanwhile.
+    if (saved) {
+      setAll((prev) => prev.filter((n) => n.read));
+      // None left unread to page through.
+      if (tab === "unread") {
+        setHasMore(false);
+      }
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -491,14 +611,35 @@ function AllNotificationsModal({
           {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </button>
         <div className="flex-shrink-0 border-b px-4 pt-4 pb-3 pr-12 lg:pr-20">
-          <DialogTitle className="text-lg font-semibold">
-            All notifications
-            {!loading && (
-              <span className="ml-2 smalltext font-normal text-card/70">
-                {all.length} {tab === "seen" ? "seen" : "unread"}
-              </span>
+          <div className="flex items-center justify-between gap-3">
+            <DialogTitle className="text-lg font-semibold">
+              All notifications
+              {!loading && (
+                <span className="ml-2 smalltext font-normal text-card/70">
+                  {all.length} {tab === "seen" ? "seen" : "unread"}
+                </span>
+              )}
+            </DialogTitle>
+            {/* Every unread one, whatever the search and filters show. Just
+                the icon on phones, where the title takes the row. */}
+            {tab === "unread" && !loading && all.length > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                disabled={markingAll}
+                aria-label="Mark all as read"
+                title={isFiltering ? "Mark all as read (every unread one, not just these)" : "Mark all as read"}
+                className="inline-flex flex-shrink-0 items-center gap-1.5 smalltext font-medium text-card/70 hover:text-primary transition-colors disabled:opacity-50"
+              >
+                {markingAll ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span className="max-sm:hidden">Mark all as read</span>
+              </button>
             )}
-          </DialogTitle>
+          </div>
           {/* Every role: Unread, or Seen to find one they already opened. */}
           <div role="tablist" aria-label="Notification status" className="mt-3 -mb-3 flex gap-4">
               {(["unread", "seen"] as const).map((t) => (
@@ -533,8 +674,8 @@ function AllNotificationsModal({
               className="pl-9 focus-visible:ring-0 focus-visible:border-primary"
             />
           </div>
-          {(showCustomerFilter || showTypeFilter) && (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {filterCount > 0 && (
+          <div className={cn("grid grid-cols-1 gap-2", filterCount === 2 && "sm:grid-cols-2", filterCount === 3 && "sm:grid-cols-3")}>
           {showCustomerFilter && (
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
               <SelectTrigger
@@ -571,12 +712,30 @@ function AllNotificationsModal({
               </SelectContent>
             </Select>
           )}
+          {showTimeFilter && (
+            <Select value={timeFilter} onValueChange={setTimeFilter}>
+              <SelectTrigger
+                className="h-9 smalltext focus:ring-0 focus-visible:border-primary"
+                aria-label="Filter by time"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ANY_TIME}>Any time</SelectItem>
+                {TIME_RANGES.map((r) => (
+                  <SelectItem key={r.key} value={r.key}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           </div>
           )}
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto">
           {loading && <div className="px-3 py-6 text-center smalltext text-muted-foreground">Loading…</div>}
-          {!loading && filtered.length === 0 && (
+          {!loading && filtered.length === 0 && !hasMore && (
             <div className="px-3 py-6 text-center smalltext text-muted-foreground">
               {isFiltering
                 ? "No notifications match your filters."
@@ -598,6 +757,12 @@ function AllNotificationsModal({
                 ))}
               </section>
             ))}
+          {/* The end of the list: once on screen, the next page loads. */}
+          {!loading && (
+            <div ref={endRef} className="px-3 py-4 text-center smalltext text-muted-foreground" aria-live="polite">
+              {hasMore ? "Loading more…" : ""}
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -655,6 +820,14 @@ export function NotificationBell() {
     );
   };
 
+  const handleMarkAllRead = async () => {
+    const saved = await markAllAsRead();
+    if (!saved) {
+      toast.error("Couldn't mark notifications as read. Please try again.");
+    }
+    return saved;
+  };
+
   const isSmallScreen = useIsSmallScreen();
   const hasNotifications = !loading && notifications.length > 0;
   const isAdmin = profile?.role === "admin";
@@ -681,6 +854,7 @@ export function NotificationBell() {
       open={seeAllOpen}
       onOpenChange={setSeeAllOpen}
       onOpen={handleOpen}
+      onMarkAllRead={handleMarkAllRead}
       isAdmin={isAdmin}
       startTab={totalUnreadCount === 0 ? "seen" : "unread"}
     />
@@ -698,9 +872,14 @@ export function NotificationBell() {
     </button>
   );
 
-  const clearAllButton = (
-    <button onClick={markAllAsRead} className="smalltext text-popover-foreground/70 hover:text-primary">
-      Clear all
+  const markAllReadButton = (
+    <button
+      type="button"
+      onClick={handleMarkAllRead}
+      className="inline-flex items-center gap-1.5 smalltext text-popover-foreground/70 hover:text-primary"
+    >
+      <CheckCheck className="h-4 w-4" aria-hidden="true" />
+      Mark all as read
     </button>
   );
 
@@ -733,7 +912,7 @@ export function NotificationBell() {
                   )}
                 </div>
                 <div className="flex items-center gap-3">
-                  {hasNotifications && clearAllButton}
+                  {hasNotifications && markAllReadButton}
                   <DialogClose
                     aria-label="Close notifications"
                     className="rounded-md p-1.5 text-muted-foreground hover:bg-background hover:text-primary"
@@ -760,7 +939,7 @@ export function NotificationBell() {
           {hasNotifications && (
             <div className="flex items-center justify-between px-3 py-1.5 bg-accent/5">
               <span className="smalltext text-popover-foreground/70">{totalUnreadCount} new</span>
-              {clearAllButton}
+              {markAllReadButton}
             </div>
           )}
           <div className="max-h-96 overflow-y-auto">{list}</div>

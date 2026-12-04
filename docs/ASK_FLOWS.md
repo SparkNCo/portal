@@ -1,6 +1,6 @@
-# Ask about this project (global query) — Flows & How It Works
+# Ask your app anything (global query) — Flows & How It Works
 
-> SPA-582. A plain-text question about one client's project, answered as a short title and bullet points from that project's stored **documents, test cases and issues**, with the sources it came from.
+> SPA-582. A plain-text question about one client's project, answered as a short title and bullet points (a short text for status and date questions) from that project's stored **documents, test cases and issues**, with the sources it came from.
 > Panel: `components/dashboard/ask-project.tsx` → `AskProject`. Backend: `supabase/functions/ask/`.
 
 ---
@@ -79,7 +79,7 @@ User types a question and presses Ask (Enter also sends; Shift+Enter = new line)
           └── { question, found, title, answer, sources: the cited numbered sources, then the cited tickets } — [n] in answer renumbered to that order (numberCitations)
 ```
 
-While it waits, the panel shows (`AskLoading`) an orange bar sliding left to right under the input, the step it's on — "Searching documents, tests and issues…", then "Checking the project's tickets…", then "Writing the answer…", which stays until the answer is in (it's one request, so the steps move on by time, in the backend's order) — and three placeholder lines where the answer will appear. Screen readers get "Looking through the project's documents, test cases and issues", and each step. Then the answer appears below the input with the cited sources (an issue's code and status in orange), or the "not found" message.
+While it waits, the panel shows (`AskLoading`) an orange bar sliding left to right under the input, the step it's on — "Searching documents, tests and issues…", then "Checking the project's tickets…", then "Writing the answer…", which stays until the answer is in (it's one request, so the steps move on by time, in the backend's order) — and three placeholder lines where the answer will appear. Screen readers get "Looking through the project's documents, test cases and issues", and each step. Then the question stays in the box (to tweak and ask again), and the answer appears below it with its question, the cited sources (an issue's code and status in orange), or the "not found" message.
 
 ### The prompt
 
@@ -93,7 +93,7 @@ Each source is numbered so the answer can cite it, and written the way the ticke
 <content>
 ```
 
-Rules given to the AI: answer only from those sources (no outside knowledge, no guessing), set `found: false` when they don't cover it, a short `title` plus 2–6 Markdown bullet points, each ending with the [n] of the sources it comes from (renumbered by the backend to the order the panel lists them; tickets from the ticket list get theirs after their code), list the numbers of the sources it relied on, name items the way they appear ("Issue SPA-456"), and **always answer in English**, whatever language the question is in — also when it found nothing. Ticket titles, names and messages are quoted as they are. The JSON schema's `answer` field says so too.
+Rules given to the AI: answer only from those sources (no outside knowledge, no guessing), set `found: false` when they don't cover it, a short `title` plus 2–6 Markdown bullet points (or a text, see "Status, cycle, priority and date questions"), each ending with the [n] of the sources it comes from (renumbered by the backend to the order the panel lists them; tickets from the ticket list get theirs after their code), list the numbers of the sources it relied on, name items the way they appear ("Issue SPA-456"), and **always answer in English**, whatever language the question is in — also when it found nothing. Ticket titles, names and messages are quoted as they are. The JSON schema's `answer` field says so too.
 
 The project is never chosen through the prompt: the search is already limited to one client in SQL. The prompt does name it (the client's name), so a question about **another** project or client ("how many tickets does Acme have?" asked on Spark Portal's page) is turned away — "here I can only answer about Spark Portal; ask from that project's page if you have access" — instead of being answered with this project's data under the other name. Access itself doesn't depend on that: the AI only ever sees the data of the project in the URL, which the caller was checked for (`canAsk`).
 
@@ -139,8 +139,12 @@ The answer comes from the portal's shared AI client (`lib/aiClient.ts`, `AI_*` s
 "What cycle is the SSO feature in?", "When will the query feature be deployed?", "What's the priority of the export?". `isTicketStatusQuestion` (prompt.ts) spots them by their words (cycle, when, deploy, status, priority, due, ready…) and, when the ticket list is there, the prompt adds rules for them:
 
 - **Find the ticket by its title**, not its code: "the SSO feature" matches "Login with SSO". Several matches → each one, briefly; none → "not found", naming what it looked for.
-- **Start with the ticket's code and title**, then exactly what was asked (status, cycle with its dates, priority, due date, assignee).
-- **"When will it be done / deployed?"** — there's no deployment date, so in this order: already finished → says so; due date → that date; in a cycle → the cycle's end date, as an estimate (and, if that cycle is past and the ticket still open, that it didn't make it); neither → no date planned yet, with its status. It never makes up a date.
+- **A text, not a list of fields** (`PROSE_FORMAT`): what was asked first, then what the status means, the cycle with its dates, the steps left and the estimated production date. One paragraph per ticket up to 3 tickets; from 4, a summary sentence and one point each. Other questions keep the bullet points (`POINTS_FORMAT`).
+- **Values in orange**: the AI bolds every value and the panel shows bold in orange. `highlightValues` bolds the dates, cycles, releases and cited tickets' statuses it missed.
+- **"When will it be in production?"** — worked out by `productionEstimate`, not by the AI, and added to each ticket's line: the date of its **release** (the milestone's number; same date as the release card: the latest of its milestones), else its due date, else the end of its cycle. Past and still open → late, no new date. Nothing → no date. It's always given as an estimate.
+- **Done or Approved isn't "in production"**: no deployment is recorded, so the answer says the work is finished and which release it goes out with.
+
+The releases come from the roadmap adapter (`releases()`, Linear or Jira), fetched only for these questions; if that fails, the ticket's own milestone date is used.
 
 For the cycle dates, the ticket list's header has a `Cycles:` line with every cycle the tickets are in, its dates and whether it's past, current or upcoming (`cycleCalendar`).
 

@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MilestoneRow } from "./ProjectSummaryBar";
+import { MilestoneRow, ProjectCycleBars } from "./ProjectSummaryBar";
 import { Milestone } from "./roadmap-timeline";
 import type { TimeBucket } from "./TimelineHeader";
 
@@ -23,6 +23,8 @@ export type CycleSelection = {
   // project/milestone itself was clicked directly rather than one of its
   // cycle cells.
   cycleKey: string | null;
+  // Several milestones at once (a release card), instead of all the above.
+  milestoneIds?: string[];
 };
 
 interface ProjectRowProps {
@@ -32,6 +34,8 @@ interface ProjectRowProps {
   // — colors the circle in the header instead of a generic icon.
   projectColor?: string;
   milestones: Milestone[];
+  // Cycles the project has tickets in, releases or not (its row's bars).
+  cycleIds: string[];
   buckets: TimeBucket[];
   expanded: boolean;
   onToggle: () => void;
@@ -46,7 +50,11 @@ interface ProjectRowProps {
 interface ProjectHeaderProps {
   projectName: string;
   projectColor?: string;
-  milestoneCount: number;
+  isExpandable: boolean;
+  cycleIds: Set<string>;
+  buckets: TimeBucket[];
+  selectedCycleKey: string | null;
+  onCycleClick: (cycleKey: string) => void;
   expanded: boolean;
   selected: boolean;
   onToggle: () => void;
@@ -106,6 +114,7 @@ export function ProjectRow({
   projectId,
   projectColor,
   milestones,
+  cycleIds,
   buckets,
   expanded,
   onToggle,
@@ -124,11 +133,17 @@ export function ProjectRow({
   const isThisProjectSelected = selection?.projectName === projectName;
 
   return (
-    <div className={cn(expanded ? "space-y-3 mb-6" : "mb-1")}>
+    <div className={cn(expanded ? "space-y-1 mb-4" : "mb-1")}>
       <ProjectHeader
         projectName={projectName}
         projectColor={projectColor}
-        milestoneCount={milestones.length}
+        isExpandable={milestones.length > 0}
+        cycleIds={new Set(cycleIds)}
+        buckets={buckets}
+        selectedCycleKey={isThisProjectSelected && !selection?.milestoneName ? (selection?.cycleKey ?? null) : null}
+        onCycleClick={(cycleKey) =>
+          onCycleSelect({ projectName, projectId, milestoneName: null, milestoneId: null, cycleKey })
+        }
         expanded={expanded}
         selected={isThisProjectSelected}
         onToggle={onToggle}
@@ -197,7 +212,11 @@ export function ProjectRow({
 function ProjectHeader({
   projectName,
   projectColor,
-  milestoneCount,
+  isExpandable,
+  cycleIds,
+  buckets,
+  selectedCycleKey,
+  onCycleClick,
   expanded,
   selected,
   onToggle,
@@ -209,7 +228,6 @@ function ProjectHeader({
   // never shows a chevron or toggles open. It's still fully clickable
   // though: clicking it selects the project so its tickets populate the
   // filter/issue panel, same as clicking an expandable project's header.
-  const isExpandable = milestoneCount > 0;
   let ariaLabel: string;
   if (isExpandable) {
     const verb = expanded ? "Collapse" : "Expand";
@@ -220,54 +238,65 @@ function ProjectHeader({
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => {
-        if (isExpandable) {
-          onToggle();
-          // Opening the row selects the project (fetch + show all its
-          // issues). Collapsing it back closes the issue panel too, but only
-          // when it's this project's own issues on screen — collapsing
-          // shouldn't touch an unrelated panel left open from elsewhere.
-          if (!expanded) {
-            onOpenAllIssues();
-          } else {
+    <div className="group/row relative flex w-full flex-col rounded-lg transition-colors hover:bg-foreground/5 sm:flex-row sm:items-center">
+      {/* As wide as the column left of the cycles (TimelineBucketsHeader); its
+          click area (after:) is the whole row, under the bars' own buttons. */}
+      <button
+        type="button"
+        onClick={() => {
+          if (isExpandable) {
+            onToggle();
+            // Opening the row selects the project (fetch + show all its
+            // issues). Collapsing it back closes the issue panel too, but only
+            // when it's this project's own issues on screen — collapsing
+            // shouldn't touch an unrelated panel left open from elsewhere.
+            if (!expanded) {
+              onOpenAllIssues();
+            } else {
+              onCloseIssues();
+            }
+          } else if (selected) {
+            // No expand/collapse state to touch — just toggle whether this
+            // project's issues are the ones showing in the panel.
             onCloseIssues();
+          } else {
+            onOpenAllIssues();
           }
-        } else if (selected) {
-          // No expand/collapse state to touch — just toggle whether this
-          // project's issues are the ones showing in the panel.
-          onCloseIssues();
-        } else {
-          onOpenAllIssues();
-        }
-      }}
-      className={cn(
-        "flex w-full items-center justify-between gap-2 rounded-lg border bg-card/90 px-3 py-2.5 text-left transition-colors hover:bg-card/75",
-        selected ? "border-primary" : "border-border",
-      )}
-      aria-expanded={isExpandable ? expanded : undefined}
-      aria-label={ariaLabel}
-    >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <div
-          className="h-3.5 w-3.5 shrink-0 rounded-full bg-muted"
-          style={projectColor ? { backgroundColor: projectColor } : undefined}
-          aria-hidden="true"
-        />
-        <h3 className="truncate smalltext font-semibold text-card-foreground">
-          {projectName}
-        </h3>
-        <span className="shrink-0 rounded-md bg-muted/90 px-2 py-0.5 smalltext text-primary">
-          {milestoneCount} milestone{milestoneCount === 1 ? "" : "s"}
+        }}
+        className="flex w-[25ch] min-w-0 max-w-full shrink-0 py-1.5 pr-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
+        aria-expanded={isExpandable ? expanded : undefined}
+        aria-label={ariaLabel}
+        title={projectName}
+      >
+        {/* Only the title has the light background, the same size in every
+            project: the whole column, longer names cut on one line. */}
+        <span
+          className={cn(
+            "flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-card/90 px-3 py-1 transition-colors group-hover/row:bg-card",
+            selected ? "border-primary" : "border-transparent",
+          )}
+        >
+          <span
+            className="h-3.5 w-3.5 shrink-0 rounded-full bg-muted"
+            style={projectColor ? { backgroundColor: projectColor } : undefined}
+            aria-hidden="true"
+          />
+          <h3 className="min-w-0 truncate smalltext font-semibold text-card-foreground">{projectName}</h3>
+          {isExpandable &&
+            (expanded ? (
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            ))}
         </span>
-      </div>
-      {isExpandable &&
-        (expanded ? (
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        ))}
-    </button>
+      </button>
+      <ProjectCycleBars
+        projectName={projectName}
+        cycleIds={cycleIds}
+        buckets={buckets}
+        selectedCycleKey={selectedCycleKey}
+        onCycleClick={onCycleClick}
+      />
+    </div>
   );
 }

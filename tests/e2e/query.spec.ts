@@ -5,8 +5,8 @@ import { ANON_KEY, SUPABASE_URL } from './notifications.helpers';
 
 // Query (SPA-487..492). The page tests answer the `data-sources` and `query`
 // edge functions with fixed data, so they never reach a client database or
-// spend AI credits. The last block calls the real functions to check that
-// only admins get in. Run on its own: npx playwright test --project=query
+// spend AI credits. The last block calls the real functions to check who gets
+// in. Run on its own: npx playwright test --project=query
 
 const SLUG = 'spark-portal';
 const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL;
@@ -26,8 +26,10 @@ const SHOP = {
   schema_path: '22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111.json',
   schema_refreshed_at: '2026-10-16T12:00:00.000Z',
   schema_error: null,
+  created_by: null,
   created_at: '2026-10-16T12:00:00.000Z',
   updated_at: '2026-10-16T12:00:00.000Z',
+  can_manage: true,
 };
 
 const STRUCTURE = {
@@ -95,6 +97,11 @@ async function mockDataSources(page: Page, initial: object[]) {
   return calls;
 }
 
+// No past queries, unless a test answers with its own.
+async function mockHistory(page: Page, items: object[] = []) {
+  await page.route(/\/functions\/v1\/query\?/, (route) => json(route, { items, hasMore: false }));
+}
+
 async function openQueryPage(page: Page) {
   await performLogin(page, ADMIN_EMAIL!, PASSWORD!, '/users');
   await page.goto(`/${SLUG}/query`);
@@ -102,8 +109,9 @@ async function openQueryPage(page: Page) {
 }
 
 test.describe('Query — page (mocked functions)', () => {
-  test.beforeEach(() => {
+  test.beforeEach(async ({ page }) => {
     test.skip(!ADMIN_EMAIL || !PASSWORD, 'TEST_ADMIN_EMAIL / TEST_PASSWORD not set in .env.test');
+    await mockHistory(page);
   });
 
   test('admins see Query in the menu, and a client with no connections gets the empty state', async ({ page }) => {
@@ -142,6 +150,8 @@ test.describe('Query — page (mocked functions)', () => {
     await expect(page.getByText('Connected "Shop"')).toBeVisible();
     await expect(dialog).toHaveCount(0);
 
+    // A new connection is tested for the client it's for.
+    expect(calls.find((c) => c.path === '/test')?.body).toMatchObject({ slug: SLUG });
     const created = calls.find((c) => c.method === 'POST' && c.path === '');
     // SSL is off unless it's turned on.
     expect(created?.body).toMatchObject({ slug: SLUG, name: 'Shop', host: 'db.example.com', port: 5432, ssl: false });
@@ -329,19 +339,138 @@ test.describe('Query — page (mocked functions)', () => {
   });
 });
 
-test.describe('Query — access', () => {
-  test('a customer opening the Query page is sent back to their dashboard', async ({ page }) => {
-    test.skip(!CUSTOMER_EMAIL || !PASSWORD, 'TEST_CUSTOMER_EMAIL / TEST_PASSWORD not set in .env.test');
-    await performLogin(page, CUSTOMER_EMAIL!, PASSWORD!, '/dashboard');
-    const slug = new URL(page.url()).pathname.split('/')[1];
+test.describe('Query — past queries (mocked functions)', () => {
+  const entry = {
+    id: '66666666-6666-4666-8666-666666666666',
+    question: 'How many orders are there?',
+    queries: [
+      { dataSourceId: SHOP.id, dataSourceName: 'Shop', explanation: 'Counts orders.', sql: 'SELECT count(*) FROM public.orders', status: 'ok', rowCount: 1, edited: false },
+    ],
+    edited_from: null,
+    created_at: '2026-11-20T12:00:00.000Z',
+    last_run_at: '2026-11-20T12:00:00.000Z',
+    user: { email: 'ana@example.com', userName: 'Ana' },
+  };
 
-    await page.goto(`/${slug}/query`);
-    await page.waitForURL(`**/${slug}/dashboard`, { timeout: 15_000 });
-    await expect(page.locator('aside nav').getByRole('link', { name: 'Query' })).toHaveCount(0);
+  // Runs whatever SQL it's given; one with "broken" fails.
+  async function mockRun(page: Page) {
+    const runs: any[] = [];
+    await page.route('**/functions/v1/query/run', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' } });
+      const body = route.request().postDataJSON();
+      runs.push(body);
+      const sql = body.sql?.[SHOP.id] ?? entry.queries[0]!.sql;
+      const answer = { dataSourceId: SHOP.id, dataSourceName: 'Shop', explanation: '', sql };
+      return json(route, {
+        id: entry.id,
+        question: entry.question,
+        answers: [sql.includes('broken') ? { ...answer, error: 'The query failed: no such table' } : { ...answer, columns: ['total'], rows: [[42]], truncated: false }],
+        combined: null,
+      });
+    });
+    return runs;
+  }
+
+  test('a past query runs again as it was, and with its SQL edited', async ({ page }) => {
+    test.skip(!ADMIN_EMAIL || !PASSWORD, 'TEST_ADMIN_EMAIL / TEST_PASSWORD not set in .env.test');
+    await mockDataSources(page, [SHOP]);
+    await mockHistory(page, [entry]);
+    const runs = await mockRun(page);
+    await openQueryPage(page);
+
+    const past = page.getByRole('list', { name: 'Past queries' });
+    await expect(past.getByText('How many orders are there?')).toBeVisible();
+    await expect(past.getByText(/^Ana · .+/)).toBeVisible();
+    // Only the question, who asked and when: no SQL in the list.
+    await expect(past.getByText('SELECT count(*) FROM public.orders')).toHaveCount(0);
+
+    await past.getByRole('button', { name: 'Rerun: How many orders are there?' }).click();
+    await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+    expect(runs).toEqual([{ id: entry.id }]);
+
+    // Edited from the answer: "Edit SQL" is in sight without opening the SQL.
+    // What doesn't run stays in the editor.
+    const answer = page.getByRole('region', { name: 'Ask a question' });
+    await answer.getByRole('button', { name: 'Edit the SQL for Shop' }).click();
+    const editor = answer.getByRole('textbox', { name: 'SQL for Shop' });
+    await expect(editor).toHaveValue('SELECT count(*) FROM public.orders');
+    await editor.fill('SELECT broken');
+    await answer.getByRole('button', { name: 'Run SQL' }).click();
+    await expect(answer.getByRole('alert')).toContainText('no such table');
+    await expect(editor).toHaveValue('SELECT broken');
+
+    await editor.fill('SELECT 42 AS total');
+    await editor.press('Control+Enter');
+    await expect(editor).toHaveCount(0);
+    await expect(answer.getByText('SELECT 42 AS total')).toBeVisible();
+    await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+    expect(runs.slice(1)).toEqual([
+      { id: entry.id, sql: { [SHOP.id]: 'SELECT broken' } },
+      { id: entry.id, sql: { [SHOP.id]: 'SELECT 42 AS total' } },
+    ]);
   });
 
-  // The real functions: without an admin session they answer nothing.
-  test('the functions refuse anyone but an admin', async () => {
+  test('a past query’s SQL is seen, used as it is, and edited from the list', async ({ page }) => {
+    test.skip(!ADMIN_EMAIL || !PASSWORD, 'TEST_ADMIN_EMAIL / TEST_PASSWORD not set in .env.test');
+    await mockDataSources(page, [SHOP]);
+    await mockHistory(page, [entry]);
+    const runs = await mockRun(page);
+    await openQueryPage(page);
+
+    const past = page.getByRole('list', { name: 'Past queries' });
+    await expect(past.getByText('SELECT count(*) FROM public.orders')).toHaveCount(0);
+    await past.getByRole('button', { name: 'See the SQL: How many orders are there?' }).click();
+    await expect(past.getByText('SELECT count(*) FROM public.orders')).toBeVisible();
+
+    // Use: as it is, a plain rerun.
+    await past.getByRole('button', { name: 'Use the SQL for Shop' }).click();
+    await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+    expect(runs).toEqual([{ id: entry.id }]);
+
+    // Edit: what doesn't run stays in the editor.
+    await past.getByRole('button', { name: 'Edit the SQL for Shop' }).click();
+    const editor = past.getByRole('textbox', { name: 'SQL for Shop' });
+    await expect(editor).toHaveValue('SELECT count(*) FROM public.orders');
+    await editor.fill('SELECT broken');
+    await past.getByRole('button', { name: 'Run SQL' }).click();
+    await expect(editor).toHaveValue('SELECT broken');
+    await editor.fill('SELECT 42 AS total');
+    await editor.press('Control+Enter');
+    await expect(editor).toHaveCount(0);
+    expect(runs.slice(1)).toEqual([
+      { id: entry.id, sql: { [SHOP.id]: 'SELECT broken' } },
+      { id: entry.id, sql: { [SHOP.id]: 'SELECT 42 AS total' } },
+    ]);
+  });
+
+  test('a customer sees the connections and everyone’s past queries, adds one, and changes only their own', async ({ page }) => {
+    test.skip(!CUSTOMER_EMAIL || !PASSWORD, 'TEST_CUSTOMER_EMAIL / TEST_PASSWORD not set in .env.test');
+    // Added by someone else: the customer can't change it.
+    await mockDataSources(page, [{ ...SHOP, can_manage: false }]);
+    await mockHistory(page, [entry]);
+    await mockRun(page);
+    await performLogin(page, CUSTOMER_EMAIL!, PASSWORD!, '/dashboard');
+    await page.locator('aside nav').getByRole('link', { name: 'Query', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Query', level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByLabel(/Question/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Connections' })).toBeVisible();
+    await expect(page.getByText('reader@db.example.com:5432/shop')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit Shop' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete Shop' })).toHaveCount(0);
+
+    const past = page.getByRole('list', { name: 'Past queries' });
+    await expect(past.getByText(/^Ana · .+/)).toBeVisible();
+    await past.getByRole('button', { name: /^Rerun/ }).click();
+    await expect(page.getByRole('cell', { name: '42' })).toBeVisible();
+
+    await expect(page.getByRole('button', { name: 'Connect database' })).toBeVisible();
+  });
+});
+
+test.describe('Query — access', () => {
+  // The real functions, as deployed.
+  test('nobody reaches another client’s connections or queries', async () => {
     test.skip(!CUSTOMER_EMAIL || !PASSWORD || !SUPABASE_URL || !ANON_KEY, 'Test credentials or Supabase keys missing');
 
     const call = (path: string, token: string, init: RequestInit = {}) =>
@@ -359,8 +488,16 @@ test.describe('Query — access', () => {
     const { data, error } = await auth.auth.signInWithPassword({ email: CUSTOMER_EMAIL!, password: PASSWORD! });
     expect(error).toBeNull();
     const token = data.session!.access_token;
-    expect((await call(`data-sources?slug=${SLUG}`, token)).status).toBe(403);
-    expect((await call('query', token, { method: 'POST', body: '{}' })).status).toBe(403);
+    expect((await call('data-sources', token, { method: 'POST', body: JSON.stringify({ slug: 'not-a-client', name: 'x' }) })).status).toBe(403);
+    expect((await call('data-sources/test', token, { method: 'POST', body: JSON.stringify({ slug: 'not-a-client' }) })).status).toBe(403);
+    // One that doesn't exist answers the same as another client's.
+    expect((await call(`data-sources/${SHOP.id}`, token, { method: 'DELETE' })).status).toBe(403);
+    expect((await call(`data-sources/${SHOP.id}/structure`, token)).status).toBe(403);
+    expect((await call('data-sources?slug=not-a-client', token)).status).toBe(403);
+    expect((await call('query?slug=not-a-client', token)).status).toBe(403);
+    const ask = { method: 'POST', body: JSON.stringify({ dataSourceIds: [SHOP.id], question: 'x' }) };
+    expect((await call('query', token, ask)).status).toBe(403);
+    expect((await call('query/run', token, { method: 'POST', body: JSON.stringify({ id: SHOP.id }) })).status).toBe(403);
     await auth.auth.signOut();
   });
 });

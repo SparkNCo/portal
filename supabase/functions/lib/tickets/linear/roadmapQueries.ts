@@ -146,6 +146,98 @@ query CycleIssues($cycleId: String!, $after: String, $filter: IssueFilter) {
 }
 `;
 
+// Which of these cycles each project has tickets in (the project rows' bars).
+// A flat list, so it doesn't multiply PROJECTS_QUERY's complexity.
+export const PROJECT_CYCLES_QUERY = `
+query ProjectCycles($filter: IssueFilter, $after: String) {
+  issues(first: 250, filter: $filter, after: $after) {
+    nodes {
+      project { id }
+      cycle { id }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+`;
+
+// Every project's milestones (the release cards).
+export const RELEASES_QUERY = `
+query Releases($initiativeId: String!, $after: String) {
+  initiative(id: $initiativeId) {
+    projects(first: 25, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name
+        url
+        status { name type }
+        projectMilestones(first: 50) {
+          nodes { id name targetDate }
+        }
+      }
+    }
+  }
+}
+`;
+
+// The state of their tickets, archived ones too: finished tickets get
+// archived, and they still count as finished.
+export const RELEASE_TICKETS_QUERY = `
+query ReleaseTickets($filter: IssueFilter, $after: String) {
+  issues(first: 250, filter: $filter, after: $after, includeArchived: true) {
+    nodes {
+      trashed
+      projectMilestone { id }
+      state { name type }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+`;
+
+// On release card click: the tickets of several milestones, whatever the
+// project.
+export const MILESTONES_ISSUES_QUERY = `
+query MilestonesIssues($filter: IssueFilter, $after: String) {
+  issues(first: 25, filter: $filter, after: $after) {
+    nodes {
+      id
+      identifier
+      title
+      description
+      priorityLabel
+      estimate
+      dueDate
+      completedAt
+      canceledAt
+      createdAt
+      project {
+        id
+        name
+      }
+      state {
+        name
+      }
+      assignee {
+        displayName
+        email
+      }
+      creator {
+        displayName
+      }
+      labels(last: 4) {
+        nodes {
+          name
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+`;
+
 // On project header click: every issue in the project. Same field shape as
 // the other issue queries so the results panel doesn't branch.
 export const PROJECT_ISSUES_QUERY = `

@@ -21,6 +21,11 @@ export type PinnedPanel = {
 
 const pinnedPanelsTable = () => supabase.schema("portal").from("pinned_panels");
 
+// After the last one: one past the highest position, not the count (unpinning
+// leaves gaps, so the count can repeat a position already taken).
+const nextPositionAfter = (pins: PinnedPanel[] | undefined) =>
+  (pins ?? []).reduce((max, p) => Math.max(max, p.position + 1), 0);
+
 // The `customer` param shows up in two different formats depending on how
 // it was reached — CustomerCard links use the raw clientName ("Spark
 // Portal"), while the set-password redirect slugifies it ("Spark-Portal")
@@ -91,7 +96,9 @@ export function usePinnedPanels(userId: string | undefined) {
       const { data, error } = await pinnedPanelsTable()
         .select("*")
         .eq("user_id", userId)
-        .order("position", { ascending: true });
+        .order("position", { ascending: true })
+        // Ties (from before positions were taken this way): in the order pinned.
+        .order("created_at", { ascending: true });
 
       if (error) throw error;
       return data as PinnedPanel[];
@@ -113,24 +120,27 @@ export function usePinPanel(userId: string | undefined) {
     }) => {
       if (!userId) throw new Error("Missing user id");
 
-      const existing = queryClient.getQueryData<PinnedPanel[]>([
-        "pinned-panels",
-        userId,
-      ]);
-      const nextPosition = existing?.length ?? 0;
-
-      const { error } = await pinnedPanelsTable().insert({
+      const key = ["pinned-panels", userId];
+      const existing = queryClient.getQueryData<PinnedPanel[]>(key);
+      const row = {
         user_id: userId,
         panel_id: panelId,
         source_dashboard: sourceDashboard,
-        position: nextPosition,
+        position: nextPositionAfter(existing),
         // As wide as on its own page: ticket panels full width.
         full_width: pinnedFullWidth(panelId),
-      });
+      };
+      // In the list right away, so pinning another one before this one is
+      // saved goes after it, in the order they were pinned.
+      queryClient.setQueryData<PinnedPanel[]>(key, [
+        ...(existing ?? []),
+        { ...row, id: `pending-${panelId}`, created_at: new Date().toISOString() },
+      ]);
 
+      const { error } = await pinnedPanelsTable().insert(row);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["pinned-panels", userId] });
     },
   });
@@ -151,7 +161,7 @@ export function useAddPanels(userId: string | undefined) {
       const toAdd = panelIds.filter((id) => !existingIds.has(id));
       if (toAdd.length === 0) return;
 
-      const startPosition = existing?.length ?? 0;
+      const startPosition = nextPositionAfter(existing);
       const rows = toAdd.map((panelId, i) => ({
         user_id: userId,
         panel_id: panelId,

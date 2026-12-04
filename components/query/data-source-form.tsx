@@ -138,7 +138,7 @@ export function DataSourceForm({
   };
 
   const test = useMutation({
-    mutationFn: () => testDataSourceConnection(connectionDetails(form), dataSource?.id),
+    mutationFn: () => testDataSourceConnection(slug, connectionDetails(form), dataSource?.id),
     onSuccess: (error) => setTestResult(error ? { ok: false, error } : { ok: true }),
     onError: (err: Error) => setTestResult({ ok: false, error: err.message }),
   });

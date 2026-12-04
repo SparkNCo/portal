@@ -15,9 +15,9 @@ The pinned panels (which ones, their order and full width) are kept per **owner*
 
 | Role | Whose panels | Can change them |
 |---|---|---|
-| `customer` | Their own | Yes: pin / unpin (from Monitor, Build, Bugs), reorder, full width, "Add default panels" |
+| `customer` | Their own | Yes: pin / unpin (from Monitor, Build), reorder, full width, "Add default panels" |
 | `admin` (viewing the initiative) | The customer's (the layout passes the initiative's slug) | Yes, the same — changes show for the customer too, and the other way round |
-| `stakeholder` | The customer of the initiative in the URL (from their own assignment for it; a stakeholder can have several) | **No, read-only** (`useDashboardReadOnly`): no drag / width / unpin buttons, no "Add default panels", and no Pin to Dashboard buttons on Monitor, Build or Bugs. Viewing and approving is their part; the dashboard is the customer's |
+| `stakeholder` | The customer of the initiative in the URL (from their own assignment for it; a stakeholder can have several) | **No, read-only** (`useDashboardReadOnly`): no drag / width / unpin buttons, no "Add default panels", and no Pin to Dashboard buttons on Monitor or Build. Viewing and approving is their part; the dashboard is the customer's |
 
 What is per user for everyone: the sidebar order (`user_layout.nav_order`) and the expand button of the panels on Build / Monitor (`user_layout.expanded_panels`, see "Expanding panels on other pages").
 
@@ -40,9 +40,9 @@ The sidebar renders a different set of links depending on the logged-in user's r
 
 | Role | Navigation items (default order) |
 |---|---|
-| `customer` | Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings |
-| `stakeholder` | Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are managed by the customer and admins) |
-| `developer` | Developer, Build, Bugs, Demos, Chat, Documents |
+| `customer` | Dashboard, Monitor, Build, Demos, Documents, Chat, Settings |
+| `stakeholder` | Dashboard, Monitor, Build, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are managed by the customer and admins) |
+| `developer` | Developer, Build, Demos, Chat, Documents |
 | `admin` | The selected initiative's pages (the customer's, plus Query), then an **Admin** section with Users |
 
 The active link is highlighted based on the current URL path. On mobile, the sidebar closes automatically when a link is clicked.
@@ -56,9 +56,13 @@ Every user can put the menu items in their own order by **dragging** them: each 
 - Saving is optimistic: the menu changes at once, and if saving fails it goes back to the previous order with a "Couldn't save the menu order" toast (`hooks/use-user-layout.ts`).
 - Built with `@dnd-kit` (`SortableNavList` / `SortableNavItem` in `components/sidebar.tsx`), the same library as the Dashboard's panels. Only the handle starts a drag (after 5 px of movement), so clicking an item still just opens it.
 
+### Build's ticket panels
+
+Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting Deployment, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. There's no search on the Dashboard (it's on Build). The drag / width / unpin buttons sit next to each panel's "View all", in the same group (`SortablePinnedPanel` hands them to the panel's header). Each panel's "View all" is saved as `dashboard:<panel id>:all`.
+
 ### Expanding panels on other pages
 
-The Dashboard's panels have an expand button (full width ↔ half), saved in `pinned_panels.full_width`. The two-column panels on **Build** (Business Reviews, Acceptance Testing, Backlog, Approved) and **Monitor** (Project Stats, SDLC Metrics) have the same button, next to their pin, through `PagePanel` (`components/dashboard/page-panel.tsx`). So do the two charts inside **Metrics** (Cycle Scope vs Completed, Issues by Status), on Monitor and when Metrics is pinned to the Dashboard; they can't be pinned on their own, so they have no pin, and their grid only goes two-column from `lg`, so the button shows from there. Panels that already take the full width (the Bugs list, the Roadmap, Metrics itself) don't need it.
+The Dashboard's panels have an expand button (full width ↔ half), saved in `pinned_panels.full_width`. The two-column panels on **Monitor** (Project Stats, SDLC Metrics) have the same button, next to their pin, through `PagePanel` (`components/dashboard/page-panel.tsx`). So do the two charts inside **Metrics** (Cycle Scope vs Completed, Issues by Status), on Monitor and when Metrics is pinned to the Dashboard; they can't be pinned on their own, so they have no pin, and their grid only goes two-column from `lg`, so the button shows from there. Panels that already take the full width (Build's ticket panels, the Roadmap, Metrics itself) don't need it.
 
 - Saved per user and **per page** in `portal.user_layout.expanded_panels` as `page:panel` (e.g. `build:build_backlog`), so widening a panel on Build doesn't change it on the Dashboard, and developers (who can't pin) get it too.
 - Like on the Dashboard, the button only shows from the `md` breakpoint up, where the grid has two columns.
@@ -114,9 +118,11 @@ See `docs/FEATURES_FLOWS.md` (section "New Project Request") for the full flow, 
 
 ---
 
-## Ask about this project
+## Ask your app anything
 
-At the top of the page, above the cards: `AskProject` (`components/dashboard/ask-project.tsx`). A plain-text question about this client's documents, test cases and issues, answered in plain text with the sources it came from, or "not found". It calls `POST /ask` only when the user asks, not on page load. Full write-up: `ASK_FLOWS.md`.
+At the top of the page, above the cards: `AskProject` (`components/dashboard/ask-project.tsx`, `hero`): a title and the question box, centered, nearly the height of the screen, so the first card only peeks in below. Once asked, they move to the top and the answer shows under them. A plain-text question about this client's documents, test cases and issues, answered in plain text with the sources it came from, or "not found". It calls `POST /ask` only when the user asks, not on page load. Full write-up: `ASK_FLOWS.md`.
+
+Below it, above the pinned panels, "View your dashboard" with two down arrows (animated, unless reduced motion is on) and a divider: there's more to scroll to.
 
 ---
 
@@ -130,7 +136,7 @@ The main content area is a **2-column grid** (stacks to 1 column on mobile) with
 
 Displays a donut chart showing how many issues are in each status (Backlog, Planning, Development, QA, UAT, Done, etc.). Each status slice has a distinct color.
 
-Below the chart, a legend lists every status with its count. At the bottom there are two summary numbers:
+Below the chart, a two-column legend lists every status with its count next to the name. At the bottom there are two summary numbers:
 - **Total Tasks** — the total count of all issues
 - **Completion** — the percentage of issues in `Done` or `Completed` status
 
@@ -254,7 +260,7 @@ User lands on /{slug}/dashboard
 | `components/headerDashboard.tsx` | Sticky top header with title, subtitle, and mobile menu toggle |
 | `components/client/progress-pie-chart.tsx` | Project Stats donut chart |
 | `components/roadmap/software-kpis.tsx` | SDLC Metrics card |
-| `components/dashboard/ask-project.tsx` | "Ask about this project" panel at the top (global query, `ASK_FLOWS.md`) |
+| `components/dashboard/ask-project.tsx` | "Ask your app anything" panel at the top (global query, `ASK_FLOWS.md`) |
 | `supabase/functions/manual-metrics/` | `PATCH` endpoint for the 2 manually-entered SDLC metrics (Code Coverage, Sonar Quality Gate) |
 | `components/client/priority-tasks.tsx` | Reusable issue list — used for both Business Review and Acceptance Testing |
 | `components/client/issue-detail-modal.tsx` | Issue detail modal with Description / Chat / Tests / Clarifications / Design / Demo tabs |

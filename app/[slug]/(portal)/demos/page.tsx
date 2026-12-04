@@ -14,12 +14,12 @@ import { DemoDescription } from "@/components/client/demo-description";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PreviewLinksBanner } from "@/components/client/preview-links-banner";
 import { IssueDetailModal } from "@/components/client/issue-detail-modal";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useParams } from "next/navigation";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { API_HEADERS, API_JSON_HEADERS } from "@/lib/api-headers";
-import { getIssueCode, safeDecodeURIComponent } from "@/lib/utils";
+import { deriveIssueKind, getIssueCode, safeDecodeURIComponent } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   type Demo,
   type DemoGroup,
@@ -30,7 +30,29 @@ import {
   groupDemosByContent,
 } from "@/lib/demo-video-utils";
 import type { Issue } from "@/components/client/issues.types";
-import { isClosedIssue } from "@/components/client/issues.types";
+import { ALL_STATUS_OPTIONS } from "@/components/client/issues.types";
+
+// Moves a ticket to another status, same call as the ticket modals' status
+// badge (PATCH /issues), which also notifies the initiative of the change.
+async function setIssueStatus(issue: Issue, stateName: string, slug: string, actorEmail: string) {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues`, {
+    method: "PATCH",
+    headers: API_JSON_HEADERS,
+    body: JSON.stringify({
+      issueId: issue.id,
+      stateName,
+      actorEmail,
+      slug,
+      issueCode: getIssueCode(issue.branchName),
+      issueType: deriveIssueKind(issue.labels?.nodes),
+    }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw new Error(`Failed to move ${getIssueCode(issue.branchName)}`);
+}
+
+// The status dropdown's "leave them as they are" choice (the default).
+const KEEP_STATUS = "__keep__";
 
 async function createDemoFromUpload(issueId: string, email: string, file: File, title: string, description: string) {
   const formData = new FormData();
@@ -93,6 +115,8 @@ function UploadDemoForm({
   const [embedUrl, setEmbedUrl] = useState("");
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const [issueFilter, setIssueFilter] = useState("");
+  // Optionally move every selected ticket to another status once the demo is up.
+  const [targetStatus, setTargetStatus] = useState<string>(KEEP_STATUS);
 
   const toggleIssue = (id: string) =>
     setSelectedIssueIds((prev) => {
@@ -124,13 +148,43 @@ function UploadDemoForm({
         await attachDemoToIssue(issueId, email, first.id);
       }
 
-      return { first, count: ids.length };
+      // After the demo is in, so a failed status change never loses the
+      // upload: each ticket on its own, skipping the ones already there.
+      let moved = 0;
+      const failedCodes: string[] = [];
+      if (targetStatus !== KEEP_STATUS) {
+        const toMove = issues.filter((i) => selectedIssueIds.has(i.id) && i.state?.name !== targetStatus);
+        const results = await Promise.allSettled(
+          toMove.map((i) => setIssueStatus(i, targetStatus, slug, email)),
+        );
+        results.forEach((r, idx) => {
+          if (r.status === "fulfilled") moved++;
+          else failedCodes.push(getIssueCode(toMove[idx]!.branchName));
+        });
+      }
+
+      return { first, count: ids.length, moved, failedCodes };
     },
-    onSuccess: ({ count }) => {
+    onSuccess: ({ count, moved, failedCodes }) => {
       queryClient.invalidateQueries({ queryKey: ["project-demos", slug] });
       toast.success(
         count > 1 ? `Demo uploaded and linked to ${count} tickets` : "Demo uploaded",
+        moved > 0
+          ? { description: `${moved} ticket${moved > 1 ? "s" : ""} moved to ${targetStatus}` }
+          : undefined,
       );
+      if (moved > 0) {
+        // Every list these tickets show up in, as the ticket modals do.
+        queryClient.invalidateQueries({
+          predicate: (query) =>
+            ["linear-issues", "linear-issues-developer", "roadmap"].includes(query.queryKey[0] as string),
+        });
+      }
+      if (failedCodes.length > 0) {
+        toast.error(`Couldn't move ${failedCodes.join(", ")} to ${targetStatus}`, {
+          description: "The demo was uploaded. Change the status from the ticket.",
+        });
+      }
       onDone();
     },
     onError: (err: Error) => toast.error(err.message),
@@ -282,7 +336,7 @@ function UploadDemoForm({
               value={issueFilter}
               onChange={(e) => setIssueFilter(e.target.value)}
               placeholder="Search tickets…"
-              className="h-8 bg-secondary/30 border-border smalltext"
+              className="h-8 bg-background border-border smalltext"
             />
             <div className="max-h-56 overflow-y-auto custom-scrollbar rounded-lg border border-border divide-y divide-border">
               {filteredIssues.length === 0 && (
@@ -333,6 +387,35 @@ function UploadDemoForm({
                 ))}
               </div>
             )}
+
+            {/* Optional: move the selected tickets on once the demo is up. */}
+            <div className="space-y-1.5 pt-2">
+              <label id="demo-ticket-status-label" className="smalltext font-medium text-muted-foreground">
+                Ticket status after upload
+              </label>
+              <Select
+                value={targetStatus}
+                onValueChange={setTargetStatus}
+                disabled={submitMutation.isPending}
+              >
+                <SelectTrigger
+                  aria-labelledby="demo-ticket-status-label"
+                  className="h-8 w-full sm:w-64 bg-secondary/30 border-border smalltext"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={KEEP_STATUS} className="smalltext">
+                    Keep current status
+                  </SelectItem>
+                  {ALL_STATUS_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={s} className="smalltext">
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         )}
 
@@ -370,7 +453,7 @@ function UploadDemoForm({
 // card here, listing every ticket that content is attached to instead of
 // showing up once per ticket.
 // Placeholder for the Demos card while it loads: its heading, the search
-// row, and a grid of demo cards (round icon, title, demo id, ticket chips) —
+// row, and a grid of demo cards (rounded icon and demo id, title, ticket chips) —
 // the same shape that's about to appear.
 function DemosSkeleton() {
   const bar = "rounded bg-muted-foreground/20";
@@ -378,20 +461,27 @@ function DemosSkeleton() {
     <Card role="status" aria-live="polite" className="bg-surface border-surface-line text-foreground">
       <span className="sr-only">Loading demos…</span>
       <CardHeader className="flex flex-col gap-2 animate-pulse">
-        <div className={`${bar} h-5 w-28`} />
-        <div className={`${bar} h-10 w-full sm:w-80`} />
+        <div className="flex items-center gap-3">
+          <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
+          <div className="space-y-2">
+            <div className={`${bar} h-5 w-28`} />
+            <div className={`${bar} h-4 w-72`} />
+          </div>
+        </div>
+        <div className={`${bar} h-7 w-full sm:w-80`} />
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="relative rounded-lg border border-border p-5 pl-6 space-y-4">
               <span className="absolute inset-y-0 left-0 w-1 rounded-l-lg bg-primary/40" aria-hidden="true" />
-              <div className="flex items-start gap-3.5">
-                <div className={`${bar} h-14 w-14 shrink-0 rounded-full`} />
-                <div className="flex-1 space-y-2 pt-1">
-                  <div className={`${bar} h-4 w-4/5`} />
-                  <div className={`${bar} h-3 w-1/3`} />
-                </div>
+              <div className="flex items-start justify-between">
+                <div className={`${bar} h-[50px] w-[50px] shrink-0 rounded-2xl`} />
+                <div className={`${bar} h-4 w-16`} />
+              </div>
+              <div className="space-y-2">
+                <div className={`${bar} h-4 w-4/5`} />
+                <div className={`${bar} h-3 w-2/3`} />
               </div>
               <div className="flex gap-1.5">
                 <div className={`${bar} h-5 w-16 rounded-full`} />
@@ -428,24 +518,23 @@ function DemoCard({
         onClick={onOpen}
         className="flex h-full w-full flex-col gap-4 rounded-lg p-5 pl-6 text-left"
       >
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        {/* Icon on the left, the demo number on the right. */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             {demo.source_type === "upload" ? (
-              <Film className="h-6 w-6" />
+              <Film className="h-6 w-6" aria-hidden="true" />
             ) : (
-              <LinkIcon className="h-6 w-6" />
+              <LinkIcon className="h-6 w-6" aria-hidden="true" />
             )}
           </div>
-          <div className="min-w-0 flex-1 space-y-1 pt-0.5">
-            <p
-              className="body font-semibold text-foreground truncate"
-              title={demo.title}
-            >
-              {demo.title}
-            </p>
-            {demo.description && <DemoDescription markdown={demo.description} clamp className="smalltext" />}
-            <p className="smalltext text-muted-foreground font-mono">{demoLabel(demo)}</p>
-          </div>
+          <p className="smalltext text-muted-foreground font-mono">{demoLabel(demo)}</p>
+        </div>
+
+        <div className="min-w-0 space-y-1">
+          <p className="body font-semibold text-foreground truncate" title={demo.title}>
+            {demo.title}
+          </p>
+          {demo.description && <DemoDescription markdown={demo.description} clamp className="smalltext" />}
         </div>
 
         {group.issues.length > 0 && (
@@ -454,7 +543,7 @@ function DemoCard({
               <Badge
                 key={i.id}
                 variant="outline"
-                className="smalltext font-mono border-border/60 bg-transparent text-muted-foreground"
+                className="smalltext font-mono border-primary/40 bg-transparent text-primary"
               >
                 {i.code || i.title}
               </Badge>
@@ -477,10 +566,6 @@ function DemoCard({
   );
 }
 
-function canEditIssue(issue: Issue) {
-  return !isClosedIssue(issue);
-}
-
 // Every role sees an initiative's demos and can comment on them (from the
 // ticket's Demo tab); only developers and admins add or change them. The
 // demo-videos function enforces the same rule.
@@ -490,14 +575,12 @@ function canManageDemos(role: string | undefined): boolean {
 
 export default function DemosPage() {
   const { profile } = useUser();
-  const queryClient = useQueryClient();
   const customerSlug = useCustomerSlug();
   const { slug: rawUrlSlug } = useParams<{ slug: string }>();
   const urlSlug = rawUrlSlug ? safeDecodeURIComponent(rawUrlSlug) : null;
   const slug = customerSlug ?? urlSlug;
   const canUpload = canManageDemos(profile?.role);
   const [showUpload, setShowUpload] = useState(false);
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [viewingIssue, setViewingIssue] = useState<Issue | null>(null);
   const [demoFilter, setDemoFilter] = useState("");
 
@@ -600,15 +683,25 @@ export default function DemosPage() {
             ) : (
               <Card className="bg-surface border-surface-line text-foreground">
                 <CardHeader className="flex flex-col gap-2">
-                  <CardTitle className="body font-semibold flex items-center gap-2">
-                    <Video className="h-4 w-4 text-primary" />
-                    Demos
-                    <span className="smalltext font-normal text-muted-foreground tabular-nums">
-                      {demoGroups.length}
+                  {/* Same header as the Test Environments panel above. */}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+                      aria-hidden="true"
+                    >
+                      <Video className="h-5 w-5" />
                     </span>
-                  </CardTitle>
-                  {/* Search on the left, Upload Demo on the right; both at the
-                      Continue button's height (h-10) from Request a Feature. */}
+                    <div className="min-w-0">
+                      <CardTitle className="body font-semibold flex items-center gap-2">
+                        Demos
+                        <span className="smalltext font-normal text-muted-foreground tabular-nums">
+                          {demoGroups.length}
+                        </span>
+                      </CardTitle>
+                      <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+                    </div>
+                  </div>
+                  {/* Search on the left, Upload Demo on the right. */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-80">
                       <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
@@ -618,7 +711,9 @@ export default function DemosPage() {
                         placeholder="Search by title, demo id, or ticket code..."
                         value={demoFilter}
                         onChange={(e) => setDemoFilter(e.target.value)}
-                        className="h-10 pl-8 bg-secondary/30 border-border smalltext"
+                        // Same as the ticket lists' search (PriorityTasks):
+                        // darker than the panel, edged in the cards' color.
+                        className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
                       />
                     </div>
                     {uploadButton}
@@ -648,26 +743,10 @@ export default function DemosPage() {
           issue={viewingIssue}
           slug={slug ?? (viewingIssue as any)._project}
           onClose={() => setViewingIssue(null)}
-          onEdit={
-            canEditIssue(viewingIssue)
-              ? () => {
-                  setEditingIssue(viewingIssue);
-                  setViewingIssue(null);
-                }
-              : undefined
-          }
           initialTab="demo"
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug ?? ""}
-          onClose={() => setEditingIssue(null)}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: ["project-demos", slug] })}
-        />
-      )}
     </div>
   );
 }
