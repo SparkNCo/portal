@@ -274,7 +274,7 @@ test.describe('Developer — panels', () => {
   test('Build has no Pin to Dashboard buttons', async ({ page }) => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Refinement').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Unscheduled').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
   });
 
@@ -288,8 +288,8 @@ test.describe('Developer — panels', () => {
 
     await expect(page.getByRole('tab', { name: 'Request a Feature' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('tab', { name: 'Report a Bug' })).toBeVisible();
-    const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Business Reviews)$/ });
-    await expect(panelTitles).toHaveText(['Bugs', 'Business Reviews'], { timeout: 15_000 });
+    const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Clarification Needed)$/ });
+    await expect(panelTitles).toHaveText(['Bugs', 'Clarification Needed'], { timeout: 15_000 });
     await expect(page.getByPlaceholder('Search by title or code...')).toHaveCount(1);
   });
 

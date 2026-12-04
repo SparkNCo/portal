@@ -125,6 +125,16 @@ export function sortByTargetDate<T extends { targetDate?: string | null }>(items
   });
 }
 
+// A release in the pickers, with its target date: "2.1: Admin Dashboard
+// (Dec 4 2026)". The date is read as that day, not as UTC midnight.
+export function releaseLabel(milestone: { name: string; targetDate?: string | null }): string {
+  if (!milestone.targetDate) return milestone.name;
+  const [year, month, day] = milestone.targetDate.slice(0, 10).split("-").map(Number);
+  const date = new Date(year!, month! - 1, day!);
+  const monthName = date.toLocaleDateString("en-US", { month: "short" });
+  return `${milestone.name} (${monthName} ${date.getDate()} ${date.getFullYear()})`;
+}
+
 // A project's milestones, for the pickers. Shown as "Releases" in the UI;
 // the code, the API and Linear keep calling them milestones.
 export async function fetchMilestones(projectId: string) {

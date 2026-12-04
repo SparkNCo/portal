@@ -260,7 +260,7 @@ test.describe('Creating tickets', () => {
     await page.goto(`/${slug}/build`);
 
     const panel = (name: string) => page.getByRole('main').getByRole('heading', { level: 3, name, exact: true });
-    const names = ['Bugs', 'Business Reviews', 'Acceptance Testing', 'Recently Created', 'Refinement', 'Awaiting Deployment'];
+    const names = ['Bugs', 'Clarification Needed', 'Acceptance Testing', 'Awaiting Deployment', 'Recently Created', 'Deployed', 'Unscheduled'];
     const expectPanels = async (shown: string[]) => {
       for (const name of names) {
         await expect(panel(name)).toBeVisible({ visible: shown.includes(name), timeout: 15_000 });

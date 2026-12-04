@@ -168,6 +168,10 @@ Created in `supabase/migrations/20260909120000_create_suggested_features.sql`.
 
 ---
 
+## Panel order
+
+Top to bottom, on Build and in `BUILD_TICKET_PANEL_IDS` (`lib/pinnable-panels.ts`): **Bugs**, **Clarification Needed** (`build_product_decisions`: Business Review tickets; it was "Business Reviews"), **Acceptance Testing** (`build_acceptance_testing`: UAT), **Awaiting Deployment** (`build_done`: Approved), **Recently Created** (`build_recently_created`), **Deployed** (`build_deployed`: Done and Completed, `DEPLOYED_STATUSES`, last finished first, so users see what's been deployed; its own query, as Done tickets are the most), **Unscheduled** (`build_backlog`: Backlog; it was "Refinement", and goes once tickets are scheduled automatically). The ids predate the renames and stay, so pins and saved "View all" keep working.
+
 ## Bugs row
 
 The first ticket panel on Build (`bugs_list`): open tickets labeled `bug` (case-insensitive; Done and Approved are left out), by priority (Urgent first), oldest first within the same one. It has no filters of its own.
@@ -178,7 +182,7 @@ The first ticket panel on Build (`bugs_list`): open tickets labeled `bug` (case-
 
 ## Awaiting Deployment row
 
-The last ticket panel (`build_done`; it used to be "Approved" and list Done tickets too): tickets in **Approved** only, last updated first. Done tickets are in no Build panel.
+`build_done` (it used to be "Approved" and list Done tickets too): tickets in **Approved** only, last updated first. Done and Completed tickets are in **Deployed**.
 
 ---
 

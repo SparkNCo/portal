@@ -15,19 +15,21 @@ The URL follows the pattern `/{clientName}/monitor`.
 
 ## Release cards
 
-At the top of Monitor, and on the Developer Dashboard above the roadmap (`components/roadmap/release-cards.tsx`): one card per **release number**, the number milestone titles start with, two to four numbers with dots ("2.1: MCP Auth" → 2.1; `releaseNumber`, `lib/releases.ts`), whatever their project, left to right by target date (the latest one when a number has several; undated last). When its milestones have different dates, an orange "!" shows next to the card's date. Hovering the card shows a tooltip (theme colors, 16px) with each milestone's project and date, headed by "Dates differ, latest shown" when they don't agree.
+At the top of Monitor, and on the Developer Dashboard above the roadmap (`components/roadmap/release-cards.tsx`): one card per **release number**, the number milestone titles start with, two to four numbers with dots ("2.1: MCP Auth" → 2.1; `releaseNumber`, `lib/releases.ts`), whatever their project, left to right by target date (the latest one when a number has several; undated last). About five fit the row; more scroll sideways. The row starts scrolled to the next upcoming release, so past ones (released or past due) are to its left, newest first as you scroll back. When its milestones have different dates, an orange "!" shows next to the card's date. Hovering the card shows a tooltip (theme colors, 16px) with each milestone's project and date, headed by "Dates differ, latest shown" when they don't agree.
+
+The status colors the whole card (background and border); its text is gray and in italics.
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
-| Past | Yes (or no tickets) | Hidden until "Show past releases" (gray text) |
-| Past | No | Past due, red text |
-| The next upcoming one | Yes | Ready to deploy, green text |
-| The next upcoming one | No (or no tickets) | In progress, yellow text |
-| Later, or none | Either | Planned, gray text |
+| Past | Yes (or no tickets) | Released, plain card (left of the start) |
+| Past | No | Past due, red card (left of the start) |
+| The next upcoming one | Yes | Ready to deploy, green card |
+| The next upcoming one | No (or no tickets) | In progress, yellow card |
+| Later, or none | Either | Planned, plain card |
 
 Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
 
-**Admins and Spark & Co developers** (not the ones a customer added, `developerType: "internal"`, nor clients) also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project and a link to rename it in Linear or Jira; not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
+**Admins and Spark & Co developers** (not the ones a customer added, `developerType: "internal"`, nor clients) also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project (no link to Linear or Jira: nobody gets one, so no role check is needed); not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
 
 Creating a ticket (Request a Feature, Report a Bug, Bulk Import) in a release without a number asks first (`components/shared/release-number-warning.tsx`): Go back, or Create anyway.
 

@@ -1,22 +1,22 @@
 "use client";
 
-import { useId, useState } from "react";
-import { AlertCircle, AlertTriangle, ExternalLink, Rocket } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { AlertCircle, AlertTriangle, Rocket } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/components/ui/button";
 import { useReleases } from "@/hooks/use-releases";
 import { useUser } from "context/UserContext";
 import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-// Only the status text carries its color; the cards all look the same.
-const STATUS: Record<ReleaseStatus, { label: string; text: string }> = {
-  "past-due": { label: "Past due", text: "text-red-400" },
-  ready: { label: "Ready to deploy", text: "text-green-400" },
-  "in-progress": { label: "In progress", text: "text-yellow-300" },
-  planned: { label: "Planned", text: "text-muted-foreground" },
-  released: { label: "Released", text: "text-muted-foreground" },
+// The status colors the whole card, background and border; its text stays
+// grey. Planned and released ones keep the plain card.
+const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
+  "past-due": { label: "Past due", card: "border-red-500/60 bg-red-500/15 hover:bg-red-500/25" },
+  ready: { label: "Ready to deploy", card: "border-green-500/60 bg-green-500/15 hover:bg-green-500/25" },
+  "in-progress": { label: "In progress", card: "border-yellow-400/60 bg-yellow-400/15 hover:bg-yellow-400/25" },
+  planned: { label: "Planned", card: "border-surface-line bg-surface-raised hover:bg-[hsl(0_0%_18%)]" },
+  released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-[hsl(0_0%_18%)]" },
 };
 
 // Dates come as YYYY-MM-DD: read as that day here, not as UTC midnight.
@@ -36,9 +36,12 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
           aria-pressed={selected}
           className={cn(
             // relative: keeps its sr-only text inside the scrolling row.
-            "relative flex w-48 shrink-0 flex-col gap-1 rounded-lg border border-surface-line bg-surface-raised p-3 text-left",
+            // About five fit the row (gap-3 between them); more scroll
+            // sideways. Never narrower than 12rem.
+            "relative flex min-w-48 shrink-0 basis-[calc((100%-3rem)/5)] flex-col gap-1 rounded-lg border p-3 text-left",
+            status.card,
             // Hover: a bit brighter and lifted.
-            "transition duration-200 hover:bg-[hsl(0_0%_18%)] hover:shadow-lg hover:shadow-black/40 motion-safe:hover:-translate-y-1",
+            "transition duration-200 hover:shadow-lg hover:shadow-black/40 motion-safe:hover:-translate-y-1",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
             selected && "ring-2 ring-primary",
           )}
@@ -48,7 +51,7 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
               <span className="sr-only">Release </span>
               {release.number}
             </span>
-            <span className={cn("smalltext font-semibold whitespace-nowrap", status.text)}>{status.label}</span>
+            <span className="smalltext italic whitespace-nowrap text-muted-foreground">{status.label}</span>
           </span>
           <span className="flex items-center gap-1.5 smalltext text-muted-foreground">
             {release.targetDate ? formatDay(release.targetDate) : "No date"}
@@ -101,10 +104,6 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
   );
 }
 
-function systemName(url: string): string {
-  return url.includes("linear.app") ? "Linear" : "Jira";
-}
-
 // For admins: the milestones that aren't in any card because their title
 // doesn't start with a release number. They're renamed in the ticket system.
 function UnnumberedWarning({ milestones }: Readonly<{ milestones: UnnumberedMilestone[] }>) {
@@ -135,18 +134,6 @@ function UnnumberedWarning({ milestones }: Readonly<{ milestones: UnnumberedMile
           <li key={m.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
             <span className="min-w-0 font-medium text-foreground">{m.name}</span>
             {m.projectName && <span className="text-muted-foreground">{m.projectName}</span>}
-            {m.url && (
-              <a
-                href={m.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open ${m.name} in ${systemName(m.url)}`}
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                Open in {systemName(m.url)}
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            )}
           </li>
         ))}
       </ul>
@@ -154,7 +141,10 @@ function UnnumberedWarning({ milestones }: Readonly<{ milestones: UnnumberedMile
   );
 }
 
-// At the top of Monitor: one card per release number, left to right by date.
+// At the top of Monitor (and the developer's Dashboard): one card per release
+// number, left to right by date. The row starts at the next upcoming one;
+// past ones (released or past due) are to its left, newest first as it
+// scrolls back.
 // Picking one lists its tickets, whatever the project (again: closes them).
 export function ReleaseCards({
   slug,
@@ -172,14 +162,27 @@ export function ReleaseCards({
   const canRename =
     profile?.role === "admin" || (profile?.role === "developer" && profile.developerType !== "internal");
   const toNumber = canRename ? unnumbered : [];
-  const [showPast, setShowPast] = useState(false);
+
+  // Scrolled once, when they've loaded, so the first card in view is the next
+  // upcoming one (undated ones count as upcoming: they're last). Instant: it's
+  // where the row starts.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const scrolledRef = useRef(false);
+  const firstPending = releases.findIndex((r) => r.status !== "released" && r.status !== "past-due");
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (scrolledRef.current || !row || releases.length === 0) return;
+    scrolledRef.current = true;
+    const cards = row.children;
+    const anchor = cards[firstPending === -1 ? cards.length - 1 : firstPending] as HTMLElement | undefined;
+    const first = cards[0] as HTMLElement | undefined;
+    if (anchor && first) {
+      row.scrollLeft = anchor.offsetLeft - first.offsetLeft;
+    }
+  }, [releases.length, firstPending]);
 
   // Nothing to show once we know there are none.
   if (!query.isLoading && !query.isError && releases.length === 0 && toNumber.length === 0) return null;
-
-  const pastCount = releases.filter((r) => r.status === "released").length;
-  // The picked one stays, so its tickets aren't left without a card.
-  const shown = releases.filter((r) => showPast || r.status !== "released" || r.number === selectedNumber);
 
   return (
     <Card
@@ -192,11 +195,6 @@ export function ReleaseCards({
           <Rocket className="h-4 w-4 text-primary" aria-hidden="true" />
           Releases
         </CardTitle>
-        {pastCount > 0 && (
-          <Button type="button" variant="ghost" size="sm" aria-pressed={showPast} onClick={() => setShowPast((v) => !v)}>
-            {showPast ? "Hide past releases" : `Show past releases (${pastCount})`}
-          </Button>
-        )}
       </CardHeader>
       <CardContent>
         {query.isLoading && (
@@ -216,14 +214,14 @@ export function ReleaseCards({
           </p>
         )}
         {!query.isLoading && !query.isError && toNumber.length > 0 && <UnnumberedWarning milestones={toNumber} />}
-        {!query.isLoading && !query.isError && shown.length === 0 && (
-          <p className="smalltext text-muted-foreground">No upcoming releases.</p>
+        {!query.isLoading && !query.isError && releases.length === 0 && (
+          <p className="smalltext text-muted-foreground">No releases yet.</p>
         )}
-        {shown.length > 0 && (
+        {releases.length > 0 && (
           // Room around them for the focus and selection rings, and the hover lift.
           <TooltipProvider delayDuration={200}>
-            <div className="-m-1 -mt-2 flex gap-3 overflow-x-auto p-1 pb-3 pt-2 custom-scrollbar">
-              {shown.map((release) => (
+            <div ref={rowRef} className="-m-1 -mt-2 flex gap-3 overflow-x-auto p-1 pb-3 pt-2 custom-scrollbar">
+              {releases.map((release) => (
                 <ReleaseCard
                   key={release.number}
                   release={release}

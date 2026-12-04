@@ -14,7 +14,7 @@ import { useSelectedProject } from "@/lib/selected-project-context";
 import { fetchIssues } from "../dashboard/page";
 import { BuildTicketPanels, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
 import type { Issue } from "@/components/client/issues.types";
-import { isClosedIssue } from "@/components/client/issues.types";
+import { DEPLOYED_STATUSES, isClosedIssue } from "@/components/client/issues.types";
 import { deriveIssueKind, safeDecodeURIComponent } from "@/lib/utils";
 import {
   Select,
@@ -81,6 +81,14 @@ function BuildPageContent() {
     enabled: !!slug,
   });
 
+  // Done and Completed tickets, the "Deployed" panel: their own query too,
+  // for the same reason (they're the most of all).
+  const { data: doneData, isLoading: doneLoading, isError: doneError } = useQuery({
+    queryKey: ["linear-issues", slug, DEPLOYED_STATUSES.join(",")],
+    queryFn: () => fetchIssues(slug, DEPLOYED_STATUSES),
+    enabled: !!slug,
+  });
+
   // "Bugs" and "Recently Created": tickets of every status. Same query (and
   // cache) as the Dashboard's and Monitor's pages.
   const { data: everyIssueData, isLoading: everyIssueLoading, isError: everyIssueError } = useQuery({
@@ -110,6 +118,14 @@ function BuildPageContent() {
         new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
     );
 
+  // "Deployed": Done or Completed, last finished first.
+  const deployedIssues = (doneData ?? [])
+    .filter((i: any) => DEPLOYED_STATUSES.includes(i.state?.name))
+    .sort(
+      (a: any, b: any) =>
+        new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() - new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
+    );
+
   const businessReviewIssues = allIssues.filter(
     (i: any) => i.state?.name === "Business Review",
   );
@@ -121,7 +137,7 @@ function BuildPageContent() {
         new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
     );
 
-  // "Refinement": Backlog tickets, last updated first.
+  // "Unscheduled": Backlog tickets, last updated first.
   const refinementIssues = allIssues
     .filter((i: any) => i.state?.name === "Backlog")
     .sort(
@@ -148,8 +164,12 @@ function BuildPageContent() {
     // Each also its pin's id (lib/pinnable-panels.ts) and the key its "View
     // all" is saved under (user_layout).
     { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
-    { panelId: "build_product_decisions", title: "Business Reviews", issues: businessReviewIssues, loading: issuesLoading },
+    // "Clarification Needed": Business Review tickets (id from when it was
+    // "Business Reviews").
+    { panelId: "build_product_decisions", title: "Clarification Needed", issues: businessReviewIssues, loading: issuesLoading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: uatIssues, loading: issuesLoading },
+    // "Awaiting Deployment" (id from when it also listed Done tickets).
+    { panelId: "build_done", title: "Awaiting Deployment", issues: approvedIssues, loading: approvedLoading },
     // The last two weeks, at most 20: of the selected project, so it's
     // narrowed before the limit.
     {
@@ -159,13 +179,14 @@ function BuildPageContent() {
       loading: everyIssueLoading,
       skipDuplicatesWhileSearching: true,
     },
-    // "Refinement" (id from when it was "Backlog").
-    { panelId: "build_backlog", title: "Refinement", issues: refinementIssues, loading: issuesLoading },
-    // "Awaiting Deployment" (id from when it also listed Done tickets).
-    { panelId: "build_done", title: "Awaiting Deployment", issues: approvedIssues, loading: approvedLoading },
+    // So a user can see what's been deployed.
+    { panelId: "build_deployed", title: "Deployed", issues: deployedIssues, loading: doneLoading },
+    // "Unscheduled": Backlog tickets (id from when it was "Backlog", then
+    // "Refinement"). To go once tickets are scheduled automatically.
+    { panelId: "build_backlog", title: "Unscheduled", issues: refinementIssues, loading: issuesLoading },
   ];
 
-  const anyError = issuesError || approvedError || everyIssueError;
+  const anyError = issuesError || approvedError || doneError || everyIssueError;
 
   // The deep-linked issue isn't necessarily in one of the panels above — a
   // decision/demo/design notification can point at an issue in any status.
@@ -183,7 +204,7 @@ function BuildPageContent() {
   const fallbackIssue = useDeepLinkedIssueFallback({
     issueId: openIssueId,
     slug,
-    enabled: !!issuesData && !!approvedData && !!everyIssueData && !inPanels && !linkOpen,
+    enabled: !!issuesData && !!approvedData && !!doneData && !!everyIssueData && !inPanels && !linkOpen,
     onUnavailable: clearDeepLink,
   });
   const foundIssue: Issue | undefined = inPanels ?? fallbackIssue;

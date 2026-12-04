@@ -34,7 +34,7 @@ import {
 import { ProjectSelect } from "@/components/shared/project-select";
 import { PrioritySelect } from "@/components/shared/priority-select";
 import { DialogFooterActions } from "@/components/shared/dialog-footer-actions";
-import { fetchMilestones, fetchProjects, isProjectRequired, postCreateIssue } from "@/lib/issues-api";
+import { fetchMilestones, fetchProjects, isProjectRequired, postCreateIssue, releaseLabel } from "@/lib/issues-api";
 
 type IssueType = "bug" | "feature" | "uat" | "project" | "milestone";
 
@@ -669,7 +669,7 @@ export function CreateIssue({
                         <SelectContent>
                           {milestones.map((m) => (
                             <SelectItem key={m.id} value={m.id}>
-                              {m.name}{m.targetDate ? ` — ${new Date(m.targetDate).toLocaleDateString()}` : ""}
+                              {releaseLabel(m)}
                             </SelectItem>
                           ))}
                         </SelectContent>

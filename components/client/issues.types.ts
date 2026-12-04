@@ -46,6 +46,9 @@ export const STATUS_ORDER = [
 // counted as complete in progress charts.
 export const CLOSED_STATUSES = new Set(["Done", "Approved"]);
 
+// Shipped: Build's "Deployed" panel.
+export const DEPLOYED_STATUSES = ["Done", "Completed"];
+
 export function isClosedIssue(issue: { state?: { name?: string } | null }): boolean {
   return CLOSED_STATUSES.has(issue.state?.name ?? "");
 }

@@ -8,7 +8,7 @@ import { Button } from "@/components/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { priorityColors } from "@/components/client/issues.types";
-import { fetchMilestones, fetchProjects } from "@/lib/issues-api";
+import { fetchMilestones, fetchProjects, releaseLabel } from "@/lib/issues-api";
 import { InlineSelect } from "@/components/shared/inline-select";
 import {
   acceptSuggestedFeature,
@@ -212,7 +212,7 @@ export function SuggestedFeatureCard({
                   {...PICKER_STYLE}
                   label={feature.linear_milestone_name ?? "No release"}
                   loading={loadingMilestones}
-                  options={milestones.map((m) => ({ value: m.id, label: m.name }))}
+                  options={milestones.map((m) => ({ value: m.id, label: releaseLabel(m) }))}
                   value={feature.linear_milestone_id}
                   onOpenChange={setMilestoneOpen}
                   onSelect={(id) => milestoneMutation.mutate(id)}

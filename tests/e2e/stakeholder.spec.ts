@@ -82,7 +82,7 @@ test.describe('Stakeholder — panels', () => {
   test('Build has no Pin to Dashboard buttons (the Dashboard is the customer\'s)', async ({ page }) => {
     await page.getByRole('link', { name: 'Build' }).click();
     await expect(page.getByRole('heading', { name: 'Build', level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Refinement').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Unscheduled').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('button[title="Pin to Dashboard"], button[title="Unpin from Dashboard"]')).toHaveCount(0);
   });
 

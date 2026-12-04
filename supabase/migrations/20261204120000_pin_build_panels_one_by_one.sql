@@ -24,9 +24,9 @@ CROSS JOIN (
     ('bugs_list', 0),
     ('build_product_decisions', 1),
     ('build_acceptance_testing', 2),
-    ('build_recently_created', 3),
-    ('build_backlog', 4),
-    ('build_done', 5)
+    ('build_done', 3),
+    ('build_recently_created', 4),
+    ('build_backlog', 5)
 ) AS panel(id, n)
 WHERE b.panel_id = 'build_tickets'
   AND NOT EXISTS (

@@ -5,6 +5,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { releaseLabel } from "@/lib/issues-api";
 
 export function MilestoneSelect({
   milestones,
@@ -38,7 +39,7 @@ export function MilestoneSelect({
       <SelectContent>
         {milestones.map((m) => (
           <SelectItem key={m.id} value={m.id} className="text-xs md:smalltext">
-            {m.name}
+            {releaseLabel(m)}
           </SelectItem>
         ))}
       </SelectContent>

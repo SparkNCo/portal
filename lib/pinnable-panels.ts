@@ -6,14 +6,17 @@ export type PinnablePanelId =
   // Build's ticket panels, each pinned on its own. On the Dashboard one search
   // filters the pinned ones (BUILD_TICKET_PANEL_IDS).
   | "bugs_list"
+  // Shown as "Clarification Needed" (Business Review tickets); the id
+  // predates the rename and stays, so panels people already pinned keep working.
   | "build_product_decisions"
   | "build_acceptance_testing"
-  | "build_recently_created"
-  // Shown as "Refinement" (Backlog tickets); the id predates the rename and
-  // stays, so panels people already pinned keep working.
-  | "build_backlog"
   // Shown as "Awaiting Deployment" (Approved tickets); same reason.
-  | "build_done";
+  | "build_done"
+  | "build_recently_created"
+  // Done and Completed tickets.
+  | "build_deployed"
+  // Shown as "Unscheduled" (Backlog tickets); same reason.
+  | "build_backlog";
 
 // `fullWidth`: the width a panel is pinned with — as it shows on its own page.
 // Build's ticket panels take the whole width there, so they're pinned
@@ -28,11 +31,12 @@ export const PINNABLE_PANELS: Record<
   roadmap_timeline: { label: "Roadmap Timeline", sourceDashboard: "monitor", fullWidth: false },
   metrics_panel: { label: "Cycle & Issue Metrics", sourceDashboard: "monitor", fullWidth: false },
   bugs_list: { label: "Bugs", sourceDashboard: "build", fullWidth: true },
-  build_product_decisions: { label: "Business Reviews", sourceDashboard: "build", fullWidth: true },
+  build_product_decisions: { label: "Clarification Needed", sourceDashboard: "build", fullWidth: true },
   build_acceptance_testing: { label: "Acceptance Testing", sourceDashboard: "build", fullWidth: true },
-  build_recently_created: { label: "Recently Created", sourceDashboard: "build", fullWidth: true },
-  build_backlog: { label: "Refinement", sourceDashboard: "build", fullWidth: true },
   build_done: { label: "Awaiting Deployment", sourceDashboard: "build", fullWidth: true },
+  build_recently_created: { label: "Recently Created", sourceDashboard: "build", fullWidth: true },
+  build_deployed: { label: "Deployed", sourceDashboard: "build", fullWidth: true },
+  build_backlog: { label: "Unscheduled", sourceDashboard: "build", fullWidth: true },
 };
 
 // Build's ticket panels, in Build's order: on the Dashboard one search above
@@ -41,9 +45,10 @@ export const BUILD_TICKET_PANEL_IDS: PinnablePanelId[] = [
   "bugs_list",
   "build_product_decisions",
   "build_acceptance_testing",
-  "build_recently_created",
-  "build_backlog",
   "build_done",
+  "build_recently_created",
+  "build_deployed",
+  "build_backlog",
 ];
 
 export const isBuildTicketPanel = (panelId: string): boolean =>

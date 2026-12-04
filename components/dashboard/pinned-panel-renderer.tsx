@@ -1,6 +1,6 @@
 "use client";
 
-import { isClosedIssue } from "@/components/client/issues.types";
+import { DEPLOYED_STATUSES, isClosedIssue } from "@/components/client/issues.types";
 import type { ReactNode } from "react";
 import { ProgressPieChart } from "@/components/client/progress-pie-chart";
 import { SoftwareKPIs } from "@/components/roadmap/software-kpis";
@@ -220,8 +220,9 @@ export function dashboardTicketPanels(allIssues: any[], loading: boolean): Ticke
   // (user_layout, "dashboard:<id>:all").
   return [
     { panelId: "bugs_list", title: "Bugs", issues: bugs, loading },
-    { panelId: "build_product_decisions", title: "Business Reviews", issues: inStatus("Business Review"), loading },
+    { panelId: "build_product_decisions", title: "Clarification Needed", issues: inStatus("Business Review"), loading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: inStatus("UAT").sort(newestUpdatedFirst), loading },
+    { panelId: "build_done", title: "Awaiting Deployment", issues: inStatus("Approved").sort(newestUpdatedFirst), loading },
     {
       panelId: "build_recently_created",
       title: "Recently Created",
@@ -229,7 +230,15 @@ export function dashboardTicketPanels(allIssues: any[], loading: boolean): Ticke
       loading,
       skipDuplicatesWhileSearching: true,
     },
-    { panelId: "build_backlog", title: "Refinement", issues: inStatus("Backlog").sort(newestUpdatedFirst), loading },
-    { panelId: "build_done", title: "Awaiting Deployment", issues: inStatus("Approved").sort(newestUpdatedFirst), loading },
+    {
+      panelId: "build_deployed",
+      title: "Deployed",
+      issues: allIssues.filter((i) => DEPLOYED_STATUSES.includes(i.state?.name)).sort(
+        (a, b) =>
+          new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() - new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
+      ),
+      loading,
+    },
+    { panelId: "build_backlog", title: "Unscheduled", issues: inStatus("Backlog").sort(newestUpdatedFirst), loading },
   ];
 }
