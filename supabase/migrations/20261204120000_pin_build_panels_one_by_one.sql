@@ -1,5 +1,5 @@
 -- Build's ticket panels are pinned to the Dashboard one by one again, instead
--- of together as 'build_tickets' (20261202120000_pin_build_tickets_together.sql).
+-- of together as 'build_tickets' (20261202120001_pin_build_tickets_together.sql).
 -- On the Dashboard one search above the panels filters the pinned ones.
 --
 -- Every user with a 'build_tickets' pin gets the six panels in its place, in

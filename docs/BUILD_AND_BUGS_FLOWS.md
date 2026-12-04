@@ -56,7 +56,7 @@ The bar, the panels and the search are one component, `BuildTicketPanels` (`comp
 
 ### Pinning to the Dashboard
 
-Each ticket panel has its own **Pin** button, next to its "View all", and is pinned to the Dashboard on its own (pinning them all together lost the point of pinning: you might as well open Build). On the Dashboard they have no search: searching is here, on Build. For a while they were pinned together as one `build_tickets` panel (`20261202120000_pin_build_tickets_together.sql`); `20261204120000_pin_build_panels_one_by_one.sql` turns that pin back into the six panels, in its place.
+Each ticket panel has its own **Pin** button, next to its "View all", and is pinned to the Dashboard on its own (pinning them all together lost the point of pinning: you might as well open Build). On the Dashboard they have no search: searching is here, on Build. For a while they were pinned together as one `build_tickets` panel (`20261202120001_pin_build_tickets_together.sql`); `20261204120000_pin_build_panels_one_by_one.sql` turns that pin back into the six panels, in its place.
 
 ### Sort
 
