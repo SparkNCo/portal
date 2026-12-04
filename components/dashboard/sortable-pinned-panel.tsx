@@ -7,11 +7,11 @@ import { GripVertical, Maximize2, Minimize2, Pin } from "lucide-react";
 const actionButtonClass =
   "rounded-md border border-border/40 bg-background/80 p-1.5 text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors";
 
-// Level with the search row of Build's ticket panels pinned together
-// (PinnedBuildTickets): the frame's 1px border (transparent on phones, but
-// there) plus its 24px padding, plus 2px to center the 28px buttons on the
-// 32px search box.
-export const TOOLBAR_INSIDE_TOP = "top-[27px]";
+// Level with a ticket panel's header row (PriorityTasks): the card's 1px
+// border (transparent on phones, but there) plus its 14px top padding; the
+// buttons are as tall as the row (28px). 1px lower on phones, where
+// TicketPanel's wrapper has its own border around the card's.
+export const TOOLBAR_INSIDE_TOP = "top-4 sm:top-[15px]";
 
 export function SortablePinnedPanel({
   id,
@@ -20,6 +20,7 @@ export function SortablePinnedPanel({
   onUnpin,
   toolbarInside = false,
   readOnly = false,
+  hidden = false,
   children,
 }: Readonly<{
   // Stakeholders: no drag / width / unpin buttons (dragging only starts
@@ -31,8 +32,11 @@ export function SortablePinnedPanel({
   onUnpin: () => void;
   // The buttons sit inside the panel's own top-right corner, level with its
   // title, with no strip above it (ticket panels, which leave room for them —
-  // see TICKET_PANEL_IDS in pinned-panel-renderer.tsx).
+  // see isBuildTicketPanel in lib/pinnable-panels.ts).
   toolbarInside?: boolean;
+  // Left out by the page's search; still mounted, so a ticket open in it
+  // doesn't close.
+  hidden?: boolean;
   children: React.ReactNode;
 }>) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -48,6 +52,7 @@ export function SortablePinnedPanel({
     <div
       ref={setNodeRef}
       style={style}
+      hidden={hidden}
       className={`relative ${fullWidth ? "md:col-span-2" : ""}`}
     >
       {/* Grouped in one toolbar so dragging, resizing and unpinning don't

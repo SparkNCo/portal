@@ -7,16 +7,11 @@ import { SoftwareKPIs } from "@/components/roadmap/software-kpis";
 import { RoadmapSkeleton } from "@/components/roadmap/roadmap-skeleton";
 import { RoadmapTimeline } from "@/components/roadmap/roadmap-timeline";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
-import { BuildTicketPanels, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
+import { TicketPanel, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
 import { PinButton } from "@/components/dashboard/pin-button";
 import type { PinnablePanelId } from "@/lib/pinnable-panels";
 import { useRoadmapData } from "@/hooks/use-roadmap-data";
 import { cn } from "@/lib/utils";
-
-// Build's ticket panels, pinned together: on the Dashboard the drag / width
-// / unpin buttons sit inside the group's corner, level with its search row,
-// instead of on a strip above it (see SortablePinnedPanel's toolbarInside).
-export const TICKET_PANEL_IDS = new Set<PinnablePanelId>(["build_tickets"]);
 
 const PRIORITY_RANK: Record<string, number> = {
   Urgent: 4,
@@ -67,15 +62,19 @@ export function PinnedPanelRenderer({
   allIssues,
   selectedProjectIds,
   hidePinButton,
-  issuesLoading = false,
+  ticketPanel,
+  ticketSearch = "",
   readOnly = false,
 }: Readonly<{
   panelId: PinnablePanelId;
   slug: string;
   allIssues: any[];
-  /** `allIssues` is still being fetched: ticket panels show placeholders. */
-  issuesLoading?: boolean;
   selectedProjectIds?: Set<string>;
+  /** A Build ticket panel: its tickets, already narrowed by the search
+   * (dashboardTicketPanels, searchTicketPanels). */
+  ticketPanel?: TicketPanelSpec;
+  /** The Dashboard's one search over its Build ticket panels. */
+  ticketSearch?: string;
   hidePinButton?: boolean;
   /** Stakeholder's view of the customer's Dashboard: no corner buttons, so
    * no room kept for them. */
@@ -121,13 +120,16 @@ export function PinnedPanelRenderer({
     );
   }
 
-  if (panelId === "build_tickets") {
+  if (ticketPanel) {
+    // The drag / width / unpin buttons sit in its corner, level with its
+    // title (SortablePinnedPanel's toolbarInside): room kept for the three.
     return (
-      <PinnedBuildTickets
+      <TicketPanel
+        page="dashboard"
+        panel={ticketPanel}
         slug={slug}
-        allIssues={allIssues.filter(matchesSelectedProject)}
-        loading={issuesLoading}
-        readOnly={readOnly}
+        searchQuery={ticketSearch}
+        reserveTopRight={readOnly ? undefined : 3}
       />
     );
   }
@@ -191,18 +193,9 @@ const newestUpdatedFirst = (a: any, b: any) =>
   new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime();
 
 // Build's ticket panels from the Dashboard's issues, in Build's order, with
-// the same filters and sorting as there.
-function PinnedBuildTickets({
-  slug,
-  allIssues,
-  loading,
-  readOnly,
-}: Readonly<{
-  slug: string;
-  allIssues: any[];
-  loading: boolean;
-  readOnly: boolean;
-}>) {
+// the same filters and sorting as there. The page keeps the ones pinned and
+// runs its one search over them.
+export function dashboardTicketPanels(allIssues: any[], loading: boolean): TicketPanelSpec[] {
   const inStatus = (name: string) => allIssues.filter((i) => i.state?.name === name);
   const bugs = allIssues
     .filter(
@@ -223,9 +216,9 @@ function PinnedBuildTickets({
       }
       return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
     });
-  // Ids kept from when each was pinned on its own: "View all" is still
-  // saved under them (user_layout, "dashboard:<id>:all").
-  const panels: TicketPanelSpec[] = [
+  // Each id is also the key the panel's "View all" is saved under
+  // (user_layout, "dashboard:<id>:all").
+  return [
     { panelId: "bugs_list", title: "Bugs", issues: bugs, loading },
     { panelId: "build_product_decisions", title: "Business Reviews", issues: inStatus("Business Review"), loading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: inStatus("UAT").sort(newestUpdatedFirst), loading },
@@ -239,19 +232,4 @@ function PinnedBuildTickets({
     { panelId: "build_backlog", title: "Refinement", issues: inStatus("Backlog").sort(newestUpdatedFirst), loading },
     { panelId: "build_done", title: "Awaiting Deployment", issues: inStatus("Approved").sort(newestUpdatedFirst), loading },
   ];
-
-  return (
-    // One frame around the group, so it's clear which panels its search
-    // filters. 24px all round, like the panels inside it; the corner buttons
-    // sit level with its search row (TOOLBAR_INSIDE_TOP), which leaves room.
-    <div className="rounded-none border border-transparent p-6 sm:rounded-xl sm:border-surface-line">
-      <BuildTicketPanels
-        page="dashboard"
-        slug={slug}
-        panels={panels}
-        // Phones: below the corner buttons; from sm: beside them.
-        controlsClassName={readOnly ? undefined : "max-sm:pt-9 sm:pr-28"}
-      />
-    </div>
-  );
 }

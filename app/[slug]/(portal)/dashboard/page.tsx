@@ -19,9 +19,11 @@ import {
   useTogglePanelWidth,
   useUnpinPanel,
 } from "@/hooks/use-pinned-panels";
-import { PinnedPanelRenderer, TICKET_PANEL_IDS } from "@/components/dashboard/pinned-panel-renderer";
+import { PinnedPanelRenderer, dashboardTicketPanels } from "@/components/dashboard/pinned-panel-renderer";
+import { NoTicketsMatch, TicketSearchRow, searchTicketPanels } from "@/components/build/build-ticket-panels";
+import { useTicketSearch } from "@/components/client/ticket-search";
 import { SortablePinnedPanel } from "@/components/dashboard/sortable-pinned-panel";
-import { DEFAULT_PANEL_IDS, type PinnablePanelId } from "@/lib/pinnable-panels";
+import { DEFAULT_PANEL_IDS, isBuildTicketPanel, type PinnablePanelId } from "@/lib/pinnable-panels";
 import { safeDecodeURIComponent } from "@/lib/utils";
 import {
   DndContext,
@@ -120,6 +122,17 @@ export default function ClientDashboard() {
   };
 
   const pinnedIds = new Set(pinnedPanels?.map((p) => p.panel_id) ?? []);
+
+  // Build's ticket panels are pinned one by one; one search above the grid
+  // filters the pinned ones (a ticket in none of them doesn't show). While
+  // searching, those without matches hide, as on Build.
+  const ticketSearch = useTicketSearch();
+  const pinnedTicketPanels = dashboardTicketPanels(
+    allIssues.filter((i: any) => selectedProjects.size === 0 || selectedProjects.has(i.project?.id)),
+    issuesLoading,
+  ).filter((p) => pinnedIds.has(p.panelId));
+  const ticketResults = searchTicketPanels(pinnedTicketPanels, ticketSearch.appliedSearch);
+  const ticketResultById = new Map(ticketResults.shown.map((r) => [r.panel.panelId, r]));
   const missingDefaultPanels = DEFAULT_PANEL_IDS.filter(
     (id) => !pinnedIds.has(id),
   );
@@ -178,9 +191,30 @@ export default function ClientDashboard() {
         )}
         {/* Project filter buttons (All / per-project) hidden for now — may
             come back later. `selectedProjects` stays wired into the pinned
-            panels below (progress_pie_chart, build_tickets), currently
+            panels below (progress_pie_chart, Build's ticket panels), currently
             always empty so nothing is
             filtered out. */}
+
+        {pinnedTicketPanels.length > 0 && (
+          <div className="space-y-4">
+            <TicketSearchRow
+              search={ticketSearch.search}
+              onSearchChange={ticketSearch.setSearch}
+              inputRef={ticketSearch.inputRef}
+              appliedSearch={ticketSearch.appliedSearch}
+              summary={ticketResults.summary}
+              nothingFound={ticketResults.nothingFound}
+              onClear={ticketSearch.clear}
+            />
+            <NoTicketsMatch
+              nothingFound={ticketResults.nothingFound}
+              appliedSearch={ticketSearch.appliedSearch}
+              suffix=" in your pinned panels"
+              anyError={!!issuesError}
+              onClear={ticketSearch.clear}
+            />
+          </div>
+        )}
 
         {pinnedPanels && pinnedPanels.length > 0 ? (
           <DndContext
@@ -202,7 +236,8 @@ export default function ClientDashboard() {
                     key={pin.panel_id}
                     id={pin.panel_id}
                     fullWidth={pin.full_width}
-                    toolbarInside={TICKET_PANEL_IDS.has(pin.panel_id as PinnablePanelId)}
+                    toolbarInside={isBuildTicketPanel(pin.panel_id)}
+                    hidden={!!ticketResultById.get(pin.panel_id)?.hidden}
                     readOnly={dashboardReadOnly}
                     onToggleWidth={() =>
                       togglePanelWidth.mutate({
@@ -216,8 +251,9 @@ export default function ClientDashboard() {
                       panelId={pin.panel_id as PinnablePanelId}
                       slug={slug}
                       allIssues={allIssues}
-                      issuesLoading={issuesLoading}
                       selectedProjectIds={selectedProjects}
+                      ticketPanel={ticketResultById.get(pin.panel_id)?.panel}
+                      ticketSearch={ticketSearch.appliedSearch}
                       hidePinButton
                       readOnly={dashboardReadOnly}
                     />

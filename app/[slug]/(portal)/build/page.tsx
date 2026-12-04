@@ -12,7 +12,6 @@ import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { useSelectedProject } from "@/lib/selected-project-context";
 import { fetchIssues } from "../dashboard/page";
-import { PinButton } from "@/components/dashboard/pin-button";
 import { BuildTicketPanels, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
 import type { Issue } from "@/components/client/issues.types";
 import { isClosedIssue } from "@/components/client/issues.types";
@@ -146,8 +145,8 @@ function BuildPageContent() {
 
   // Top to bottom, each a full-width row of cards scrolling sideways.
   const panels: TicketPanelSpec[] = [
-    // Ids kept from when each panel was pinned on its own: "View all" is
-    // still saved under them (user_layout).
+    // Each also its pin's id (lib/pinnable-panels.ts) and the key its "View
+    // all" is saved under (user_layout).
     { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
     { panelId: "build_product_decisions", title: "Business Reviews", issues: businessReviewIssues, loading: issuesLoading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: uatIssues, loading: issuesLoading },
@@ -214,15 +213,13 @@ function BuildPageContent() {
         <div className="-mx-4 sm:mx-0">
           <SuggestedFeaturesRow slug={slug} />
         </div>
-        {/* One search for every ticket panel; pinned to the Dashboard as one
-            panel, all together. */}
+        {/* One search for every ticket panel; each pinned to the Dashboard on
+            its own. */}
         <BuildTicketPanels
-          page="build"
           slug={slug}
           panels={panels.map((panel) => ({ ...panel, issues: inSelectedProject(panel.issues) }))}
           anyError={anyError}
           noMatchSuffix={selectedProject ? " in this project" : ""}
-          actions={<PinButton panelId="build_tickets" inline />}
           filters={
             projects.length > 0 && (
               <Select
