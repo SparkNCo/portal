@@ -303,24 +303,29 @@ export function BugReportPanel({ slug }: { slug: string }) {
                 />
               </div>
 
-              <ProjectField
-                projects={projects}
-                value={selectedProjectId}
-                onValueChange={handleProjectChange}
-                required={projectRequired}
-              />
+              {/* One row: Priority first and narrowest, then Project and
+                  Release, equally wide. Release keeps its place until a
+                  project is picked, so nothing moves when it shows. */}
+              <div className="col-span-full grid grid-cols-1 gap-4 md:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
+                <PriorityField value={priority} onValueChange={setPriority} />
 
-              {selectedProjectId && (
-                <MilestoneField
-                  milestones={milestones}
-                  value={selectedMilestoneId}
-                  onValueChange={setSelectedMilestoneId}
-                  loading={milestonesLoading}
-                  failed={milestonesFailed}
+                <ProjectField
+                  projects={projects}
+                  value={selectedProjectId}
+                  onValueChange={handleProjectChange}
+                  required={projectRequired}
                 />
-              )}
 
-              <PriorityField value={priority} onValueChange={setPriority} />
+                {selectedProjectId && (
+                  <MilestoneField
+                    milestones={milestones}
+                    value={selectedMilestoneId}
+                    onValueChange={setSelectedMilestoneId}
+                    loading={milestonesLoading}
+                    failed={milestonesFailed}
+                  />
+                )}
+              </div>
             </div>
 
             <div className="space-y-1.5">
