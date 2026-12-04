@@ -15,17 +15,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useUser } from "context/UserContext";
-import { getIssueCode } from "@/lib/utils";
-import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors, isClosedIssue } from "./issues.types";
+import { matchesIssueSearch } from "@/lib/issue-search";
+import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors } from "./issues.types";
 import { IssueDetailModal } from "./issue-detail-modal";
 import { IssueCard, IssueListRow } from "./issue-cards";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
 import { matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { TaskFilterPanel, ActiveFilterChips, hasFilterOptions } from "./task-filter-panel";
-
-function canEditIssue(issue: Issue) {
-  return !isClosedIssue(issue);
-}
+import { cn } from "@/lib/utils";
 
 // Board columns in the order a ticket moves through them; these always show
 // (even empty). Any other open status a ticket is in gets its own column after.
@@ -87,6 +84,7 @@ type IssueItemProps = {
   readonly hasUpdate: (issue: Issue) => boolean;
   readonly lightCard: boolean;
   readonly showProject: boolean;
+  readonly showDates: boolean;
 };
 
 const SCROLL_LIMIT = "max-h-[600px] overflow-y-auto";
@@ -203,6 +201,8 @@ function GridView({
           hasUpdate={item.hasUpdate(issue)}
           lightCard={item.lightCard}
           showProject={item.showProject}
+          dueDate={item.showDates ? issue.dueDate : undefined}
+          completedAt={item.showDates ? issue.completedAt : undefined}
         />
       ))}
     </div>
@@ -210,11 +210,13 @@ function GridView({
 }
 
 // One line of cards scrolling sideways, same card style and width as the
-// Build page's Suggested Features row. Phones: 280px, the grid's ("View all")
-// minimum, so a whole card fits a 375px screen inside the panel's padding.
-function RowView({ issues, ...item }: IssueItemProps & { readonly issues: Issue[] }) {
+// Build page's Suggested Features row. Phones: 280px, so a whole card fits a
+// 375px screen inside the panel's padding. `wrap` ("View all"): the same
+// cards, same size, in as many lines as they need, so expanding or
+// collapsing never resizes them (a grid would stretch a few to the width).
+function RowView({ issues, wrap = false, ...item }: IssueItemProps & { readonly issues: Issue[]; readonly wrap?: boolean }) {
   return (
-    <div className="flex gap-3 overflow-x-auto pt-3 pb-2 custom-scrollbar">
+    <div className={wrap ? "flex flex-wrap gap-3 pt-3 pb-2" : "flex gap-3 overflow-x-auto pt-3 pb-2 custom-scrollbar"}>
       {issues.map((issue) => (
         <div key={issue.id} className="w-[280px] sm:w-80 shrink-0">
           <IssueCard
@@ -259,9 +261,9 @@ function IssueViews({
   if (viewMode === "board") {
     return <BoardView issues={issues} selectedStatuses={selectedStatuses} expanded={expanded} {...item} />;
   }
-  // "View all" on a row shows every ticket at once, in the grid.
-  if (viewMode === "row" && !expanded) {
-    return <RowView issues={issues} {...item} />;
+  // "View all" on a row shows every ticket at once, in several lines.
+  if (viewMode === "row") {
+    return <RowView issues={issues} wrap={expanded} {...item} />;
   }
   if (viewMode === "list") {
     return (
@@ -278,7 +280,6 @@ function IssueViews({
 export function PriorityTasks({
   issuesData,
   filterState,
-  onEditIssue,
   title = "Priority Tasks",
   compact = false,
   lightCard = false,
@@ -295,13 +296,26 @@ export function PriorityTasks({
   onViewModeChange,
   emptyState,
   loading = false,
+  searchQuery,
+  subtitle,
+  footer,
+  showDates = false,
   reserveTopRight,
   icon,
   expanded: expandedProp,
   onExpandedChange,
+  headerButtons,
 }: PriorityTasksProps) {
   // Room right of the header for the corner buttons (see CORNER_ROOM).
   const cornerRoom = reserveTopRight ? CORNER_ROOM[reserveTopRight] : "";
+  // Full card's header: with its own search, phones break it in two lines
+  // and only the title's keeps the room; else it's always a single line.
+  let headerRowRoom = "";
+  let headerTitleRoom = "";
+  if (reserveTopRight) {
+    headerRowRoom = `${CORNER_ROOM_ROW[reserveTopRight]} ${searchQuery === undefined ? "" : CORNER_ROOM_TITLE[reserveTopRight]}`;
+    headerTitleRoom = searchQuery === undefined ? CORNER_ROOM_TITLE[reserveTopRight] : "";
+  }
   // The panel's own icon in orange, or the amber warning triangle.
   const TitleIcon = icon ?? AlertTriangle;
   const titleIconColor = icon ? "text-primary" : "text-warning";
@@ -350,15 +364,9 @@ export function PriorityTasks({
     (dateTo ? 1 : 0) +
     (onlyActive ? 1 : 0);
 
-  const visibleIssues = titleFilter.trim()
-    ? issuesData.filter((i) => {
-        const query = titleFilter.toLowerCase();
-        return (
-          i.title.toLowerCase().includes(query) ||
-          getIssueCode(i.branchName).toLowerCase().includes(query)
-        );
-      })
-    : issuesData;
+  // The page's search (shared by its panels), or this panel's own box.
+  const hasOwnSearch = searchQuery === undefined;
+  const visibleIssues = issuesData.filter((i) => matchesIssueSearch(i, searchQuery ?? titleFilter));
 
   const itemProps: IssueItemProps = {
     onOpen: (issue) => {
@@ -368,6 +376,7 @@ export function PriorityTasks({
     hasUpdate: (issue) => hasUnseenUpdate(issue, profile?.email),
     lightCard,
     showProject,
+    showDates,
   };
 
   // Pages spanning multiple customers (the developer dashboard) don't pass a
@@ -380,11 +389,6 @@ export function PriorityTasks({
         if (matchesIssueRef(selectedIssue, openIssueId ?? null)) onDeepLinkClose?.();
         setSelectedIssue(null);
       }}
-      onEdit={
-        onEditIssue && canEditIssue(selectedIssue)
-          ? () => onEditIssue(selectedIssue)
-          : undefined
-      }
       initialTab={
         matchesIssueRef(selectedIssue, openIssueId ?? null)
           ? (openIssueTab ?? initialModalTab)
@@ -421,32 +425,37 @@ export function PriorityTasks({
 
   return (
     <Card className="bg-surface border-transparent sm:border-surface-line rounded-none sm:rounded-xl text-foreground flex flex-col w-full h-full">
-      <CardHeader className="flex flex-col gap-2 flex-shrink-0 pt-[14px] pb-3">
+      {/* 24px on top, as on the sides and bottom (SPA-639). */}
+      <CardHeader className="flex flex-col gap-2 flex-shrink-0 pt-6 pb-3">
         {/* One line: the title on the left; on the right search, View all and
             then the corner buttons (drag / expand / pin on the Dashboard, pin
-            on Build and Bugs), which float over the room kept for them. On
-            phones the search and View all drop below the title. */}
+            on Build), which float over the room kept for them. On phones the
+            search and View all drop below the title. Without a search of its
+            own (Build's is the page's), it's one line on phones too. */}
         {/* From sm up it never wraps, so search and View all stay level with
             the corner buttons even at half width: the search shrinks first,
             then the title truncates. */}
-        <div className={`flex flex-wrap sm:flex-nowrap items-center gap-2 ${reserveTopRight ? CORNER_ROOM_ROW[reserveTopRight] : ""}`}>
-          <CardTitle className={`body font-semibold flex items-center gap-2 min-h-7 min-w-0 mr-auto ${reserveTopRight ? CORNER_ROOM_TITLE[reserveTopRight] : ""}`}>
+        <div className={`flex items-center gap-2 ${hasOwnSearch ? "flex-wrap sm:flex-nowrap" : ""} ${headerRowRoom}`}>
+          <CardTitle className={`body font-semibold flex items-center gap-2 min-h-7 min-w-0 mr-auto ${headerTitleRoom}`}>
             <TitleIcon className={`h-4 w-4 shrink-0 ${titleIconColor}`} />
             <span className="truncate">{title}</span>
           </CardTitle>
-          <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink sm:min-w-0">
-            <div className="relative flex-1 min-w-[120px] sm:flex-none sm:w-52 sm:shrink">
-              <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-              <Input
-                type="text"
-                aria-label="Search by title or issue code"
-                placeholder="Search by title or code..."
-                value={titleFilter}
-                onChange={(e) => setTitleFilter(e.target.value)}
-                // The panel's own color, edged in the cards' color.
-                className="h-7 pl-8 bg-surface border-surface-raised text-foreground smalltext shadow-none"
-              />
-            </div>
+          <div className={`flex items-center gap-2 ${hasOwnSearch ? "w-full sm:w-auto sm:shrink sm:min-w-0" : "shrink-0"}`}>
+            {hasOwnSearch && (
+              <div className="relative flex-1 min-w-[120px] sm:flex-none sm:w-52 sm:shrink">
+                <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  type="text"
+                  aria-label="Search by title or issue code"
+                  placeholder="Search by title or code..."
+                  value={titleFilter}
+                  onChange={(e) => setTitleFilter(e.target.value)}
+                  // Darker than the panel (like every search box), edged in
+                  // the cards' color.
+                  className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
+                />
+              </div>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -458,8 +467,10 @@ export function PriorityTasks({
                 className={`ml-1 h-3 w-3 transition-transform ${expanded ? "rotate-90" : ""}`}
               />
             </Button>
+            {headerButtons}
           </div>
         </div>
+        {subtitle && <p className="smalltext text-muted-foreground -mt-1">{subtitle}</p>}
         {(headerAction || (sortBy && onSortByChange) || hasFilterOptions(filterState) || activeFilters > 0 || onViewModeChange) && (
         <div className="flex items-center gap-2 flex-wrap">
           {headerAction}
@@ -504,7 +515,7 @@ export function PriorityTasks({
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                align="end"
+                align="start"
                 className="w-96 p-4 bg-background border-border text-foreground"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -521,7 +532,9 @@ export function PriorityTasks({
           <ActiveFilterChips filterState={filterState} />
         </div>
       )}
-      <CardContent className="flex-1 overflow-hidden overflow-x-hidden">
+      {/* A row of cards keeps 8px under it for its scrollbar: 16 + 8 makes the
+          same 24px at the bottom as the other views. */}
+      <CardContent className={cn("flex-1 overflow-hidden overflow-x-hidden", viewMode === "row" && "pb-4")}>
         <IssueViews
           loading={loading}
           issues={visibleIssues}
@@ -532,6 +545,7 @@ export function PriorityTasks({
           scrollRef={scrollRef}
           {...itemProps}
         />
+        {footer}
       </CardContent>
       {modal}
     </Card>

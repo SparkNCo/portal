@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight, Map } from "lucide-react";
-import * as Tooltip from "@radix-ui/react-tooltip";
 import { CardHeader, CardTitle } from "../ui/card";
 import { Button } from "@/components/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -29,6 +28,16 @@ export function formatDate(d: Date): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+// Without the year: the columns are narrow, and it's the cycles around now.
+function formatDay(d: Date): string {
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// "#25" → "Cycle 25"; Jira's sprints keep their own name.
+function cycleName(label: string): string {
+  return /^#\d+$/.test(label) ? `Cycle ${label.slice(1)}` : label;
+}
+
 /* =========================
    Components
 ========================= */
@@ -41,17 +50,22 @@ interface TimelineHeaderProps {
   // Extra classes for the card header (e.g. right padding, so buttons a
   // page puts in the card's top-right corner don't cover anything).
   className?: string;
+  // After the arrows, in the same group (e.g. Monitor's pin).
+  headerButtons?: React.ReactNode;
 }
 
-export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, className }: TimelineHeaderProps) {
+export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, className, headerButtons }: TimelineHeaderProps) {
   return (
-    <CardHeader className={cn("flex flex-row flex-wrap justify-between gap-2", className)}>
-      <CardTitle className="body font-semibold flex items-center gap-2 text-foreground">
-        <Map className="h-4 w-4 text-primary" />
-        Projects Timeline
-      </CardTitle>
+    <CardHeader className={cn("flex flex-row items-start justify-between gap-2", className)}>
+      <div className="min-w-0">
+        <CardTitle className="body font-semibold flex items-center gap-2 text-foreground">
+          <Map className="h-4 w-4 text-primary" />
+          Projects Timeline
+        </CardTitle>
+        <p className="mt-1 smalltext text-muted-foreground">Project releases and work across cycles</p>
+      </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           size="icon"
           variant="ghost"
@@ -70,6 +84,7 @@ export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, classN
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
+        {headerButtons}
       </div>
     </CardHeader>
   );
@@ -84,35 +99,27 @@ export function TimelineBucketsHeader({ buckets }: TimelineBucketsHeaderProps) {
         style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}
       >
         {buckets.map((bucket) => {
-          const isCurrent = bucket.isActive;
-
           return (
-            <Tooltip.Provider key={bucket.key} delayDuration={150}>
-              <Tooltip.Root>
-                <Tooltip.Trigger asChild>
-                  <div
-                    className={cn(
-                      "rounded py-1 text-center smalltext cursor-default",
-                      isCurrent
-                        ? "bg-[#fb923c]/20 text-[#fb923c]"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {bucket.label}
-                  </div>
-                </Tooltip.Trigger>
-                <Tooltip.Portal>
-                  <Tooltip.Content
-                    side="top"
-                    align="center"
-                    className="z-50 rounded-md bg-popover text-popover-foreground px-3 py-2 smalltext shadow-md"
-                  >
-                    {formatDate(bucket.start)} – {formatDate(bucket.end)}
-                    <Tooltip.Arrow className="fill-popover" />
-                  </Tooltip.Content>
-                </Tooltip.Portal>
-              </Tooltip.Root>
-            </Tooltip.Provider>
+            <div key={bucket.key} className="flex min-w-0 flex-col items-center gap-1 px-0.5 text-center">
+              <span
+                className={cn(
+                  "smalltext font-semibold break-words max-w-full",
+                  bucket.isActive ? "text-[#fb923c]" : "text-foreground",
+                )}
+              >
+                {cycleName(bucket.label)}
+              </span>
+              <span className="smalltext !leading-snug text-muted-foreground">
+                {/* Breaks between the two dates, never inside one. */}
+                <span className="whitespace-nowrap">{formatDay(bucket.start)} –</span>{" "}
+                <span className="whitespace-nowrap">{formatDay(bucket.end)}</span>
+              </span>
+              {bucket.isActive && (
+                <span className="rounded bg-[#fb923c]/20 px-1.5 py-0.5 smalltext !leading-snug text-[#fb923c]">
+                  In progress
+                </span>
+              )}
+            </div>
           );
         })}
       </div>

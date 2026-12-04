@@ -121,17 +121,8 @@ test.describe('checkSlugAccess — which page', () => {
     });
   });
 
-  test('Query is admins only', () => {
-    expect(checkSlugAccess(admin, 'acme', null, 'query')).toEqual({ kind: 'allowed' });
-    expect(checkSlugAccess(customer, 'acme', null, 'query')).toEqual({
-      kind: 'redirect',
-      to: '/acme/dashboard',
-      reason: 'page',
-    });
-  });
-
   test('every other page is open to anyone who can open the initiative', () => {
-    for (const page of ['build', 'bugs', 'chat', 'documents', 'demos']) {
+    for (const page of ['build', 'bugs', 'chat', 'documents', 'demos', 'query']) {
       expect(checkSlugAccess(customer, 'acme', null, page)).toEqual({ kind: 'allowed' });
       expect(checkSlugAccess(developer, 'acme', null, page)).toEqual({ kind: 'allowed' });
     }

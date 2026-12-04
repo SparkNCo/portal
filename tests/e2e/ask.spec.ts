@@ -79,9 +79,8 @@ test.describe('Ask about this project', () => {
     await expect(page.getByRole('progressbar', { name: /Looking through the project/ })).toBeVisible();
     await expect(page.getByText('Yes. When Resend is not configured, emails go out through SMTP (Issue SPA-456).')).toBeVisible({ timeout: 15_000 });
 
-    const issueLink = page.getByRole('link', { name: /Issue SPA-456.*Fallback to nodemailer/ });
-    // Same link as the ticket modal's "Copy link": Monitor, by ticket number.
-    await expect(issueLink).toHaveAttribute('href', `/${slug.toLowerCase()}/monitor?ticket=SPA-456`);
+    // Opens the ticket's modal, over the answer.
+    await expect(page.getByRole('button', { name: /Issue SPA-456.*Fallback to nodemailer/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /Document.*Email setup\.md/ })).toHaveAttribute('href', `/${slug.toLowerCase()}/documents`);
     // Test cases have no page to open: listed, not linked.
     await expect(page.getByText('Sends the invite email')).toBeVisible();
@@ -96,6 +95,30 @@ test.describe('Ask about this project', () => {
     const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
     expect(claims.role).toBe('authenticated');
     expect(claims.email).toBe(process.env.TEST_CUSTOMER_EMAIL);
+  });
+
+  test('where a ticket stands: a text with its values in orange', async ({ page }) => {
+    await mockAsk(page, 200, {
+      question: 'When will SSO be in production?',
+      found: true,
+      title: 'SPA-456 — Login with SSO',
+      answer:
+        "It should reach production around **Dec 18, 2026**, with **Release 2.1**; that's an estimate, not a fixed date. Right now SPA-456 is in **QA**, so the team is testing it, as part of **Cycle 24** (**Nov 30, 2026** to **Dec 13, 2026**). After that it goes to **UAT** for you to test.",
+      sources: [{ type: 'issue', id: 'linear-uuid-1', ref: 'SPA-456', title: 'Login with SSO', status: 'QA' }],
+    });
+    await signInAsCustomer(page);
+    await question()(page).fill('When will SSO be in production?');
+    await question()(page).press('Enter');
+
+    const text = page.getByRole('paragraph').filter({ hasText: 'It should reach production around' });
+    await expect(text).toBeVisible({ timeout: 15_000 });
+    // The same orange as the ticket code's link, unlike the text around it.
+    const color = (el: Element) => getComputedStyle(el).color;
+    const orange = await text.getByRole('link', { name: 'SPA-456' }).evaluate(color);
+    expect(await text.evaluate(color)).not.toBe(orange);
+    for (const value of ['Dec 18, 2026', 'Release 2.1', 'QA', 'Cycle 24', 'UAT']) {
+      expect(await text.locator('strong', { hasText: value }).first().evaluate(color), value).toBe(orange);
+    }
   });
 
   test('nothing relevant: says so clearly', async ({ page }) => {
@@ -115,21 +138,27 @@ test.describe('Ask about this project', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'The AI model is busy right now' })).toBeVisible({ timeout: 15_000 });
   });
 
-  test('once asked, the question is locked until "Ask another question"', async ({ page }) => {
-    await mockAsk(page, 200, { question: 'What is next?', found: true, answer: 'The SSO login.', sources: [] });
+  test('once answered, the question stays in the box', async ({ page }) => {
+    const sent = await mockAsk(page, 200, { question: 'x', found: true, answer: 'The SSO login.', sources: [] }, 800);
     await signInAsCustomer(page);
     await question()(page).fill('What is next?');
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    // Not while it's being answered.
+    await expect(question()(page)).toHaveAttribute('readonly', '');
     await expect(page.getByText('The SSO login.')).toBeVisible({ timeout: 15_000 });
 
-    // The answer stays with the question it answers: no editing it.
-    await expect(question()(page)).toHaveAttribute('readonly', '');
-    await expect(question()(page)).toHaveValue('What is next?');
-
-    await page.getByRole('button', { name: 'Ask another question' }).click();
     await expect(question()(page)).not.toHaveAttribute('readonly', '');
-    await expect(question()(page)).toHaveValue('');
+    await expect(question()(page)).toHaveValue('What is next?');
+    await expect(page.getByRole('button', { name: 'Ask another question' })).toHaveCount(0);
+
+    // Typing the next one keeps the answer, with the question it's for.
+    await question()(page).fill('And after that?');
+    await expect(page.getByText('The SSO login.')).toBeVisible();
+    await expect(page.getByText('What is next?')).toBeVisible();
+    await question()(page).press('Enter');
     await expect(page.getByText('The SSO login.')).toHaveCount(0);
+    await expect(page.getByRole('paragraph').filter({ hasText: 'And after that?' })).toBeVisible({ timeout: 15_000 });
+    expect(sent.map((s) => s.body.question)).toEqual(['What is next?', 'And after that?']);
   });
 
   test('Ask is disabled until there is a question', async ({ page }) => {

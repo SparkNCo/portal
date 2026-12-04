@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ClipboardList, Lightbulb, Paperclip } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { BulkImportDialog } from "@/components/build/bulk-import-dialog";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { SimilarTicketsWarning } from "@/components/shared/similar-tickets-warning";
+import { type SimilarTickets, findSimilarTickets } from "@/components/shared/similar-issues-hint";
+import { ReleaseNumberWarning } from "@/components/shared/release-number-warning";
+import { releaseNumber } from "@/lib/releases";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { useUser } from "context/UserContext";
 import {
@@ -78,7 +81,17 @@ function buildFeatureDescription(description: string, criteria: string[]) {
     .join("\n\n");
 }
 
-export function FeatureRequestPanel({ slug }: { slug: string }) {
+// Its heading, and the button that opens Bulk Import, are in
+// TicketRequestForms' tabs.
+export function FeatureRequestPanel({
+  slug,
+  bulkImportOpen,
+  onBulkImportOpenChange,
+}: Readonly<{
+  slug: string;
+  bulkImportOpen: boolean;
+  onBulkImportOpenChange: (open: boolean) => void;
+}>) {
   const { profile } = useUser();
   const [detailsRevealed, setDetailsRevealed] = useState(false);
   const [title, setTitle] = useState("");
@@ -88,8 +101,12 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedMilestoneId, setSelectedMilestoneId] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Non-empty: the "no release number" modal is open.
+  const [unnumberedReleases, setUnnumberedReleases] = useState<string[]>([]);
+  // Non-empty: the "similar tickets" modal is open.
+  const [similarTickets, setSimilarTickets] = useState<SimilarTickets[]>([]);
+  const [checkingSimilar, setCheckingSimilar] = useState(false);
 
   const { data: projects = [], isLoading: projectsLoading } = useQuery({
     queryKey: ["projects", slug],
@@ -109,7 +126,7 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
     if (pick) setSelectedProjectId(pick);
   }, [projects, selectedProjectId, slug, profile?.id]);
 
-  const { data: milestones = [] } = useQuery({
+  const { data: milestones = [], isLoading: milestonesLoading, isError: milestonesFailed } = useQuery({
     queryKey: ["milestones", selectedProjectId],
     queryFn: () => fetchMilestones(selectedProjectId),
     enabled: !!selectedProjectId,
@@ -194,30 +211,62 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
     setAttachments((prev) => prev.filter((f) => f.name !== name));
   }
 
+  let submitHint: string | null = null;
+  if (!title.trim()) {
+    submitHint = "Add a title to submit.";
+  } else if (missingProject) {
+    submitHint = "Choose a project to submit.";
+  }
+  const submitError = "Failed to submit feature request. Your text is still here: try again.";
+
   function handleSubmit() {
-    if (!title.trim() || missingProject) return;
+    if (!title.trim() || missingProject || checkingSimilar) return;
+    // Asked first: a release without a number isn't in any release card.
+    const release = milestones.find((m) => m.id === selectedMilestoneId);
+    if (release && !releaseNumber(release.name)) {
+      setUnnumberedReleases([release.name]);
+      return;
+    }
+    void submitUnlessSimilar();
+  }
+
+  // Asked first when it looks like a ticket that already exists.
+  async function submitUnlessSimilar() {
+    setCheckingSimilar(true);
+    const similar = await findSimilarTickets(slug, { key: "feature", title, text: [description, ...criteria].join("\n"), kind: "feature" });
+    setCheckingSimilar(false);
+    if (similar) {
+      setSimilarTickets([similar]);
+      return;
+    }
     mutation.mutate();
   }
 
   return (
-    <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle level={2} className="body font-semibold flex items-center gap-2">
-          <Lightbulb className="h-4 w-4 text-primary" />
-          Request a Feature
-        </CardTitle>
-        <Button type="button" variant="outline" size="sm" onClick={() => setBulkImportOpen(true)}>
-          <ClipboardList className="h-3.5 w-3.5 mr-1.5" />
-          Bulk Import
-        </Button>
-      </CardHeader>
+    <div className="min-w-0 space-y-4">
+      <ReleaseNumberWarning
+        releaseNames={unnumberedReleases}
+        onCancel={() => setUnnumberedReleases([])}
+        onConfirm={() => {
+          setUnnumberedReleases([]);
+          void submitUnlessSimilar();
+        }}
+      />
+      <SimilarTicketsWarning
+        slug={slug}
+        found={similarTickets}
+        onCancel={() => setSimilarTickets([])}
+        onConfirm={() => {
+          setSimilarTickets([]);
+          mutation.mutate();
+        }}
+      />
       <BulkImportDialog
         slug={slug}
         projects={projects}
         open={bulkImportOpen}
-        onOpenChange={setBulkImportOpen}
+        onOpenChange={onBulkImportOpenChange}
       />
-      <CardContent className="space-y-4">
         <TitleContinueRow
           title={title}
           onTitleChange={setTitle}
@@ -231,7 +280,7 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
         {detailsRevealed && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5 md:col-span-2">
+              <div className="space-y-1.5 col-span-full">
                 <Label htmlFor="feature-description" className="smalltext">Description</Label>
                 <RichTextEditor
                   id="feature-description"
@@ -244,7 +293,7 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div className="col-span-full">
                 <ListItemsField
                   label={
                     <>
@@ -262,22 +311,29 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
                 />
               </div>
 
-              <ProjectField
-                projects={projects}
-                value={selectedProjectId}
-                onValueChange={handleProjectChange}
-                required={projectRequired}
-              />
+              {/* One row: Priority first and narrowest, then Project and
+                  Release, equally wide. Release keeps its place until a
+                  project is picked, so nothing moves when it shows. */}
+              <div className="col-span-full grid grid-cols-1 gap-4 md:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
+                <PriorityField value={priority} onValueChange={setPriority} />
 
-              {selectedProjectId && (
-                <MilestoneField
-                  milestones={milestones}
-                  value={selectedMilestoneId}
-                  onValueChange={setSelectedMilestoneId}
+                <ProjectField
+                  projects={projects}
+                  value={selectedProjectId}
+                  onValueChange={handleProjectChange}
+                  required={projectRequired}
                 />
-              )}
 
-              <PriorityField value={priority} onValueChange={setPriority} />
+                {selectedProjectId && (
+                  <MilestoneField
+                    milestones={milestones}
+                    value={selectedMilestoneId}
+                    onValueChange={setSelectedMilestoneId}
+                    loading={milestonesLoading}
+                    failed={milestonesFailed}
+                  />
+                )}
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -314,13 +370,15 @@ export function FeatureRequestPanel({ slug }: { slug: string }) {
 
             <SubmitButton
               onClick={handleSubmit}
-              disabled={!title.trim() || projectsLoading || missingProject || mutation.isPending}
-              pending={mutation.isPending}
+              disabled={!title.trim() || projectsLoading || missingProject || checkingSimilar || mutation.isPending}
+              pending={checkingSimilar || mutation.isPending}
+              pendingLabel={checkingSimilar ? "Checking for similar tickets…" : undefined}
+              hint={submitHint}
+              error={mutation.isError ? submitError : null}
               label="Submit Feature Request"
             />
           </>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

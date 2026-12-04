@@ -39,10 +39,10 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 **What they can do:**
 - Access the **Admin Panel** (`/users`) to create and manage all other users (developers, customers, stakeholders).
 - Assign developers and stakeholders to customers.
-- Open any customer's full portal (Dashboard, Monitor, Build, Bugs, Documents, Settings) by picking it from the sidebar's **Initiative** dropdown — the same picker developers use, listing every customer. Switching customer keeps the current page (e.g. `/lualink/build` → `/beassured/build`).
+- Open any customer's full portal (Dashboard, Monitor, Build, Documents, Settings) by picking it from the sidebar's **Initiative** dropdown — the same picker developers use, listing every customer. Switching customer keeps the current page (e.g. `/lualink/build` → `/beassured/build`).
 - Ask questions on issues (same permissions as developers). Cannot change issue state directly (see 4.2).
 
-**Sidebar:** Initiative dropdown; the selected customer's pages (Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings); then an **Admin** section with Users (`/admin/users`), reachable from anywhere. There is no separate Dashboards page — "Add Customer" lives on `/admin/users`.
+**Sidebar:** Initiative dropdown; the selected customer's pages (Dashboard, Monitor, Build, Demos, Documents, Chat, Query, Settings); then an **Admin** section with Users (`/admin/users`), reachable from anywhere. There is no separate Dashboards page — "Add Customer" lives on `/admin/users`.
 
 ---
 
@@ -58,7 +58,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - Upload and view documents.
 - Must agree to company policies on first login (Policy Approval Modal).
 
-**Sidebar:** Developer, Build, Bugs, Demos, Chat, Documents
+**Sidebar:** Developer, Build, Demos, Chat, Documents, Query
 
 ---
 
@@ -75,7 +75,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - View project stats, SDLC metrics, roadmap, and documents.
 - Manage billing and staffing in Settings.
 
-**Sidebar:** Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat, Settings
+**Sidebar:** Dashboard, Monitor, Build, Demos, Documents, Chat, Query, Settings
 
 ---
 
@@ -90,7 +90,7 @@ The portal has four roles. Each role gets a different dashboard, a different sid
 - Cannot access Settings (no billing or staffing panels).
 - Typically a secondary contact on the client side who reviews and approves but is not the primary account owner.
 
-**Sidebar:** Dashboard, Monitor, Build, Bugs, Demos, Documents, Chat (no Settings: staffing, stakeholders and billing are the customer's and admins' — `stakeholderNavItems` in `components/sidebar.tsx`, `PAGE_ROLES` in `lib/route-access.ts`)
+**Sidebar:** Dashboard, Monitor, Build, Demos, Documents, Chat, Query (no Settings: staffing, stakeholders and billing are the customer's and admins' — `stakeholderNavItems` in `components/sidebar.tsx`, `PAGE_ROLES` in `lib/route-access.ts`)
 
 ---
 
@@ -434,10 +434,10 @@ The Create Issue dialog opens from any dashboard. A type-picker screen appears f
 | **Bug Report** | Something isn't working | Steps to reproduce, expected, actual |
 | **Feature Request** | Suggest an improvement | Description, requirements (optional), project (optional) |
 | **UAT Test Case** | Log a test with steps & results | Test steps, expected result, actual result |
-| **Project** | New project with goals | Description, due date, milestones (optional) |
-| **Milestone** | Add milestone to a project | Target date, description (optional) — requires project selection first |
+| **Project** | New project with goals | Description, due date, releases (optional) |
+| **Release** | Add a release (a Linear milestone) to a project | Target date, description (optional) — requires project selection first |
 
-On submit, all types except Milestone call `POST /issues/create` with `{ title, description, priority, slug, projectId? }`. Milestone calls `POST /issues/milestone`.
+On submit, all types except Release call `POST /issues/create` with `{ title, description, priority, slug, projectId? }`. Release calls `POST /issues/milestone`.
 
 A success toast shows the Linear identifier (e.g. `SPA-42`). The dialog closes and resets.
 
@@ -622,7 +622,7 @@ A row of filter buttons at the top — one "All" button plus one per unique proj
 
 The **New project Request** button (`components/client/request-project-dialog.tsx`), next to the project filters, opens a dialog with a Title field and an optional rich-text Description. It does **not** create anything in Linear — submitting calls `POST /project-requests`, which looks up every `portal.users` row with `role === "admin"` and emails each one the request via Resend (`supabase/functions/project-requests/`). A success toast confirms the email was sent.
 
-### 5.2c Ask about this project
+### 5.2c Ask your app anything
 
 At the top of the Dashboard, `AskProject` (`components/dashboard/ask-project.tsx`) answers a plain-text question from this client's documents, test cases and issues, citing them, or says nothing relevant was found (`POST /ask`, SPA-582). Customers, stakeholders and admins ask from here; developers from the bottom of their Developer page. Who may ask is checked by the backend. See `docs/ASK_FLOWS.md`.
 
@@ -791,7 +791,7 @@ allIssues
 **Row 2 — All Tasks**  
 Full-width `PriorityTasks` with all active issues. Title changes to the selected customer name when a project filter is active.
 
-**Row 3 — Ask about this project**
+**Row 3 — Ask your app anything**
 The global query panel (§5.2c) for the initiative selected on the page. See `docs/ASK_FLOWS.md`.
 
 > The CreateIssue button is currently commented out.
@@ -1307,7 +1307,7 @@ When creating new tables (e.g. `services`/`diagrams`, see [section 4.6](#46-desi
 
 ## 12. AI Features & Config-Driven AI Client
 
-Every edge function that calls an LLM goes through one shared client, **`supabase/functions/lib/aiClient.ts`** (SPA-514). Provider, model, base URL and key all come from env vars, so switching providers (Google Gemini, OpenAI, Hugging Face router, self-hosted vLLM, Ollama, or anything else OpenAI-compatible) is a config change, not a code change. It's used by suggested features, the debounce analyzers (called by the marketing site, see 12.5), Query (§13) and the global query "Ask about this project" (`docs/ASK_FLOWS.md`).
+Every edge function that calls an LLM goes through one shared client, **`supabase/functions/lib/aiClient.ts`** (SPA-514). Provider, model, base URL and key all come from env vars, so switching providers (Google Gemini, OpenAI, Hugging Face router, self-hosted vLLM, Ollama, or anything else OpenAI-compatible) is a config change, not a code change. It's used by suggested features, the debounce analyzers (called by the marketing site, see 12.5), Query (§13) and the global query "Ask your app anything" (`docs/ASK_FLOWS.md`).
 
 ### 12.1 Environment variables
 
@@ -1415,11 +1415,20 @@ The vector/semantic search features (similar issues, similar tests, document sea
 
 See `docs/QUERY_FLOWS.md` for the full write-up — this section is a summary.
 
-**What:** admins connect a client's own database (SPA-487 to SPA-492; one adapter per engine in `data-sources/engines.ts`): PostgreSQL and MySQL today; SQL Server / Azure SQL is written but shown as "coming soon" until Supabase's edge runtime reaches Deno 2.7 (see `QUERY_FLOWS.md` → Database engines), the portal reads and stores its structure, and anyone on the page can then ask it questions in plain text. The AI writes the SQL from the structure, and the portal runs it read-only and shows the rows. The client's rows are never copied into Supabase.
+**What:** anyone on the client's pages connects one of its own databases (SPA-487 to SPA-492; one adapter per engine in `data-sources/engines.ts`): PostgreSQL and MySQL today; SQL Server / Azure SQL is written but shown as "coming soon" until Supabase's edge runtime reaches Deno 2.7 (see `QUERY_FLOWS.md` → Database engines), the portal reads and stores its structure, and anyone on the page can then ask it questions in plain text. The AI writes the SQL from the structure, and the portal runs it read-only and shows the rows. The client's rows are never copied into Supabase.
 
-**Where:** `/{slug}/query`, the **Query** item in the admin's initiative menu. Admins only: other roles are redirected home, and both edge functions (`data-sources`, `query`) check for an admin session token (`401` / `403`).
+**Where:** `/{slug}/query`, the **Query** item in every role's menu. Everyone who can open the client's pages uses it: admins (any client), its customer, and the stakeholders and developers assigned to it.
 
-**Connections:** stored in `portal.data_sources`, with the password in Supabase Vault (one secret per connection, removed by trigger when the connection is deleted). Each save is tested first ("Test connection" can be run on its own). Cards can be edited (an empty password keeps the stored one) and deleted after a confirmation.
+| | Admin | Customer, stakeholder, developer |
+|---|---|---|
+| Ask, rerun, edit the SQL (anyone's past queries) | Yes | Yes |
+| Past queries | The client's, with who asked | The client's, with who asked |
+| Connect a database, see the connections (all but the password) and their structure | Yes | Yes |
+| Edit, delete, refresh the structure | Any connection | Only the ones they added |
+
+The backend checks it too: both edge functions (`data-sources`, `query`) resolve the caller from the session token, and `canQueryCustomer` (`data-sources/clientAccess.ts`, the same rule as Ask's `canAsk`) decides about the client the connections belong to; changing one also needs `canManage`: an admin, or `data_sources.created_by` is the caller (`401` / `403` otherwise). Since the SQL can be edited, whoever asks can read anything the connection's database user can: connect with a user that only reads the tables meant to be seen.
+
+**Connections:** stored in `portal.data_sources`, with the password in Supabase Vault (one secret per connection, removed by trigger when the connection is deleted). Each save is tested first ("Test connection" can be run on its own). Cards can be edited (an empty password keeps the stored one) and deleted after a confirmation, by an admin or whoever added them.
 
 **Structure:** read from `pg_catalog` after every save or edit, or with Refresh structure. It covers tables, views, columns and types, keys and enum values, only what the connecting user can read. It's stored as JSON in the private bucket `data_source_schemas` (`{customer_id}/{data_source_id}.json`), and the cards show it under "View structure".
 

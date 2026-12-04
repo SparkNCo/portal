@@ -1,43 +1,17 @@
 "use client";
 
-import { isClosedIssue } from "@/components/client/issues.types";
+import { DEPLOYED_STATUSES, isClosedIssue } from "@/components/client/issues.types";
 import type { ReactNode } from "react";
 import { ProgressPieChart } from "@/components/client/progress-pie-chart";
 import { SoftwareKPIs } from "@/components/roadmap/software-kpis";
+import { RoadmapSkeleton } from "@/components/roadmap/roadmap-skeleton";
 import { RoadmapTimeline } from "@/components/roadmap/roadmap-timeline";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
-import { PriorityTasks } from "@/components/client/priority-tasks";
-import { TICKET_PANEL_ICONS } from "@/components/client/ticket-panel-icons";
+import { TicketPanel, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
 import { PinButton } from "@/components/dashboard/pin-button";
 import type { PinnablePanelId } from "@/lib/pinnable-panels";
 import { useRoadmapData } from "@/hooks/use-roadmap-data";
-import { usePanelShowAll } from "@/hooks/use-user-layout";
 import { cn } from "@/lib/utils";
-
-const noopFilterState = {
-  selectedStatuses: [],
-  onlyActive: false,
-  availableStatuses: [],
-  hasCycles: false,
-  onToggleStatus: () => {},
-  onToggleActive: () => {},
-  onClearFilters: () => {},
-};
-
-// Ticket panels: on the Dashboard their drag / width / unpin buttons sit
-// inside the panel's corner, level with its title, instead of on a strip
-// above it (see SortablePinnedPanel's toolbarInside). Charts and the other
-// panels keep the strip, since they have controls of their own up there.
-// They look as on their own page (Build, Bugs): one row of cards, with
-// "View all" for every ticket in several rows — not a compact list.
-export const TICKET_PANEL_IDS = new Set<PinnablePanelId>([
-  "build_product_decisions",
-  "build_acceptance_testing",
-  "build_recently_created",
-  "build_backlog",
-  "build_done",
-  "bugs_list",
-]);
 
 const PRIORITY_RANK: Record<string, number> = {
   Urgent: 4,
@@ -87,28 +61,20 @@ export function PinnedPanelRenderer({
   slug,
   allIssues,
   selectedProjectIds,
-  onOpenChat,
-  onEditIssue,
   hidePinButton,
-  issuesLoading = false,
-  readOnly = false,
+  ticketPanel,
+  headerButtons,
 }: Readonly<{
   panelId: PinnablePanelId;
   slug: string;
   allIssues: any[];
-  /** `allIssues` is still being fetched: ticket panels show placeholders. */
-  issuesLoading?: boolean;
   selectedProjectIds?: Set<string>;
-  onOpenChat?: (title: string) => void;
-  onEditIssue?: (issue: any) => void;
+  /** A Build ticket panel: its tickets (dashboardTicketPanels). */
+  ticketPanel?: TicketPanelSpec;
+  /** The Dashboard's drag / width / unpin, for a ticket panel's header. */
+  headerButtons?: ReactNode;
   hidePinButton?: boolean;
-  /** Stakeholder's view of the customer's Dashboard: no corner buttons, so
-   * no room kept for them. */
-  readOnly?: boolean;
 }>) {
-  // Ticket panels' "View all" (several rows), kept per user.
-  const showAll = usePanelShowAll("dashboard", panelId);
-
   const matchesSelectedProject = (i: any) =>
     !selectedProjectIds ||
     selectedProjectIds.size === 0 ||
@@ -149,192 +115,18 @@ export function PinnedPanelRenderer({
     );
   }
 
-  if (panelId === "build_product_decisions") {
-    const issues = allIssues.filter(
-      (i) => i.state?.name === "Business Review" && matchesSelectedProject(i),
-    );
+  if (ticketPanel) {
+    // The drag / width / unpin buttons next to "View all", in the same group
+    // (SortablePinnedPanel's toolbarInside). No search on the Dashboard: an
+    // empty one, so no search box either.
     return (
-      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
-        <PriorityTasks
-          loading={issuesLoading}
-          issuesData={issues}
-          filterState={noopFilterState}
-          onOpenChat={onOpenChat ?? (() => {})}
-          onEditIssue={onEditIssue}
-          title="Business Review"
-          slug={slug}
-          viewMode="row"
-          icon={TICKET_PANEL_ICONS[panelId]}
-          expanded={showAll.expanded}
-          onExpandedChange={showAll.set}
-          lightCard
-          reserveTopRight={hidePinButton && !readOnly ? 3 : undefined}
-        />
-      </PinnedPanelShell>
-    );
-  }
-
-  if (panelId === "build_acceptance_testing") {
-    const issues = allIssues
-      .filter((i) => i.state?.name === "UAT" && matchesSelectedProject(i))
-      .sort(
-        (a, b) =>
-          new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
-      );
-    return (
-      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
-        <PriorityTasks
-          loading={issuesLoading}
-          issuesData={issues}
-          filterState={noopFilterState}
-          onOpenChat={onOpenChat ?? (() => {})}
-          onEditIssue={onEditIssue}
-          title="Acceptance Testing"
-          slug={slug}
-          viewMode="row"
-          icon={TICKET_PANEL_ICONS[panelId]}
-          expanded={showAll.expanded}
-          onExpandedChange={showAll.set}
-          lightCard
-          reserveTopRight={hidePinButton && !readOnly ? 3 : undefined}
-        />
-      </PinnedPanelShell>
-    );
-  }
-
-  if (panelId === "build_recently_created") {
-    // Newest first, any status except finished ones (Done, Approved).
-    const issues = allIssues
-      .filter((i) => !isClosedIssue(i) && matchesSelectedProject(i))
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
-      );
-    return (
-      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
-        <PriorityTasks
-          loading={issuesLoading}
-          issuesData={issues}
-          filterState={noopFilterState}
-          onOpenChat={onOpenChat ?? (() => {})}
-          onEditIssue={onEditIssue}
-          title="Recently Created"
-          slug={slug}
-          viewMode="row"
-          icon={TICKET_PANEL_ICONS[panelId]}
-          expanded={showAll.expanded}
-          onExpandedChange={showAll.set}
-          lightCard
-          reserveTopRight={hidePinButton && !readOnly ? 3 : undefined}
-        />
-      </PinnedPanelShell>
-    );
-  }
-
-  // "Refinement": Backlog tickets, last updated first (id kept from when it
-  // was called Backlog).
-  if (panelId === "build_backlog") {
-    const issues = allIssues
-      .filter((i) => i.state?.name === "Backlog" && matchesSelectedProject(i))
-      .sort(
-        (a, b) =>
-          new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
-      );
-    return (
-      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
-        <PriorityTasks
-          loading={issuesLoading}
-          issuesData={issues}
-          filterState={noopFilterState}
-          onOpenChat={onOpenChat ?? (() => {})}
-          onEditIssue={onEditIssue}
-          title="Refinement"
-          slug={slug}
-          viewMode="row"
-          icon={TICKET_PANEL_ICONS[panelId]}
-          expanded={showAll.expanded}
-          onExpandedChange={showAll.set}
-          lightCard
-          reserveTopRight={hidePinButton && !readOnly ? 3 : undefined}
-        />
-      </PinnedPanelShell>
-    );
-  }
-
-  if (panelId === "build_done") {
-    const issues = allIssues
-      // Approved in UAT or Done: the "Approved" panel shows both.
-      .filter((i) => isClosedIssue(i) && matchesSelectedProject(i))
-      .sort(
-        (a, b) =>
-          new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() -
-          new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
-      );
-    return (
-      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
-        <PriorityTasks
-          loading={issuesLoading}
-          issuesData={issues}
-          filterState={noopFilterState}
-          onOpenChat={onOpenChat ?? (() => {})}
-          onEditIssue={onEditIssue}
-          title="Approved"
-          slug={slug}
-          viewMode="row"
-          icon={TICKET_PANEL_ICONS[panelId]}
-          expanded={showAll.expanded}
-          onExpandedChange={showAll.set}
-          lightCard
-          reserveTopRight={hidePinButton && !readOnly ? 3 : undefined}
-        />
-      </PinnedPanelShell>
-    );
-  }
-
-  if (panelId === "bugs_list") {
-    const bugs = allIssues
-      .filter(
-        (i) =>
-          (i.labels?.nodes ?? []).some((l: any) => l.name?.toLowerCase() === "bug") &&
-          !isClosedIssue(i),
-      )
-      .sort((a, b) => {
-        const rankA = PRIORITY_RANK[a.priorityLabel] ?? 0;
-        const rankB = PRIORITY_RANK[b.priorityLabel] ?? 0;
-        if (rankA !== rankB) return rankB - rankA;
-
-        const statusRankA = STATUS_RANK[a.state?.name ?? ""] ?? -1;
-        const statusRankB = STATUS_RANK[b.state?.name ?? ""] ?? -1;
-        if (statusRankA !== statusRankB) return statusRankB - statusRankA;
-
-        return (
-          new Date(a.createdAt ?? 0).getTime() -
-          new Date(b.createdAt ?? 0).getTime()
-        );
-      });
-
-    return (
-      <PinnedPanelShell
-        panelId={panelId}
-        hidePinButton={hidePinButton}
-        className="w-full max-w-full overflow-hidden"
-      >
-        <PriorityTasks
-          loading={issuesLoading}
-          issuesData={bugs}
-          filterState={noopFilterState}
-          onOpenChat={() => {}}
-          onEditIssue={onEditIssue}
-          title="Bugs"
-          slug={slug}
-          viewMode="row"
-          icon={TICKET_PANEL_ICONS[panelId]}
-          expanded={showAll.expanded}
-          onExpandedChange={showAll.set}
-          lightCard
-          reserveTopRight={hidePinButton && !readOnly ? 3 : undefined}
-        />
-      </PinnedPanelShell>
+      <TicketPanel
+        page="dashboard"
+        panel={ticketPanel}
+        slug={slug}
+        searchQuery=""
+        headerButtons={headerButtons}
+      />
     );
   }
 
@@ -363,7 +155,15 @@ function RoadmapTimelinePinned({
     onLoadMoreProjects,
     completedPaging,
     upcomingPaging,
+    isLoading,
   } = useRoadmapData(slug);
+  if (isLoading) {
+    return (
+      <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
+        <RoadmapSkeleton />
+      </PinnedPanelShell>
+    );
+  }
   return (
     <PinnedPanelShell panelId={panelId} hidePinButton={hidePinButton}>
       <RoadmapTimeline
@@ -383,4 +183,57 @@ function RoadmapTimelinePinned({
       />
     </PinnedPanelShell>
   );
+}
+
+const newestUpdatedFirst = (a: any, b: any) =>
+  new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime();
+
+// Build's ticket panels from the Dashboard's issues, in Build's order, with
+// the same filters and sorting as there. The page shows the ones pinned.
+export function dashboardTicketPanels(allIssues: any[], loading: boolean): TicketPanelSpec[] {
+  const inStatus = (name: string) => allIssues.filter((i) => i.state?.name === name);
+  const bugs = allIssues
+    .filter(
+      (i) =>
+        (i.labels?.nodes ?? []).some((l: any) => l.name?.toLowerCase() === "bug") &&
+        !isClosedIssue(i),
+    )
+    .sort((a, b) => {
+      const rankA = PRIORITY_RANK[a.priorityLabel] ?? 0;
+      const rankB = PRIORITY_RANK[b.priorityLabel] ?? 0;
+      if (rankA !== rankB) {
+        return rankB - rankA;
+      }
+      const statusRankA = STATUS_RANK[a.state?.name ?? ""] ?? -1;
+      const statusRankB = STATUS_RANK[b.state?.name ?? ""] ?? -1;
+      if (statusRankA !== statusRankB) {
+        return statusRankB - statusRankA;
+      }
+      return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
+    });
+  // Each id is also the key the panel's "View all" is saved under
+  // (user_layout, "dashboard:<id>:all").
+  return [
+    { panelId: "bugs_list", title: "Bugs", issues: bugs, loading },
+    { panelId: "build_product_decisions", title: "Clarification Needed", issues: inStatus("Business Review"), loading },
+    { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: inStatus("UAT").sort(newestUpdatedFirst), loading },
+    { panelId: "build_done", title: "Awaiting Deployment", issues: inStatus("Approved").sort(newestUpdatedFirst), loading },
+    {
+      panelId: "build_recently_created",
+      title: "Recently Created",
+      issues: recentlyCreated(allIssues),
+      loading,
+      skipDuplicatesWhileSearching: true,
+    },
+    {
+      panelId: "build_deployed",
+      title: "Deployed",
+      issues: allIssues.filter((i) => DEPLOYED_STATUSES.includes(i.state?.name)).sort(
+        (a, b) =>
+          new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() - new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
+      ),
+      loading,
+    },
+    { panelId: "build_backlog", title: "Unscheduled", issues: inStatus("Backlog").sort(newestUpdatedFirst), loading },
+  ];
 }

@@ -46,6 +46,9 @@ export const STATUS_ORDER = [
 // counted as complete in progress charts.
 export const CLOSED_STATUSES = new Set(["Done", "Approved"]);
 
+// Shipped: Build's "Deployed" panel.
+export const DEPLOYED_STATUSES = ["Done", "Completed"];
+
 export function isClosedIssue(issue: { state?: { name?: string } | null }): boolean {
   return CLOSED_STATUSES.has(issue.state?.name ?? "");
 }
@@ -174,6 +177,9 @@ export type Issue = {
   labels?: { nodes: { id: string; name: string; color: string }[] };
   estimate?: number | null;
   createdAt?: string;
+  // Only in the roadmap's lists (see PriorityTasks' showDates).
+  dueDate?: string | null;
+  completedAt?: string | null;
   // Who asked for it in the portal; null when it was created in Linear,
   // undefined when the list it came from doesn't include this.
   requestedBy?: { name: string; email: string } | null;
@@ -256,7 +262,6 @@ export type PriorityTasksProps = {
   issuesData: Issue[];
   filterState: FilterState;
   onOpenChat?: (title: string) => void;
-  onEditIssue?: (issue: Issue) => void;
   title?: string;
   /** Left of the title, in orange (see TICKET_PANEL_ICONS). Without it, an
    * amber warning triangle. */
@@ -304,10 +309,21 @@ export type PriorityTasksProps = {
   emptyState?: ReactNode;
   /** The tickets are still being fetched: show placeholders, not "no issues". */
   loading?: boolean;
+  /** A line under the title (e.g. what a roadmap selection covers). */
+  subtitle?: ReactNode;
+  /** Below the tickets (e.g. "Load more"). */
+  footer?: ReactNode;
+  /** Show each ticket's due and completed dates on its card. */
+  showDates?: boolean;
+  /** Search text (title or code) owned by the page, shared by several panels
+   * (Build). With it, even empty, the panel has no search box of its own. */
+  searchQuery?: string;
   /** How many buttons the page puts in the card's top-right corner (pin,
    * expand, drag…): the header leaves room for them, level with the title.
    * E.g. PagePanel's toolbar="inside", the Dashboard's pinned panels. */
   reserveTopRight?: 1 | 2 | 3;
+  /** Buttons right after "View all", in the same group (e.g. Build's pin). */
+  headerButtons?: ReactNode;
   /** "View all" (every ticket, in several rows) controlled by the page, to
    * keep it per user (hooks/use-user-layout.ts → usePanelShowAll). Without
    * it, the panel keeps its own, forgotten on reload. */

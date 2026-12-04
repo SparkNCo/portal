@@ -246,40 +246,37 @@ export async function deleteIssueVectors(_namespace: string, ids: string[]): Pro
 // `kind` leaves out the other kind ("feature" skips bugs, "bug" skips
 // features); untyped issues (no Bug/Feature label) match either. Omit it to
 // search everything. See migration 20261125120000.
+// Throws on failure, so the caller can tell "couldn't search" from "nothing
+// similar".
 export async function queryTopIssueMatches(
   namespace: string,
   queryText: string,
   topK = 3,
   kind?: "bug" | "feature",
 ): Promise<VectorMatch[]> {
-  try {
-    const rows = await matchChunks(namespace, queryText, {
-      sourceTypes: ["issue"],
-      titleOnly: queryText.trim().length < TITLE_ONLY_QUERY_MAX_LENGTH,
-      issueKind: kind ?? null,
-      count: topK,
-    });
-    if (rows.length === 0) return [];
+  const rows = await matchChunks(namespace, queryText, {
+    sourceTypes: ["issue"],
+    titleOnly: queryText.trim().length < TITLE_ONLY_QUERY_MAX_LENGTH,
+    issueKind: kind ?? null,
+    count: topK,
+  });
+  if (rows.length === 0) return [];
 
-    const { data: issues, error } = await supabase.schema("portal")
-      .from("issue_vectors")
-      .select("id, title, kind")
-      .in("id", rows.map((r: any) => r.issue_id));
-    if (error) throw new Error(error.message);
-    const byId = new Map((issues ?? []).map((i: any) => [i.id, i]));
+  const { data: issues, error } = await supabase.schema("portal")
+    .from("issue_vectors")
+    .select("id, title, kind")
+    .in("id", rows.map((r: any) => r.issue_id));
+  if (error) throw new Error(error.message);
+  const byId = new Map((issues ?? []).map((i: any) => [i.id, i]));
 
-    return rows.map((row: any) => {
-      const issue = byId.get(row.issue_id);
-      return {
-        id: row.issue_id,
-        score: row.similarity,
-        metadata: { ticket_id: row.issue_id, title: issue?.title, ...(issue?.kind ? { kind: issue.kind } : {}) },
-      };
-    });
-  } catch (err) {
-    console.error("[queryTopIssueMatches] failed:", err);
-    return [];
-  }
+  return rows.map((row: any) => {
+    const issue = byId.get(row.issue_id);
+    return {
+      id: row.issue_id,
+      score: row.similarity,
+      metadata: { ticket_id: row.issue_id, title: issue?.title, ...(issue?.kind ? { kind: issue.kind } : {}) },
+    };
+  });
 }
 
 // ─── Test cases ──────────────────────────────────────────────────────────

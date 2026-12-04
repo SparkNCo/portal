@@ -41,7 +41,7 @@ export async function handleUpdateSuggestionMilestone(req: Request): Promise<Res
     const match = milestones.find((m: { id: string }) => m.id === milestoneId);
     if (!match) {
       return Response.json(
-        { error: "That milestone doesn't belong to this suggestion's project" },
+        { error: "That release doesn't belong to this suggestion's project" },
         { status: 400 },
       );
     }

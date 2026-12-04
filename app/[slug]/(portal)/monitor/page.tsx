@@ -1,7 +1,8 @@
 "use client";
 import { Header } from "@/components/headerDashboard";
+import { ReleaseCards } from "@/components/roadmap/release-cards";
+import { RoadmapSkeleton } from "@/components/roadmap/roadmap-skeleton";
 import { RoadmapTimeline } from "@/components/roadmap/roadmap-timeline";
-import { Loader2 } from "lucide-react";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +15,8 @@ import { PinButton } from "@/components/dashboard/pin-button";
 import { PagePanel } from "@/components/dashboard/page-panel";
 import { useRoadmapData } from "@/hooks/use-roadmap-data";
 import { safeDecodeURIComponent } from "@/lib/utils";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import type { Release } from "@/lib/releases";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 
@@ -54,6 +56,9 @@ export default function RoadmapPage() {
   const allIssues: any[] = issuesData ?? [];
 
   const pageTitle = "Monitor";
+  // The release card picked, tied to its initiative.
+  const [pickedRelease, setPickedRelease] = useState<{ slug: string; release: Release } | null>(null);
+  const release = pickedRelease?.slug === slug ? pickedRelease.release : null;
 
   const {
     milestones: allMilestones,
@@ -76,6 +81,14 @@ export default function RoadmapPage() {
     <div className="min-h-screen">
       <Header title={pageTitle} subtitle="Project timeline and progress" subtitleClassName="smalltext" />
       <div className="p-4 md:p-6 space-y-6">
+        <div className="-mx-4 sm:mx-0 empty:hidden">
+          <ReleaseCards
+            key={slug}
+            slug={slug}
+            selectedNumber={release?.number ?? null}
+            onSelect={(next) => setPickedRelease(next ? { slug, release: next } : null)}
+          />
+        </div>
         <div className="-mx-4 sm:mx-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
           {/* Pin and expand sit inside each card's corner, level with its
               title; the headers leave room so they cover nothing. */}
@@ -86,19 +99,9 @@ export default function RoadmapPage() {
             <SoftwareKPIs linearName={slug} headerClassName="pr-16 md:pr-24" />
           </PagePanel>
         </div>
-        <div className="relative -mx-4 sm:mx-0">
-          {/* The pin sits inside the timeline card's corner; its header moves
-              the cycle arrows left of it. */}
-          <div className="absolute top-[30px] right-6 z-10">
-            <PinButton panelId="roadmap_timeline" inline />
-          </div>
+        <div className="-mx-4 sm:mx-0">
           <div>
-            {isLoading && (
-              <div className="w-full flex items-center justify-center py-16 text-muted-foreground">
-                <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                Loading roadmap…
-              </div>
-            )}
+            {isLoading && <RoadmapSkeleton />}
             {!isLoading && error && (
               <p className="p-6 text-destructive">Failed to load roadmap</p>
             )}
@@ -117,7 +120,10 @@ export default function RoadmapPage() {
                 onLoadMoreProjects={handleLoadMoreProjects}
                 completedPaging={completedPaging}
                 upcomingPaging={upcomingPaging}
-                headerClassName="pr-16"
+                // The pin next to the cycle arrows, in the same group.
+                headerButtons={<PinButton panelId="roadmap_timeline" inline />}
+                release={release}
+                onReleaseClose={() => setPickedRelease(null)}
               />
             )}
           </div>

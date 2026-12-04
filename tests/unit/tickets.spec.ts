@@ -8,7 +8,7 @@ import {
 } from '../../supabase/functions/lib/tickets/ticketSystem';
 import { ticketSettingsBody, ticketSettingsComplete, ticketSettingsFrom } from '../../lib/ticket-systems';
 import { jiraId, parseTicketId } from '../../supabase/functions/lib/tickets/ids';
-import { isProjectRequired, pickRememberedProject } from '../../lib/issues-api';
+import { isProjectRequired, pickRememberedProject, sortByTargetDate } from '../../lib/issues-api';
 
 // Per-customer ticket system (Linear / Jira) — no network, no browser.
 
@@ -142,5 +142,18 @@ test.describe('last project for the next ticket', () => {
     expect(pickRememberedProject('not json', projects, now)).toBeNull();
     expect(pickRememberedProject(saved(42, now), projects, now)).toBeNull();
     expect(pickRememberedProject(saved('p-1', now + 60_000), projects, now)).toBeNull();
+  });
+});
+
+test.describe('releases in the pickers', () => {
+  test('soonest target date first, undated last in their own order', () => {
+    const items = [
+      { name: 'Undated A', targetDate: null },
+      { name: 'March', targetDate: '2027-03-01' },
+      { name: 'Undated B' },
+      { name: 'December', targetDate: '2026-12-15' },
+    ];
+    expect(sortByTargetDate(items).map((i) => i.name)).toEqual(['December', 'March', 'Undated A', 'Undated B']);
+    expect(items[0]!.name).toBe('Undated A');
   });
 });

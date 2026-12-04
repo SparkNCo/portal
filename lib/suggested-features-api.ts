@@ -79,7 +79,7 @@ export async function updateSuggestionMilestone(
   );
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? "Failed to update milestone");
+    throw new Error(body?.error ?? "Failed to update release");
   }
   return res.json() as Promise<SuggestedFeature>;
 }

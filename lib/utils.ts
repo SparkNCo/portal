@@ -53,9 +53,8 @@ export function getIssueCode(branchName: string): string {
 }
 
 // Mirrors supabase/functions/lib/vector.ts's deriveIssueKind (Deno, not
-// importable from the Next.js app) — used to route a decision/demo/design
-// notification to /bugs vs /build depending on which dashboard the
-// underlying issue actually shows up on.
+// importable from the Next.js app) — tells bugs apart (Build's "Bugs" panel)
+// and goes with each change as the ticket's type.
 export function deriveIssueKind(
   labels?: { name?: string | null }[] | null,
 ): "bug" | "feature" | null {

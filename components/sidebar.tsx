@@ -16,7 +16,6 @@ import {
   Shield,
   MessageCircle,
   Hammer,
-  Bug,
   Video,
   X,
   FolderKanban,
@@ -59,10 +58,10 @@ const clientNavItems = [
   { href: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "monitor", label: "Monitor", icon: Map },
   { href: "build", label: "Build", icon: Hammer },
-  { href: "bugs", label: "Bugs", icon: Bug },
   { href: "demos", label: "Demos", icon: Video },
   { href: "documents", label: "Documents", icon: FileText },
   { href: "chat", label: "Chat", icon: MessageCircle },
+  { href: "query", label: "Query", icon: Database },
   { href: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -71,10 +70,10 @@ const clientNavItems = [
 const developerNavItems = [
   { href: "developer", label: "Developer", icon: Code2 },
   { href: "build", label: "Build", icon: Hammer },
-  { href: "bugs", label: "Bugs", icon: Bug },
   { href: "demos", label: "Demos", icon: Video },
   { href: "chat", label: "Chat", icon: MessageCircle },
   { href: "documents", label: "Documents", icon: FileText },
+  { href: "query", label: "Query", icon: Database },
 ];
 
 // Absolute, unlike the other roles' items: admins reach these from inside a
@@ -83,13 +82,8 @@ const developerNavItems = [
 const adminNavItems = [{ href: "/admin/users", label: "Users", icon: Shield }];
 
 // Customer pages an admin sees for the initiative picked in the dropdown
-// (Chat included — it's /{slug}/chat for every role), plus Query, which only
-// admins get for now (PAGE_ROLES in lib/route-access.ts).
-const adminCustomerNavItems = [
-  ...clientNavItems.filter((item) => item.href !== "settings"),
-  { href: "query", label: "Query", icon: Database },
-  ...clientNavItems.filter((item) => item.href === "settings"),
-];
+// (Chat included — it's /{slug}/chat for every role).
+const adminCustomerNavItems = clientNavItems;
 
 // The admin's last opened initiative, preselected on /admin pages.
 export const ADMIN_LAST_INITIATIVE_KEY = "admin-last-initiative";
@@ -319,10 +313,10 @@ const stakeholderNavItems = [
   { href: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "monitor", label: "Monitor", icon: Map },
   { href: "build", label: "Build", icon: Hammer },
-  { href: "bugs", label: "Bugs", icon: Bug },
   { href: "demos", label: "Demos", icon: Video },
   { href: "documents", label: "Documents", icon: FileText },
   { href: "chat", label: "Chat", icon: MessageCircle },
+  { href: "query", label: "Query", icon: Database },
   // No Settings: staffing, stakeholders and billing are managed by the
   // customer (the client's primary contact) and admins — see PAGE_ROLES in
   // lib/route-access.ts.

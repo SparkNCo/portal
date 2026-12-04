@@ -101,15 +101,15 @@ export function EditIssueModal({
   issue,
   slug,
   onClose,
-  onSaved,
+  onChanged,
 }: {
   issue: Issue;
   slug: string;
   onClose: () => void;
-  /** Called after a successful save, in addition to the built-in cache invalidation — use this to
-   * invalidate any additional query keys the caller's issue list depends on (e.g. an aggregated
-   * multi-project list that doesn't use the ["linear-issues", slug] key). */
-  onSaved?: () => void;
+  /** What changed, as it's saved (title and description on Save; priority
+   * and status the moment they're picked), so the ticket modal underneath
+   * shows it without a refetch. */
+  onChanged?: (changes: Partial<Issue>) => void;
 }) {
   const queryClient = useQueryClient();
   const { profile } = useUser();
@@ -147,7 +147,7 @@ export function EditIssueModal({
   function invalidateIssueLists() {
     queryClient.invalidateQueries({
       predicate: (query) =>
-        ["linear-issues", "linear-issues-developer", "roadmap"].includes(
+        ["linear-issues", "linear-issues-developer", "roadmap", "project-demos"].includes(
           query.queryKey[0] as string,
         ),
     });
@@ -165,6 +165,7 @@ export function EditIssueModal({
       });
       if (data.success) {
         setCurrentPriorityLabel(label);
+        onChanged?.({ priorityLabel: label });
         invalidateIssueLists();
       } else {
         toast.error("Failed to update priority.");
@@ -190,6 +191,7 @@ export function EditIssueModal({
       });
       if (data.success) {
         setCurrentStateName(targetState as NonNullable<Issue["state"]>["name"]);
+        onChanged?.({ state: { ...issue.state, name: targetState } as Issue["state"] });
         invalidateIssueLists();
       } else {
         toast.error(`Failed to move ticket to "${targetState}".`);
@@ -203,15 +205,16 @@ export function EditIssueModal({
 
   const mutation = useMutation({
     mutationFn: patchIssue,
-    onSuccess: () => {
+    onSuccess: (_data, saved) => {
       toast.success("Ticket updated");
-      queryClient.invalidateQueries({ queryKey: ["linear-issues", slug] });
+      // Every list the ticket can be in (Build, Dashboard, Developer's
+      // multi-initiative list, Roadmap), wherever it was edited from.
+      invalidateIssueLists();
       if (cycleChanged) {
-        invalidateIssueLists();
         queryClient.invalidateQueries({ queryKey: ["issue-cycles", issue.id] });
       }
       queryClient.invalidateQueries({ queryKey: ["issue-updates"] });
-      onSaved?.();
+      onChanged?.({ title: saved.title, description: saved.description });
       onClose();
     },
     onError: () => toast.error("Failed to update ticket. Please try again."),

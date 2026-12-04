@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Gauge } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { useParams } from "next/navigation";
@@ -49,8 +51,8 @@ export function MetricsPanel({
   // Which page the charts' expand button saves its state for, so widening
   // one on Monitor doesn't widen it on the Dashboard.
   layoutPage?: string;
-  // Monitor: the panel's own pin, at the end of the filter bar (the filters
-  // leave room for it) instead of on a strip above the panel.
+  // Monitor: the panel's own pin, level with its title instead of on a strip
+  // above the panel.
   pinPanelId?: PinnablePanelId;
 } = {}) {
   const { profile } = useUser();
@@ -88,15 +90,30 @@ export function MetricsPanel({
     },
   });
 
-  if (isLoading) {
-    return (
-      <p className="smalltext text-muted-foreground py-4">Loading metrics…</p>
-    );
-  }
+  const header = (
+    <div className={cn("flex items-start justify-between gap-3", edgeToEdge && "px-4 sm:px-0")}>
+      <div className="min-w-0">
+        <h2 className="body font-semibold flex items-center gap-2 text-foreground">
+          <Gauge className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          Cycle &amp; Issue Metrics
+        </h2>
+        <p className="smalltext text-muted-foreground">Scope, completion and issue health over time</p>
+      </div>
+      {pinPanelId && <PinButton panelId={pinPanelId} inline />}
+    </div>
+  );
 
-  if (error) {
+  // The title stays while it loads, or if it fails.
+  if (isLoading || error) {
     return (
-      <p className="smalltext text-destructive py-4">Failed to load metrics</p>
+      <div className="space-y-4">
+        {header}
+        {isLoading ? (
+          <p className={cn("smalltext text-muted-foreground", edgeToEdge && "px-4 sm:px-0")}>Loading metrics…</p>
+        ) : (
+          <p className={cn("smalltext text-destructive", edgeToEdge && "px-4 sm:px-0")}>Failed to load metrics</p>
+        )}
+      </div>
     );
   }
 
@@ -218,15 +235,19 @@ export function MetricsPanel({
 
   return (
     <div className="space-y-4 mb-20">
-      {/* Unified filter bar */}
-      <div className={cn("relative flex flex-wrap items-center gap-3", edgeToEdge && "px-4 sm:px-0", pinPanelId && "pr-11")}>
-        {pinPanelId && (
-          <div className="absolute right-0 top-1.5">
-            <PinButton panelId={pinPanelId} inline />
-          </div>
+      {header}
+      {/* The filters of both charts below, in their own panel. */}
+      <Card
+        role="group"
+        aria-label="Metrics filters"
+        className={cn(
+          "bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl",
+          !edgeToEdge && "-mx-4 sm:mx-0",
         )}
+      >
+      <CardContent className="flex flex-wrap items-center gap-3 p-4 sm:px-6">
         <Select value={selectedProjectValue} onValueChange={setSelectedProjectName}>
-          <SelectTrigger className="w-52 smalltext">
+          <SelectTrigger className="w-full sm:w-52 smalltext" aria-label="Filter by project">
             <SelectValue placeholder="Select project" />
           </SelectTrigger>
           <SelectContent>
@@ -246,7 +267,7 @@ export function MetricsPanel({
             value={spanAllCycles ? ALL_CYCLES_VALUE : activeCycleNumber}
             onValueChange={handleCycleSelect}
           >
-            <SelectTrigger className="w-36 smalltext">
+            <SelectTrigger className="w-full sm:w-36 smalltext" aria-label="Filter by cycle">
               <SelectValue placeholder="Cycle" />
             </SelectTrigger>
             <SelectContent>
@@ -316,8 +337,8 @@ export function MetricsPanel({
             Clear
           </button>
         )}
-
-      </div>
+      </CardContent>
+      </Card>
 
       {/* Side by side from lg up; each chart can be widened to the full
           width there (expand button, not pinnable on its own). */}

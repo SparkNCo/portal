@@ -1,24 +1,21 @@
 "use client";
 
 import { Header } from "@/components/headerDashboard";
-import { PriorityTasks, IssueDetailModal } from "@/components/client/priority-tasks";
-import { FeatureRequestPanel } from "@/components/build/feature-request-panel";
+import { IssueDetailModal } from "@/components/client/priority-tasks";
+import { TicketRequestForms } from "@/components/build/ticket-request-forms";
 import { SuggestedFeaturesRow } from "@/components/build/suggested-features-row";
-import { TICKET_PANEL_ICONS } from "@/components/client/ticket-panel-icons";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { useSelectedProject } from "@/lib/selected-project-context";
 import { fetchIssues } from "../dashboard/page";
-import { PagePanel } from "@/components/dashboard/page-panel";
-import { usePanelShowAll } from "@/hooks/use-user-layout";
+import { BuildTicketPanels, recentlyCreated, type TicketPanelSpec } from "@/components/build/build-ticket-panels";
 import type { Issue } from "@/components/client/issues.types";
-import { isClosedIssue } from "@/components/client/issues.types";
-import { safeDecodeURIComponent } from "@/lib/utils";
+import { DEPLOYED_STATUSES, isClosedIssue } from "@/components/client/issues.types";
+import { deriveIssueKind, safeDecodeURIComponent } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -31,75 +28,8 @@ import {
 // project selected" (show every project) needs its own sentinel instead.
 const ALL_PROJECTS_VALUE = "__all__";
 
-// Build's panels have no status filters.
-const noopFilterState = {
-  selectedStatuses: [],
-  onlyActive: false,
-  availableStatuses: [],
-  hasCycles: false,
-  onToggleStatus: () => {},
-  onToggleActive: () => {},
-  onClearFilters: () => {},
-};
-
-// One ticket panel: full width, with its "View all" kept per user.
-function BuildTicketsPanel({
-  panelId,
-  title,
-  loading,
-  issues,
-  slug,
-  onEditIssue,
-  openIssueId,
-  openIssueTab,
-  onDeepLinkClose,
-}: Readonly<{
-  panelId: string;
-  title: string;
-  loading: boolean;
-  issues: Issue[];
-  slug: string;
-  onEditIssue: (issue: Issue) => void;
-  openIssueId: ReturnType<typeof useIssueDeepLink>["openIssueId"];
-  openIssueTab: ReturnType<typeof useIssueDeepLink>["openIssueTab"];
-  onDeepLinkClose: () => void;
-}>) {
-  const showAll = usePanelShowAll("build", panelId);
-  return (
-    <PagePanel
-      page="build"
-      panelId={panelId}
-      toolbar="inside"
-      // Level with the header row; 1px lower on phones, where this wrapper
-      // has its own border around the card's.
-      cornerClassName="top-4 sm:top-[15px] right-3"
-      expandable={false}
-      // Phones: each panel its own bordered, rounded box (as on desktop),
-      // so one category of tickets is clearly apart from the next.
-      className="flex min-w-0 flex-col max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-surface-line"
-      contentClassName="flex-1 min-w-0"
-    >
-      <PriorityTasks
-        loading={loading}
-        issuesData={issues}
-        filterState={noopFilterState}
-        onOpenChat={() => {}}
-        onEditIssue={onEditIssue}
-        title={title}
-        icon={TICKET_PANEL_ICONS[panelId]}
-        slug={slug}
-        lightCard
-        viewMode="row"
-        reserveTopRight={1}
-        expanded={showAll.expanded}
-        onExpandedChange={showAll.set}
-        openIssueId={openIssueId}
-        openIssueTab={openIssueTab}
-        onDeepLinkClose={onDeepLinkClose}
-      />
-    </PagePanel>
-  );
-}
+// Bugs are listed as a worklist: most urgent first.
+const PRIORITY_RANK: Record<string, number> = { Urgent: 4, High: 3, Medium: 2, Low: 1 };
 
 export default function BuildPage() {
   return (
@@ -113,10 +43,8 @@ function BuildPageContent() {
   const { profile } = useUser();
   const customerSlug = useCustomerSlug();
   // Deep link from a notification (see components/notifications/
-  // NotificationBell.tsx). If the issue isn't in any of this page's panels,
-  // the fallback query further down fetches that one issue directly by id
-  // and opens it in its own modal instead of silently landing here with
-  // nothing open.
+  // NotificationBell.tsx), features and bugs alike. Opened further down, by
+  // the page rather than by the panels.
   const { openIssueId, openIssueTab, clearDeepLink } = useIssueDeepLink();
   // Aliased — this page already has its own `selectedProject` state below
   // for the Linear sub-project filter buttons, a different concept.
@@ -133,30 +61,37 @@ function BuildPageContent() {
   const slug = customerSlug ?? urlSlug ?? profile?.linear_slug ?? developerProject ?? "";
 
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
 
   // Linear's issues query has no pagination and caps at 100 results — fetching
   // every issue for the project (all statuses, full history) risks Business
   // Review / UAT / Backlog tickets falling outside that cap. Filtering by
   // status server-side keeps the result set to just what this page needs.
-  const { data: issuesData, isLoading: issuesLoading } = useQuery({
+  const { data: issuesData, isLoading: issuesLoading, isError: issuesError } = useQuery({
     queryKey: ["linear-issues", slug, "Business Review,UAT,Backlog"],
     queryFn: () => fetchIssues(slug, ["Business Review", "UAT", "Backlog"]),
     enabled: !!slug,
   });
 
-  // Finished tickets (Approved in UAT, then Done) get their own query: they
+  // Approved in UAT and not deployed yet (Done) get their own query: they
   // pile up the most, so sharing the 100-issue cap above would crowd out the
-  // active panels. Shown together in the "Approved" panel.
-  const { data: doneData, isLoading: doneLoading } = useQuery({
-    queryKey: ["linear-issues", slug, "Approved,Done"],
-    queryFn: () => fetchIssues(slug, ["Approved", "Done"]),
+  // active panels. The "Awaiting Deployment" panel.
+  const { data: approvedData, isLoading: approvedLoading, isError: approvedError } = useQuery({
+    queryKey: ["linear-issues", slug, "Approved"],
+    queryFn: () => fetchIssues(slug, ["Approved"]),
     enabled: !!slug,
   });
 
-  // "Recently Created": tickets of every status. Same query (and cache) as
-  // the Dashboard's, Monitor's and Bugs' pages.
-  const { data: everyIssueData, isLoading: everyIssueLoading } = useQuery({
+  // Done and Completed tickets, the "Deployed" panel: their own query too,
+  // for the same reason (they're the most of all).
+  const { data: doneData, isLoading: doneLoading, isError: doneError } = useQuery({
+    queryKey: ["linear-issues", slug, DEPLOYED_STATUSES.join(",")],
+    queryFn: () => fetchIssues(slug, DEPLOYED_STATUSES),
+    enabled: !!slug,
+  });
+
+  // "Bugs" and "Recently Created": tickets of every status. Same query (and
+  // cache) as the Dashboard's and Monitor's pages.
+  const { data: everyIssueData, isLoading: everyIssueLoading, isError: everyIssueError } = useQuery({
     queryKey: ["linear-issues", slug],
     queryFn: () => fetchIssues(slug),
     enabled: !!slug,
@@ -164,19 +99,31 @@ function BuildPageContent() {
 
   const allIssues: any[] = issuesData ?? [];
 
-  // Newest first, any status except finished ones (Done, Approved), which
-  // have their own "Approved" panel.
-  const recentIssues = (everyIssueData ?? []).filter((i: any) => !isClosedIssue(i)).sort(
-    (a: any, b: any) =>
-      new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
-  );
+  // Open bugs: by priority, oldest first within the same one.
+  const bugIssues = (everyIssueData ?? [])
+    .filter((i: any) => deriveIssueKind(i.labels?.nodes) === "bug" && !isClosedIssue(i))
+    .sort((a: any, b: any) => {
+      const byPriority = (PRIORITY_RANK[b.priorityLabel] ?? 0) - (PRIORITY_RANK[a.priorityLabel] ?? 0);
+      if (byPriority !== 0) {
+        return byPriority;
+      }
+      return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
+    });
 
-  const doneIssues = (doneData ?? [])
-    .filter((i: any) => isClosedIssue(i))
+  // "Awaiting Deployment": Approved only (Done is deployed), last updated first.
+  const approvedIssues = (approvedData ?? [])
+    .filter((i: any) => i.state?.name === "Approved")
     .sort(
       (a: any, b: any) =>
-        new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() -
-        new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
+        new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
+    );
+
+  // "Deployed": Done or Completed, last finished first.
+  const deployedIssues = (doneData ?? [])
+    .filter((i: any) => DEPLOYED_STATUSES.includes(i.state?.name))
+    .sort(
+      (a: any, b: any) =>
+        new Date(b.completedAt ?? b.updatedAt ?? 0).getTime() - new Date(a.completedAt ?? a.updatedAt ?? 0).getTime(),
     );
 
   const businessReviewIssues = allIssues.filter(
@@ -190,7 +137,7 @@ function BuildPageContent() {
         new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
     );
 
-  // "Refinement": Backlog tickets, last updated first.
+  // "Unscheduled": Backlog tickets, last updated first.
   const refinementIssues = allIssues
     .filter((i: any) => i.state?.name === "Backlog")
     .sort(
@@ -200,7 +147,7 @@ function BuildPageContent() {
 
   const projects: { id: string; name: string }[] = Array.from(
     new Map(
-      [...businessReviewIssues, ...uatIssues, ...recentIssues, ...refinementIssues, ...doneIssues]
+      [...bugIssues, ...businessReviewIssues, ...uatIssues, ...(everyIssueData ?? []).filter((i: any) => !isClosedIssue(i)), ...refinementIssues, ...approvedIssues]
         .filter((i: any) => i.project?.id && i.project?.name)
         .map((i: any) => [
           i.project.id,
@@ -213,14 +160,33 @@ function BuildPageContent() {
     selectedProject ? issues.filter((i: any) => i.project?.id === selectedProject) : issues;
 
   // Top to bottom, each a full-width row of cards scrolling sideways.
-  const panels: { panelId: string; title: string; issues: any[]; loading: boolean }[] = [
-    { panelId: "build_product_decisions", title: "Business Reviews", issues: businessReviewIssues, loading: issuesLoading },
+  const panels: TicketPanelSpec[] = [
+    // Each also its pin's id (lib/pinnable-panels.ts) and the key its "View
+    // all" is saved under (user_layout).
+    { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
+    // "Clarification Needed": Business Review tickets (id from when it was
+    // "Business Reviews").
+    { panelId: "build_product_decisions", title: "Clarification Needed", issues: businessReviewIssues, loading: issuesLoading },
     { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: uatIssues, loading: issuesLoading },
-    { panelId: "build_recently_created", title: "Recently Created", issues: recentIssues, loading: everyIssueLoading },
-    // Id kept from when this panel was "Backlog" (pinned panels keep working).
-    { panelId: "build_backlog", title: "Refinement", issues: refinementIssues, loading: issuesLoading },
-    { panelId: "build_done", title: "Approved", issues: doneIssues, loading: doneLoading },
+    // "Awaiting Deployment" (id from when it also listed Done tickets).
+    { panelId: "build_done", title: "Awaiting Deployment", issues: approvedIssues, loading: approvedLoading },
+    // The last two weeks, at most 20: of the selected project, so it's
+    // narrowed before the limit.
+    {
+      panelId: "build_recently_created",
+      title: "Recently Created",
+      issues: recentlyCreated(inSelectedProject(everyIssueData ?? [])),
+      loading: everyIssueLoading,
+      skipDuplicatesWhileSearching: true,
+    },
+    // So a user can see what's been deployed.
+    { panelId: "build_deployed", title: "Deployed", issues: deployedIssues, loading: doneLoading },
+    // "Unscheduled": Backlog tickets (id from when it was "Backlog", then
+    // "Refinement"). To go once tickets are scheduled automatically.
+    { panelId: "build_backlog", title: "Unscheduled", issues: refinementIssues, loading: issuesLoading },
   ];
+
+  const anyError = issuesError || approvedError || doneError || everyIssueError;
 
   // The deep-linked issue isn't necessarily in one of the panels above — a
   // decision/demo/design notification can point at an issue in any status.
@@ -228,88 +194,90 @@ function BuildPageContent() {
   // issue directly by id (same lookup EditIssueModal's "similar issue" hint
   // already uses) and open it in its own modal instead of leaving the deep
   // link a no-op.
-  const foundInPanels = panels.some((p) => p.issues.some((i: any) => matchesIssueRef(i, openIssueId)));
+  // The page opens it itself, once: the same ticket can be in several panels
+  // (a bug is also in "Recently Created"), and each would open its own modal.
+  const [linkedIssue, setLinkedIssue] = useState<Issue | null>(null);
+  const linkOpen = !!linkedIssue && matchesIssueRef(linkedIssue, openIssueId);
+  const inPanels: Issue | undefined = openIssueId
+    ? panels.flatMap((p) => p.issues).find((i: any) => matchesIssueRef(i, openIssueId))
+    : undefined;
   const fallbackIssue = useDeepLinkedIssueFallback({
     issueId: openIssueId,
     slug,
-    enabled: !!issuesData && !!doneData && !!everyIssueData && !foundInPanels,
+    enabled: !!issuesData && !!approvedData && !!doneData && !!everyIssueData && !inPanels && !linkOpen,
     onUnavailable: clearDeepLink,
   });
+  const foundIssue: Issue | undefined = inPanels ?? fallbackIssue;
+
+  // Kept from when it was found, so a refetch that moves it to another panel
+  // doesn't close or reload the open modal.
+  useEffect(() => {
+    if (!openIssueId) {
+      setLinkedIssue(null);
+      return;
+    }
+    if (foundIssue) {
+      setLinkedIssue((prev) => (prev && matchesIssueRef(prev, openIssueId) ? prev : foundIssue));
+    }
+  }, [openIssueId, foundIssue]);
 
   return (
     <div className="min-h-screen">
       <Header title="Build" subtitle="Guide new features" subtitleClassName="smalltext" />
 
       <div className="p-4 md:p-6 space-y-6">
+        {/* Keyed by the initiative: a draft isn't carried over to another. */}
         <div className="-mx-4 sm:mx-0">
-          <FeatureRequestPanel slug={slug} />
+          <TicketRequestForms key={slug} slug={slug} />
         </div>
 
         <div className="-mx-4 sm:mx-0">
           <SuggestedFeaturesRow slug={slug} />
         </div>
-        {projects.length > 0 && (
-          <Select
-            value={selectedProject ?? ALL_PROJECTS_VALUE}
-            onValueChange={(value) =>
-              setSelectedProject(value === ALL_PROJECTS_VALUE ? null : value)
-            }
-          >
-            <SelectTrigger className="h-8 w-[200px] smalltext">
-              <SelectValue placeholder="All Projects" />
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
-                All Projects
-              </SelectItem>
-              {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="smalltext">
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        {/* One per row, the full width: a single row of tickets until "View
-            all" shows every one in several rows (kept per user). The pin
-            sits inside each panel's corner. */}
-        {/* Not edge to edge on phones (no -mx-4): the side gutter shows each
-            panel's border. */}
-        <div className="grid grid-cols-1 gap-4 md:gap-6">
-          {panels.map(({ panelId, title, issues, loading }) => (
-            <BuildTicketsPanel
-              key={panelId}
-              panelId={panelId}
-              title={title}
-              loading={loading}
-              issues={inSelectedProject(issues)}
-              slug={slug}
-              onEditIssue={setEditingIssue}
-              openIssueId={openIssueId}
-              openIssueTab={openIssueTab}
-              onDeepLinkClose={clearDeepLink}
-            />
-          ))}
-        </div>
+        {/* One search for every ticket panel; each pinned to the Dashboard on
+            its own. */}
+        <BuildTicketPanels
+          slug={slug}
+          panels={panels.map((panel) => ({ ...panel, issues: inSelectedProject(panel.issues) }))}
+          anyError={anyError}
+          noMatchSuffix={selectedProject ? " in this project" : ""}
+          filters={
+            projects.length > 0 && (
+              <Select
+                value={selectedProject ?? ALL_PROJECTS_VALUE}
+                onValueChange={(value) =>
+                  setSelectedProject(value === ALL_PROJECTS_VALUE ? null : value)
+                }
+              >
+                <SelectTrigger className="h-8 w-full sm:w-[200px] smalltext" aria-label="Filter by project">
+                  <SelectValue placeholder="All Projects" />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
+                    All Projects
+                  </SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id} className="smalltext">
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          }
+        />
       </div>
 
-      {fallbackIssue && (
+      {linkedIssue && linkOpen && (
         <IssueDetailModal
-          issue={fallbackIssue}
+          key={linkedIssue.id}
+          issue={linkedIssue}
           slug={slug}
           onClose={clearDeepLink}
           initialTab={openIssueTab}
         />
       )}
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-        />
-      )}
     </div>
   );
 }

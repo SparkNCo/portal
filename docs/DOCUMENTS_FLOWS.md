@@ -174,7 +174,7 @@ Unchanged from before — each document row shows its file-type icon, name, cate
 
 ### Soft delete
 
-`DELETE /storage` (`supabase/functions/storage/delete-document.ts`) only marks the document deleted (`documents.deleted_at`, `deleted_by`). **The file stays in `documents_bucket`**, and the row and its permissions stay, so it could be restored later (there's no restore in the UI yet). From then on it's gone everywhere: the documents list, search, downloads (`/storage/download` answers 404), the Share modal, the vector backfill and "Ask about this project" all skip deleted documents, and its search vectors are removed.
+`DELETE /storage` (`supabase/functions/storage/delete-document.ts`) only marks the document deleted (`documents.deleted_at`, `deleted_by`). **The file stays in `documents_bucket`**, and the row and its permissions stay, so it could be restored later (there's no restore in the UI yet). From then on it's gone everywhere: the documents list, search, downloads (`/storage/download` answers 404), the Share modal, the vector backfill and "Ask your app anything" all skip deleted documents, and its search vectors are removed.
 
 Both Open and Download fetch a fresh **signed URL** from the backend each time they are clicked — the URL is not stored or cached in the UI.
 

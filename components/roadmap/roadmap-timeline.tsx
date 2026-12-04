@@ -1,26 +1,22 @@
 "use client";
 
-import { IssueSkeletons } from "@/components/client/issue-skeletons";
-import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TimelineHeader, TimelineBucketsHeader } from "./TimelineHeader";
 import type { TimeBucket } from "./TimelineHeader";
 import { ProjectRow } from "./ProjectRow";
 import type { CycleSelection } from "./ProjectRow";
-import { IssueDetailModal } from "@/components/client/issue-detail-modal";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
-import { IssueCard } from "@/components/client/issue-cards";
-import { useIssueUpdateBadge } from "@/components/client/use-issue-update-badge";
-import { TaskFilterPanel, ActiveFilterChips } from "@/components/client/task-filter-panel";
-import { useUser } from "context/UserContext";
-import type { FilterState, Issue, IssueDetailTab } from "@/components/client/issues.types";
-import { API_JSON_HEADERS } from "@/lib/api-headers";
+import { PriorityTasks } from "@/components/client/priority-tasks";
+import { useProjectCycles } from "@/hooks/use-project-cycles";
+import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
+import { usePanelShowAll } from "@/hooks/use-user-layout";
+import type { FilterState, IssueViewMode } from "@/components/client/issues.types";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
+import type { Release } from "@/lib/releases";
 import type { ProjectGroupPaging } from "@/hooks/use-roadmap-data";
-import { X, Search, SlidersHorizontal, ChevronDown, ChevronRight } from "lucide-react";
+import { CalendarRange, ChevronDown, ChevronRight, X } from "lucide-react";
 
 export type MilestoneStatus =
   | "completed"
@@ -94,6 +90,17 @@ type RoadmapTimelineProps = {
   // Extra classes for the card header (e.g. right padding, so buttons a
   // page puts in the card's top-right corner don't cover anything).
   headerClassName?: string;
+  // Next to the cycle arrows, in the same group (Monitor's pin).
+  headerButtons?: React.ReactNode;
+  // What's selected, when the page keeps it: the timeline then only selects
+  // (e.g. the Developer page, which filters its own tickets by it) and shows
+  // no ticket panel of its own. `label` names it ("Portal · Beta · #25").
+  selection?: CycleSelection | null;
+  onSelectionChange?: (selection: CycleSelection | null, label: string) => void;
+  // A release picked on the page (Monitor's release cards): the ticket panel
+  // lists its tickets, instead of what's picked on the timeline.
+  release?: Release | null;
+  onReleaseClose?: () => void;
 };
 
 function LoadMoreProjectsButton({
@@ -113,19 +120,6 @@ function LoadMoreProjectsButton({
       </Button>
     </div>
   );
-}
-
-function toIssue(issue: any): Issue {
-  return {
-    id: issue.id,
-    branchName: issue.identifier ?? issue.id,
-    title: issue.title ?? "Untitled",
-    priorityLabel: issue.priorityLabel ?? "Low",
-    state: issue.state,
-    description: issue.description ?? null,
-    labels: issue.labels,
-    estimate: issue.estimate ?? null,
-  };
 }
 
 // Low -> High escalates through the orange family (lightest to most
@@ -189,29 +183,32 @@ export function RoadmapTimeline({
   completedPaging,
   upcomingPaging,
   headerClassName,
+  headerButtons,
+  selection: controlledSelection,
+  onSelectionChange,
+  release = null,
+  onReleaseClose,
 }: RoadmapTimelineProps) {
-  const queryClient = useQueryClient();
-  const { profile } = useUser();
-  const { hasUnseenUpdate, unseenUpdateTab } = useIssueUpdateBadge();
-  const [expandedProjects, setExpandedProjects] = useState<
-    Record<string, boolean>
-  >({});
+  // Shown again with something already selected (minimized meanwhile): its
+  // project starts open, so the selected release is in sight.
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() =>
+    controlledSelection ? { [controlledSelection.projectName]: true } : {},
+  );
   const [showCompleted, setShowCompleted] = useState(false);
   const [showUpcoming, setShowUpcoming] = useState(false);
-  const [selection, setSelection] = useState<CycleSelection | null>(null);
-  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
-  // Opened from a card with an unseen update: the tab it was made in.
-  const [selectedTab, setSelectedTab] = useState<IssueDetailTab | null>(null);
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
-  const [issueSearch, setIssueSearch] = useState("");
+  const [ownSelection, setOwnSelection] = useState<CycleSelection | null>(null);
+  const isControlled = !!onSelectionChange;
+  const selection = isControlled ? (controlledSelection ?? null) : ownSelection;
   const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [priorityFilters, setPriorityFilters] = useState<string[]>([]);
-  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
-  const [cycleIssues, setCycleIssues] = useState<any[]>([]);
-  const [cycleIssuesLoading, setCycleIssuesLoading] = useState(false);
-  const [cycleIssuesCursor, setCycleIssuesCursor] = useState<string | null>(null);
-  const [hasMoreCycleIssues, setHasMoreCycleIssues] = useState(false);
-  const [loadingMoreCycleIssues, setLoadingMoreCycleIssues] = useState(false);
+  // Remembered in this browser; a grid by default.
+  const [viewMode, setViewMode] = useStoredChoice<IssueViewMode>("roadmap-tickets-view", "grid", [
+    "grid",
+    "board",
+    "list",
+  ]);
+  // "View all" kept per user (portal.user_layout).
+  const showAll = usePanelShowAll("monitor", "roadmap_issues");
 
   // Every project in an initiative typically shares one team, so cycles from
   // all of them are pooled into a single deduped, chronological list.
@@ -231,6 +228,17 @@ export function RoadmapTimeline({
       (a, b) => a.start.getTime() - b.start.getTime(),
     );
   }, [rawCycles]);
+
+  const setSelection = (next: CycleSelection | null) => {
+    if (!onSelectionChange) {
+      setOwnSelection(next);
+      // One or the other: the panel lists the last thing picked.
+      onReleaseClose?.();
+      return;
+    }
+    const cycle = next?.cycleKey ? allBuckets.find((b) => b.key === next.cycleKey)?.label : null;
+    onSelectionChange(next, [next?.projectName, next?.milestoneName, cycle].filter(Boolean).join(" · "));
+  };
 
   const WINDOW_SIZE = 5; // 2 before + current + 2 after
 
@@ -280,8 +288,8 @@ export function RoadmapTimeline({
   // empty for it regardless of which window is showing. Those milestones
   // are dropped from the list entirely rather than shown as a permanently
   // blank row, but the project itself always stays — even if every one of
-  // its milestones gets filtered out, it still renders with "0 milestones"
-  // (see ProjectRow's milestoneCount, which counts this filtered list).
+  // its milestones gets filtered out, it still renders, with nothing to expand
+  // into (see ProjectRow's isExpandable) but its own bars.
   const sortedProjectEntries = useMemo(
     () =>
       Object.entries(groupedMilestones)
@@ -341,100 +349,55 @@ export function RoadmapTimeline({
     [selection, buckets],
   );
 
-  // Builds the query for GET /roadmap: a specific cycle when one was
-  // clicked, or — when a project/milestone was clicked directly — every
-  // issue under it with no cycle restriction at all (the edge function
-  // branches on cycleId's absence to fetch that way, and milestoneId takes
-  // priority over projectId there since a milestone already implies one
-  // project). Milestone is always forwarded to the network — it used to be a
-  // client-side filter over the project's own (paginated, first: 25) fetch,
-  // but that silently showed "no issues" for any milestone whose issues
-  // hadn't happened to load onto that first page yet. A dedicated
-  // milestone-scoped Linear query doesn't have that gap.
-  function buildIssuesParams(sel: CycleSelection, after?: string | null) {
-    const params = new URLSearchParams();
-    if (sel.cycleKey) params.set("cycleId", sel.cycleKey);
-    if (sel.milestoneId) params.set("milestoneId", sel.milestoneId);
-    if (sel.projectId) params.set("projectId", sel.projectId);
-    if (after) params.set("after", after);
-    return params;
-  }
+  const cyclesByProjectId = useProjectCycles(
+    slug,
+    Object.values(projectIdsByName),
+    buckets.map((b) => b.key),
+  );
 
-  // Fetches the real, complete set of issues in the clicked cycle/milestone
-  // (or, with neither selected, the whole project) directly from Linear
-  // (team-wide) rather than pooling whatever happened to already be loaded
-  // via project milestones.
+  // What the ticket panel lists.
+  const panelSelection: CycleSelection | null = useMemo(
+    () =>
+      release
+        ? {
+            projectName: "",
+            projectId: null,
+            milestoneName: null,
+            milestoneId: null,
+            cycleKey: null,
+            milestoneIds: release.milestoneIds,
+          }
+        : selection,
+    [release, selection],
+  );
+  const panelRef = useRef<HTMLDivElement>(null);
+  const releaseKey = release?.number ?? null;
   useEffect(() => {
-    if (!selection) {
-      setCycleIssues([]);
-      setCycleIssuesCursor(null);
-      setHasMoreCycleIssues(false);
-      return;
-    }
+    if (!releaseKey) return;
+    setOwnSelection(null);
+    // The cards are at the top of the page and the tickets below the timeline.
+    // 80px: under the sticky header.
+    return panelRef.current ? smoothScrollTo(panelRef.current, 80) : undefined;
+  }, [releaseKey]);
 
-    let cancelled = false;
-    setIssueSearch("");
+  // Not fetched here when the page shows the tickets itself.
+  const { issues: cycleIssues, query: cycleIssuesQuery } = useRoadmapIssues(
+    slug,
+    isControlled ? null : panelSelection,
+  );
+
+  // A different selection starts without the previous one's filters (a
+  // refresh of the same one keeps them). The search is the ticket panel's
+  // own, cleared by its key.
+  useEffect(() => {
     setStatusFilters([]);
     setPriorityFilters([]);
-    setCycleIssuesLoading(true);
-
-    const params = buildIssuesParams(selection);
-
-    fetch(
-      `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`,
-      { headers: API_JSON_HEADERS },
-    )
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch cycle issues");
-        return res.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setCycleIssues(data.nodes ?? []);
-        setCycleIssuesCursor(data.pageInfo?.endCursor ?? null);
-        setHasMoreCycleIssues(data.pageInfo?.hasNextPage ?? false);
-      })
-      .catch((err) => {
-        console.error("Failed to load cycle issues:", err);
-        if (!cancelled) {
-          setCycleIssues([]);
-          setHasMoreCycleIssues(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setCycleIssuesLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId]);
-
-  async function handleLoadMoreCycleIssues() {
-    if (!selection || loadingMoreCycleIssues) return;
-    setLoadingMoreCycleIssues(true);
-    try {
-      const params = buildIssuesParams(selection, cycleIssuesCursor);
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`,
-        { headers: API_JSON_HEADERS },
-      );
-      if (!res.ok) throw new Error("Failed to load more issues");
-      const data = await res.json();
-      setCycleIssues((prev) => [...prev, ...(data.nodes ?? [])]);
-      setHasMoreCycleIssues(data.pageInfo?.hasNextPage ?? false);
-      setCycleIssuesCursor(data.pageInfo?.endCursor ?? null);
-    } catch (err) {
-      console.error("Failed to load more cycle issues:", err);
-    } finally {
-      setLoadingMoreCycleIssues(false);
-    }
-  }
+  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId, releaseKey]);
 
   const availableStatuses = useMemo(
     () =>
       sortByFixedOrder(
-        Array.from(new Set(cycleIssues.map((i) => i.state?.name).filter(Boolean))),
+        Array.from(new Set(cycleIssues.map((i) => i.state?.name).filter((s) => !!s))) as string[],
         stateOrder,
       ),
     [cycleIssues],
@@ -442,25 +405,47 @@ export function RoadmapTimeline({
   const availablePriorities = useMemo(
     () =>
       sortByFixedOrder(
-        Array.from(new Set(cycleIssues.map((i) => i.priorityLabel).filter(Boolean))),
+        Array.from(new Set<string>(cycleIssues.map((i) => i.priorityLabel).filter(Boolean))),
         priorityOrder,
       ),
     [cycleIssues],
   );
 
-  const visibleIssues = cycleIssues.filter((issue) => {
-    if (statusFilters.length > 0 && !statusFilters.includes(issue.state?.name)) return false;
-    if (priorityFilters.length > 0 && !priorityFilters.includes(issue.priorityLabel)) return false;
-    if (issueSearch.trim()) {
-      const q = issueSearch.toLowerCase();
-      const matchesTitle = issue.title?.toLowerCase().includes(q);
-      const matchesIdentifier = issue.identifier?.toLowerCase().includes(q);
-      if (!matchesTitle && !matchesIdentifier) return false;
+  // The ticket panel's texts: what was clicked on the timeline.
+  let selectionTitle = "";
+  let selectionSubtitle = "";
+  let selectionEmptyText = "";
+  if (release) {
+    selectionTitle = `Release ${release.number}`;
+    selectionSubtitle = `Every issue in ${release.milestoneNames.join(", ")}`;
+    selectionEmptyText = "No issues in this release.";
+  } else if (selection) {
+    if (selectedBucket) {
+      const start = selectedBucket.start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const end = selectedBucket.end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      selectionTitle = `${selectedBucket.label} · ${start} – ${end}`;
+      selectionSubtitle = "All issues in this cycle";
+      selectionEmptyText = "No issues in this cycle.";
+    } else if (selection.milestoneName) {
+      selectionTitle = selection.milestoneName;
+      selectionSubtitle = "Every issue in this release, across all cycles";
+      selectionEmptyText = "No issues in this release.";
+    } else {
+      selectionTitle = selection.projectName;
+      selectionSubtitle = "Every issue in this project, across all cycles";
+      selectionEmptyText = "No issues found.";
     }
-    return true;
-  });
+    selectionSubtitle += ` · opened from ${selection.projectName}`;
+    if (selection.milestoneName) {
+      selectionSubtitle += ` · ${selection.milestoneName}`;
+    }
+  }
 
-  const activeFilters = statusFilters.length + priorityFilters.length;
+  const filteredIssues = cycleIssues.filter(
+    (issue) =>
+      (statusFilters.length === 0 || statusFilters.includes(issue.state?.name ?? "")) &&
+      (priorityFilters.length === 0 || priorityFilters.includes(issue.priorityLabel)),
+  );
 
   const cycleIssuesFilterState: FilterState = {
     selectedStatuses: statusFilters,
@@ -492,6 +477,7 @@ export function RoadmapTimeline({
         projectId={projectIdsByName[projectName] ?? null}
         projectColor={projectColorByName[projectName]}
         milestones={milestones}
+        cycleIds={cyclesByProjectId[projectIdsByName[projectName] ?? ""] ?? []}
         buckets={buckets}
         expanded={!!expandedProjects[projectName]}
         onToggle={() =>
@@ -564,6 +550,7 @@ export function RoadmapTimeline({
           canGoBack={canGoBack}
           canGoForward={canGoForward}
           className={headerClassName}
+          headerButtons={headerButtons}
         />
 
         <CardContent className="overflow-x-auto px-2 sm:px-6">
@@ -604,6 +591,10 @@ export function RoadmapTimeline({
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-4 pt-3 border-t border-border smalltext text-muted-foreground">
                   <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-neutral-500" />
+                    Project has tickets
+                  </span>
+                  <span className="flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-full bg-success" />
                     Completed
                   </span>
@@ -634,170 +625,63 @@ export function RoadmapTimeline({
         </CardContent>
       </Card>
 
-      {selection && (
-        <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
-          <CardContent className="pt-4">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="body font-semibold">
-                  {selectedBucket ? (
-                    <>
-                      {selectedBucket.label}
-                      <span className="ml-2 smalltext font-normal text-muted-foreground">
-                        {selectedBucket.start.toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                        })}{" "}
-                        –{" "}
-                        {selectedBucket.end.toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </>
-                  ) : (
-                    selection.milestoneName ?? selection.projectName
-                  )}
-                </h3>
-                <p className="smalltext text-muted-foreground">
-                  {selectedBucket
-                    ? "All issues in this cycle"
-                    : selection.milestoneName
-                      ? "Every issue in this milestone, across all cycles"
-                      : "Every issue in this project, across all cycles"}
-                  {" · opened from "}
-                  {selection.projectName}
-                  {selection.milestoneName ? ` · ${selection.milestoneName}` : ""}
-                </p>
-              </div>
-              {/* Not on mobile — tapping the project/milestone again closes it there. */}
-              <button
-                type="button"
-                onClick={() => setSelection(null)}
-                className="hidden sm:inline-flex text-muted-foreground hover:text-foreground transition-colors"
-                aria-label="Close cycle details"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {cycleIssuesLoading ? (
-              <IssueSkeletons view="grid" count={3} />
-            ) : cycleIssues.length === 0 ? (
-              <p className="smalltext text-muted-foreground">
-                {selectedBucket
-                  ? "No issues in this cycle."
-                  : selection.milestoneName
-                    ? "No issues in this milestone."
-                    : "No issues found."}
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-col gap-2 mb-2 sm:flex-row sm:items-center sm:flex-wrap">
-                  <div className="relative flex-1 sm:max-w-[220px]">
-                    <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                    <Input
-                      type="text"
-                      aria-label="Search by title or ID"
-                      placeholder="Search by title or ID..."
-                      value={issueSearch}
-                      onChange={(e) => setIssueSearch(e.target.value)}
-                      className="h-7 pl-8 smalltext"
-                    />
-                  </div>
-                  {(availableStatuses.length > 0 || availablePriorities.length > 0) && (
-                    <Popover open={filterPopoverOpen} onOpenChange={setFilterPopoverOpen}>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 smalltext gap-1.5 relative"
-                        >
-                          <SlidersHorizontal className="h-3 w-3" />
-                          Filter
-                          {activeFilters > 0 && (
-                            <span className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
-                              {activeFilters}
-                            </span>
-                          )}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        align="start"
-                        className="w-96 p-4 bg-background border-border text-foreground"
-                      >
-                        <TaskFilterPanel
-                          filterState={cycleIssuesFilterState}
-                          activeFilters={activeFilters}
-                        />
-                      </PopoverContent>
-                    </Popover>
-                  )}
+      {/* The Developer page's ticket panel, with the tickets of what was
+          clicked on the timeline. Keyed by it: another selection starts with
+          an empty search and no ticket open. */}
+      {panelSelection && !isControlled && (
+        <div
+          key={
+            releaseKey ??
+            `${panelSelection.cycleKey ?? ""}|${panelSelection.projectId ?? ""}|${panelSelection.milestoneId ?? ""}`
+          }
+          ref={panelRef}
+          className="relative"
+        >
+          <button
+            type="button"
+            onClick={() => setSelection(null)}
+            className="absolute top-[25px] right-3 z-10 rounded-md p-1.5 text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Close cycle details"
+            title="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <PriorityTasks
+            loading={cycleIssuesQuery.isLoading}
+            issuesData={filteredIssues}
+            filterState={cycleIssuesFilterState}
+            title={selectionTitle}
+            icon={CalendarRange}
+            subtitle={selectionSubtitle}
+            slug={slug}
+            showDates
+            showProject={!!release}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            expanded={showAll.expanded}
+            onExpandedChange={showAll.set}
+            reserveTopRight={1}
+            emptyState={
+              cycleIssues.length === 0 ? (
+                <p className="smalltext text-muted-foreground p-2">{selectionEmptyText}</p>
+              ) : undefined
+            }
+            footer={
+              cycleIssuesQuery.hasNextPage && (
+                <div className="flex justify-center mt-3">
+                  <button
+                    type="button"
+                    onClick={() => cycleIssuesQuery.fetchNextPage()}
+                    disabled={cycleIssuesQuery.isFetching}
+                    className="smalltext px-3 py-1.5 rounded-md border border-border bg-muted/40 text-muted-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    {cycleIssuesQuery.isFetchingNextPage ? "Loading..." : "Load more issues"}
+                  </button>
                 </div>
-
-                {activeFilters > 0 && (
-                  <div className="mb-4">
-                    <ActiveFilterChips filterState={cycleIssuesFilterState} />
-                  </div>
-                )}
-
-                {visibleIssues.length === 0 ? (
-                  <p className="smalltext text-muted-foreground">
-                    No issues match the current filters.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {visibleIssues.map((issue: any, i: number) => (
-                      <IssueCard
-                        key={issue.id ?? i}
-                        issue={toIssue(issue)}
-                        onOpen={() => {
-                          setSelectedTab(unseenUpdateTab(issue, profile?.email));
-                          setSelectedIssue(toIssue(issue));
-                        }}
-                        onEdit={() => setEditingIssue(toIssue(issue))}
-                        dueDate={issue.dueDate}
-                        completedAt={issue.completedAt}
-                        hasUpdate={hasUnseenUpdate(issue, profile?.email)}
-                        lightCard
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {hasMoreCycleIssues && (
-                  <div className="flex justify-center mt-3">
-                    <button
-                      type="button"
-                      onClick={handleLoadMoreCycleIssues}
-                      disabled={loadingMoreCycleIssues}
-                      className="smalltext px-3 py-1.5 rounded-md border border-border bg-muted/40 text-muted-foreground hover:bg-muted disabled:opacity-50"
-                    >
-                      {loadingMoreCycleIssues ? "Loading..." : "Load more issues"}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
-      )}
-      {selectedIssue && (
-        <IssueDetailModal
-          issue={selectedIssue}
-          slug={slug}
-          onClose={() => setSelectedIssue(null)}
-          initialTab={selectedTab ?? undefined}
-        />
-      )}
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: ["roadmap", slug] })}
-        />
+              )
+            }
+          />
+        </div>
       )}
     </div>
   );

@@ -2,14 +2,15 @@
 
 import { Header } from "@/components/headerDashboard";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { useRouter, usePathname, useParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
+import { useParams } from "next/navigation";
 import { RequestProjectDialog } from "@/components/client/request-project-dialog";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { API_HEADERS } from "@/lib/api-headers";
 import { Button } from "@/components/components/ui/button";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Loader2 } from "lucide-react";
 import {
   usePinnedPanels,
   usePinnedPanelsOwnerId,
@@ -19,11 +20,9 @@ import {
   useTogglePanelWidth,
   useUnpinPanel,
 } from "@/hooks/use-pinned-panels";
-import { PinnedPanelRenderer, TICKET_PANEL_IDS } from "@/components/dashboard/pinned-panel-renderer";
+import { PinnedPanelRenderer, dashboardTicketPanels } from "@/components/dashboard/pinned-panel-renderer";
 import { SortablePinnedPanel } from "@/components/dashboard/sortable-pinned-panel";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
-import { DEFAULT_PANEL_IDS, type PinnablePanelId } from "@/lib/pinnable-panels";
-import type { Issue } from "@/components/client/issues.types";
+import { DEFAULT_PANEL_IDS, isBuildTicketPanel, type PinnablePanelId } from "@/lib/pinnable-panels";
 import { safeDecodeURIComponent } from "@/lib/utils";
 import {
   DndContext,
@@ -73,13 +72,10 @@ export default function ClientDashboard() {
   const customerSlug = useCustomerSlug();
   const { slug: rawUrlSlug } = useParams<{ slug: string }>();
   const urlSlug = rawUrlSlug ? safeDecodeURIComponent(rawUrlSlug) : rawUrlSlug;
-  const router = useRouter();
-  const pathname = usePathname();
   const slug = customerSlug ?? urlSlug ?? profile?.linear_slug ?? "";
   const [selectedProjects, setSelectedProjects] = useState<Set<string>>(
     new Set(),
   );
-  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
 
   // 🔹 Issues query
   const {
@@ -106,6 +102,17 @@ export default function ClientDashboard() {
   const addPanels = useAddPanels(pinnedPanelsUserId);
   const togglePanelWidth = useTogglePanelWidth(pinnedPanelsUserId);
   const unpinPanel = useUnpinPanel(pinnedPanelsUserId);
+  // "View your dashboard": down to the pinned panels, the divider just under
+  // the sticky header (80px).
+  const dashboardStartRef = useRef<HTMLHRElement>(null);
+  const stopScrollRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopScrollRef.current?.(), []);
+  const scrollToDashboard = () => {
+    if (!dashboardStartRef.current) return;
+    stopScrollRef.current?.();
+    stopScrollRef.current = smoothScrollTo(dashboardStartRef.current, 80);
+  };
+
   const dndSensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 5 },
@@ -125,6 +132,14 @@ export default function ClientDashboard() {
   };
 
   const pinnedIds = new Set(pinnedPanels?.map((p) => p.panel_id) ?? []);
+
+  // Build's ticket panels, pinned one by one. No search here: that's on Build.
+  const ticketPanelById = new Map(
+    dashboardTicketPanels(
+      allIssues.filter((i: any) => selectedProjects.size === 0 || selectedProjects.has(i.project?.id)),
+      issuesLoading,
+    ).map((p) => [p.panelId, p]),
+  );
   const missingDefaultPanels = DEFAULT_PANEL_IDS.filter(
     (id) => !pinnedIds.has(id),
   );
@@ -147,11 +162,6 @@ export default function ClientDashboard() {
       return next;
     });
 
-  const handleOpenChat = (title: string) => {
-    const chatPath = pathname.replace(/\/[^/]+$/, "/chat");
-    router.push(`${chatPath}?newChat=${encodeURIComponent(title)}`);
-  };
-
   return (
     <div className="min-h-screen">
       <Header
@@ -163,12 +173,8 @@ export default function ClientDashboard() {
       />
       <div className="p-4 md:p-6 space-y-6 ">
         {/* Global query (SPA-582): ask about this project's documents, tests
-            and issues. A headline feature, so it stands apart: room above,
-            below and on both sides, centered, half the width on desktop.
-            Phones keep it edge to edge, like the other panels. */}
-        <div className="-mx-4 sm:mx-auto sm:w-[85%] lg:w-1/2 py-2 sm:py-6 md:py-8">
-          <AskProject slug={slug} />
-        </div>
+            and issues. The headline feature: it nearly fills the screen. */}
+        <AskProject slug={slug} hero />
         {issuesError && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
             <span className="flex items-center gap-2">
@@ -192,9 +198,27 @@ export default function ClientDashboard() {
         )}
         {/* Project filter buttons (All / per-project) hidden for now — may
             come back later. `selectedProjects` stays wired into the pinned
-            panels below (progress_pie_chart, build_product_decisions,
-            build_acceptance_testing), currently always empty so nothing is
+            panels below (progress_pie_chart, Build's ticket panels), currently
+            always empty so nothing is
             filtered out. */}
+
+        {/* Under the Ask panel, which nearly fills the screen: says the
+            pinned panels are below, and takes you there. The arrows are
+            decorative; the text names the button. */}
+        <div className="flex flex-col items-center gap-1 pt-2">
+          <button
+            type="button"
+            onClick={scrollToDashboard}
+            className="group flex flex-col items-center gap-1 rounded-md px-3 py-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className="smalltext">View your dashboard</span>
+            <span className="flex flex-col items-center text-primary" aria-hidden="true">
+              <ChevronDown className="h-5 w-5 motion-safe:animate-nudge-down" />
+              <ChevronDown className="-mt-3 h-5 w-5 motion-safe:animate-nudge-down [animation-delay:200ms]" />
+            </span>
+          </button>
+          <hr ref={dashboardStartRef} className="mt-2 w-full border-surface-line" />
+        </div>
 
         {pinnedPanels && pinnedPanels.length > 0 ? (
           <DndContext
@@ -216,7 +240,7 @@ export default function ClientDashboard() {
                     key={pin.panel_id}
                     id={pin.panel_id}
                     fullWidth={pin.full_width}
-                    toolbarInside={TICKET_PANEL_IDS.has(pin.panel_id as PinnablePanelId)}
+                    toolbarInside={isBuildTicketPanel(pin.panel_id)}
                     readOnly={dashboardReadOnly}
                     onToggleWidth={() =>
                       togglePanelWidth.mutate({
@@ -226,28 +250,29 @@ export default function ClientDashboard() {
                     }
                     onUnpin={() => unpinPanel.mutate(pin.panel_id)}
                   >
+                    {(toolbar) => (
                     <PinnedPanelRenderer
                       panelId={pin.panel_id as PinnablePanelId}
                       slug={slug}
                       allIssues={allIssues}
-                      issuesLoading={issuesLoading}
                       selectedProjectIds={selectedProjects}
-                      onOpenChat={handleOpenChat}
-                      onEditIssue={(issue) => setEditingIssue(issue)}
+                      ticketPanel={ticketPanelById.get(pin.panel_id)}
+                      headerButtons={toolbar}
                       hidePinButton
-                      readOnly={dashboardReadOnly}
                     />
+                    )}
                   </SortablePinnedPanel>
                 ))}
               </div>
             </SortableContext>
           </DndContext>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/40 p-10 text-center">
-            <p className="text-sm text-muted-foreground">
+          // Tall enough to be worth scrolling to from "View your dashboard".
+          <div className="flex min-h-[50svh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/40 p-10 text-center">
+            <p className="smalltext text-muted-foreground">
               {dashboardReadOnly
                 ? "No panels on this dashboard yet. They're added by the project's owner."
-                : "Pin your favorite panels from Monitor, Build, or Bugs to see them here."}
+                : "Pin your favorite panels from Monitor or Build to see them here."}
             </p>
             {!dashboardReadOnly && missingDefaultPanels.length > 0 && (
               <Button
@@ -263,13 +288,6 @@ export default function ClientDashboard() {
         )}
       </div>
 
-      {editingIssue && (
-        <EditIssueModal
-          issue={editingIssue}
-          slug={slug}
-          onClose={() => setEditingIssue(null)}
-        />
-      )}
     </div>
   );
 }

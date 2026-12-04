@@ -488,7 +488,7 @@ export default function AdminUsersPage() {
               placeholder="Search by email or username..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8"
+              className="pl-8 bg-background"
             />
           </div>
 

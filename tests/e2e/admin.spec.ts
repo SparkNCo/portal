@@ -78,7 +78,7 @@ test.describe('Admin — panels', () => {
     await page.reload();
 
     const nav = page.locator('aside nav');
-    for (const label of ['Dashboard', 'Monitor', 'Build', 'Bugs', 'Demos', 'Documents', 'Chat', 'Settings']) {
+    for (const label of ['Dashboard', 'Monitor', 'Build', 'Demos', 'Documents', 'Chat', 'Settings']) {
       await expect(nav.getByText(label, { exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     }
@@ -251,6 +251,38 @@ test.describe('Admin — panels', () => {
 
   // Opens Share, checks the people picker, and cancels — never shares, so it
   // doesn't change any document's permissions.
+  test('Monitor warns admins about the releases without a number, with a link to each', async ({ page }) => {
+    await page.route(/\/functions\/v1\/roadmap\/?\?.*releases=1/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          releases: [
+            { id: 'm-1', name: '2.0: Next', targetDate: null, projectName: 'E2E One', closed: 0, total: 1, url: 'https://linear.app/e2e-1', finished: false },
+            { id: 'm-2', name: '3: One number', targetDate: null, projectName: 'E2E One', closed: 0, total: 1, url: 'https://linear.app/e2e-1', finished: false },
+          ],
+          others: [
+            { id: 'o-1', name: 'E2E Free Offer', projectName: 'E2E Two', url: 'https://linear.app/e2e-2', finished: false },
+            { id: 'o-2', name: 'E2E Over', projectName: 'E2E Old', url: 'https://linear.app/e2e-3', finished: true },
+          ],
+        }),
+      }),
+    );
+    await page.goto('/spark-portal/monitor');
+
+    const region = page.getByRole('region', { name: 'Releases' });
+    await expect(region.getByRole('button', { name: /^Release / })).toHaveCount(1, { timeout: 20_000 });
+    await expect(region.getByText("2 releases have no number, so they don't show here.")).toBeVisible();
+    await expect(region.getByText('E2E Free Offer')).toBeHidden();
+
+    await region.getByRole('button', { name: 'View' }).click();
+    await expect(region.getByText('3: One number')).toBeVisible();
+    await expect(region.getByRole('link', { name: 'Open E2E Free Offer in Linear' })).toHaveAttribute('href', 'https://linear.app/e2e-2');
+    await expect(region.getByText('E2E Over')).toHaveCount(0);
+    await region.getByRole('button', { name: 'Hide' }).click();
+    await expect(region.getByText('E2E Free Offer')).toBeHidden();
+  });
+
   test('Documents — Share lists the initiative people to pick from', async ({ page }) => {
     await page.goto('/spark-portal/documents');
 

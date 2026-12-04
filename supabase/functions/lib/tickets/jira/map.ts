@@ -133,6 +133,10 @@ export function mapIssue(issue: any, ctx: JiraMapContext) {
     attachments: { nodes: (f.attachment ?? []).slice(0, 1).map((a: any) => ({ id: jiraId(ctx.customerId, `attachment:${a.id}`) })) },
     documents: { nodes: [] },
     dueDate: f.duedate ?? null,
+    // Its first version, like the roadmap.
+    projectMilestone: f.fixVersions?.[0]
+      ? { name: f.fixVersions[0].name, targetDate: f.fixVersions[0].releaseDate ?? null }
+      : null,
     estimate: storyPoints(f, ctx),
     priorityLabel: priority?.label ?? "No priority",
     prioritySortOrder: priority?.order ?? 0,

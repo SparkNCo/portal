@@ -6,7 +6,8 @@ import { supabase } from "../client.ts";
 import { markIssueUpdated, markIssueViewed } from "../utils/issueUpdates.ts";
 import { notifyProject, resolveIssueDashboardLink } from "../utils/notify.ts";
 import { resolveLinearSlug } from "../utils/slug.ts";
-import { upsertIssueVector, queryTopIssueMatches, deriveIssueKind } from "../lib/vector.ts";
+import { upsertIssueVector, queryTopIssueMatches, deleteIssueVectors, deriveIssueKind } from "../lib/vector.ts";
+import { withoutDeletedTickets } from "../lib/similarTickets.ts";
 import { TicketError, ticketErrorResponse } from "../lib/tickets/errors.ts";
 import { customerBySlug, ticketsForCustomer, ticketsForId } from "../lib/tickets/provider.ts";
 import { linearTickets } from "../lib/tickets/linear/issues.ts";
@@ -118,6 +119,9 @@ export async function handleUpdateIssue(req: Request): Promise<Response> {
 // calibrated on real duplicates yet — revisit.
 // (similar-issues-hint.tsx keeps a 0.7 client-side safety net.)
 const SIMILARITY_THRESHOLD = 0.8;
+const MAX_SIMILAR = 3;
+// A few more than shown, to fill in for the deleted ones that get dropped.
+const SIMILAR_CANDIDATES = 6;
 
 export async function handleGetSimilarIssues(req: Request): Promise<Response> {
   const url = new URL(req.url);
@@ -131,8 +135,23 @@ export async function handleGetSimilarIssues(req: Request): Promise<Response> {
   const linearSlug = await resolveLinearSlug("portal", slug);
   if (!linearSlug) return Response.json([]);
 
-  const matches = await queryTopIssueMatches(linearSlug, q.trim(), 3, kind);
-  return Response.json(matches.filter((m) => m.score >= SIMILARITY_THRESHOLD));
+  try {
+    const matches = await queryTopIssueMatches(linearSlug, q.trim(), SIMILAR_CANDIDATES, kind);
+    const similar = matches.filter((m) => m.score >= SIMILARITY_THRESHOLD);
+    return Response.json(
+      await withoutDeletedTickets({
+        matches: similar,
+        limit: MAX_SIMILAR,
+        // One customer's tickets: all from the same ticket system.
+        check: async (ids) => (await ticketsForId(ids[0])).goneIssues(ids),
+        forget: (ids) => deleteIssueVectors(linearSlug, ids),
+      }),
+    );
+  } catch (err) {
+    // Not an empty list: that would read as "no similar tickets".
+    console.error("[similar tickets] search failed:", err);
+    return Response.json({ error: "Couldn't search similar tickets" }, { status: 502 });
+  }
 }
 
 export async function handleMarkIssueSeen(req: Request): Promise<Response> {

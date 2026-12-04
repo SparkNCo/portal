@@ -61,7 +61,9 @@ import {
   type IssueDetailTab,
   priorityColors,
   statusColors,
+  isClosedIssue,
 } from "./issues.types";
+import { EditIssueModal } from "@/components/build/edit-issue-modal";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
 import { useVisualViewportFit } from "@/hooks/use-visual-viewport-fit";
 import { TestPicker } from "@/components/shared/test-picker";
@@ -2013,27 +2015,24 @@ function formatRequestedDate(date: string) {
 // ── Modal ───────────────────────────────────────────────────────────────────
 
 export function IssueDetailModal({
-  issue,
+  issue: issueProp,
   slug,
   onClose,
-  onEdit,
   initialTab,
 }: {
   issue: Issue;
   // Which customer this issue belongs to — passed through to the Chat tab.
   slug?: string;
   onClose: () => void;
-  // Opens the quick-edit modal (title/description/priority) for this ticket
-  // — lives here instead of on the card so it's available once you're
-  // already looking at the ticket, rather than a separate hover affordance
-  // on every card. Omitted entirely (button hidden) where editing isn't
-  // allowed, e.g. a Done ticket.
-  onEdit?: () => void;
   // Opens the modal straight on a specific tab instead of Description —
   // e.g. the Demos page opens tickets directly on "demo" since that's the
   // whole reason it linked to them.
   initialTab?: IssueDetailTab;
 }) {
+  // What was saved from the edit modal while this one is open (the list
+  // behind refetches, but the ticket passed in is a copy from before).
+  const [editChanges, setEditChanges] = useState<Partial<Issue>>({});
+  const issue = useMemo(() => ({ ...issueProp, ...editChanges }), [issueProp, editChanges]);
   const { profile } = useUser();
   const role = profile?.role;
   // "Requested by … on …": lists that don't carry who requested the ticket
@@ -2058,6 +2057,15 @@ export function IssueDetailModal({
   // Admins can do anything a customer can, on top of their own powers below.
   const canAnswer = role === "customer" || role === "stakeholder" || role === "admin";
   const canAsk = role === "developer" || role === "admin";
+  // The pencil, the same on every page: admins and developers can always
+  // edit a ticket; customers and stakeholders only while it's open (not
+  // Done, Approved or Canceled).
+  const canEditTicket =
+    role === "admin" || role === "developer" || ((role === "customer" || role === "stakeholder") && !isClosedIssue(issue));
+  // The pencil opens the edit modal over this one, wherever the ticket was
+  // opened from; Cancel or Save comes back here (see editChanges above).
+  const [editingHere, setEditingHere] = useState(false);
+  const handleEdit = () => setEditingHere(true);
   const canDeleteDecision = role === "admin" || role === "developer";
   // QA Evidence (developer, during QA) and UAT Result (customer/stakeholder, during UAT)
   // are two distinct recording steps — see TestsTab.
@@ -2276,10 +2284,10 @@ export function IssueDetailModal({
           isExpanded={isExpanded}
           onToggleExpanded={() => setIsExpanded((e) => !e)}
         />
-        {onEdit && (
+        {canEditTicket && (
           <button
             type="button"
-            onClick={onEdit}
+            onClick={handleEdit}
             className="absolute right-10 top-4 lg:right-16 text-muted-foreground hover:text-primary transition-colors"
             aria-label="Edit ticket"
             title="Edit"
@@ -2293,7 +2301,7 @@ export function IssueDetailModal({
             onClick={handleCopyLink}
             className={cn(
               "absolute top-4 text-muted-foreground hover:text-primary transition-colors",
-              onEdit ? "right-16 lg:right-[5.5rem]" : "right-10 lg:right-16",
+              canEditTicket ? "right-16 lg:right-[5.5rem]" : "right-10 lg:right-16",
             )}
             aria-label="Copy link to this ticket"
             title="Copy link"
@@ -2518,6 +2526,22 @@ export function IssueDetailModal({
         )}
         </div>
       </DialogContent>
+      {editingHere && (
+        <EditIssueModal
+          issue={issue}
+          slug={slug ?? (issue as any)._project ?? ""}
+          onClose={() => setEditingHere(false)}
+          onChanged={(changes) => {
+            setEditChanges((prev) => ({ ...prev, ...changes }));
+            if (changes.priorityLabel) {
+              setCurrentPriorityLabel(changes.priorityLabel);
+            }
+            if (changes.state?.name) {
+              setCurrentStateName(changes.state.name);
+            }
+          }}
+        />
+      )}
     </Dialog>
   );
 }

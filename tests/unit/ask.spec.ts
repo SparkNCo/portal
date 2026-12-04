@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { releaseNumber as cardReleaseNumber } from '../../lib/releases';
 import {
   MAX_CONTENT_CHARS,
   MAX_SOURCES,
@@ -10,8 +11,12 @@ import {
   citedNumbers,
   citedSources,
   citedTickets,
+  highlightValues,
   issueCodesIn,
   orderTickets,
+  productionEstimate,
+  releaseNumber,
+  releasesOf,
   ticketLine,
   ticketList,
   type TicketRow,
@@ -223,6 +228,9 @@ test.describe('questions about status, cycle, priority or dates', () => {
       "Who's working on login?",
       'What is the status of the region filter?',
       'Is the search ready yet?',
+      'Is the SSO login going live soon?',
+      '¿Cuándo estará en producción el login?',
+      '¿En qué estado está el filtro?',
     ]) {
       expect(isTicketStatusQuestion(q), q).toBe(true);
     }
@@ -239,14 +247,96 @@ test.describe('questions about status, cycle, priority or dates', () => {
   test('adds the rules for finding the ticket by its title and answering "when" without inventing a date', () => {
     const prompt = buildAskPrompt('When will the SSO feature be deployed?', [], list);
     expect(prompt).toContain('match what the question mentions against the ticket titles');
-    expect(prompt).toContain("there's no deployment date field");
-    expect(prompt).toContain("give the cycle's end date as the expected date");
+    expect(prompt).toContain('use the "production:" part of its line');
+    expect(prompt).toContain("NOT that it's in production");
     expect(prompt).toContain('Never invent a date');
   });
 
+  test('asks for a text with its values in bold; bullet points for the rest', () => {
+    const prompt = buildAskPrompt('When will the SSO feature be deployed?', [], list);
+    expect(prompt).toContain('a short text in Markdown, not bullet points');
+    expect(prompt).toContain('Put in bold (**…**) every value');
+    expect(prompt).not.toContain('In answer, bullet points in Markdown');
+    expect(buildAskPrompt('How does login work?', [], list)).toContain('In answer, bullet points in Markdown');
+  });
+
   test('not for other questions, nor without a ticket list', () => {
-    expect(buildAskPrompt('How does login work?', [], list)).not.toContain("there's no deployment date field");
-    expect(buildAskPrompt('When will the SSO feature be deployed?', [], '')).not.toContain("there's no deployment date field");
+    expect(buildAskPrompt('How does login work?', [], list)).not.toContain('use the "production:" part');
+    expect(buildAskPrompt('When will the SSO feature be deployed?', [], '')).not.toContain('use the "production:" part');
+  });
+});
+
+test.describe('when it reaches production', () => {
+  const today = '2026-12-01';
+  const cycle = { number: 24, name: null, startsAt: '2026-11-30T00:00:00Z', endsAt: '2026-12-13T00:00:00Z', isActive: true };
+  const row = (over: Partial<TicketRow>): TicketRow => ({
+    id: 'id', code: 'SPA-1', title: 'A ticket', status: 'QA', cycle: null, priority: null,
+    assignee: null, dueDate: null, kind: null, closed: false, updatedAt: null, milestone: null, ...over,
+  });
+  const milestone = { name: '2.1: MCP Auth', targetDate: '2026-12-15' };
+  const releases = releasesOf([
+    { name: '2.1: MCP Auth', targetDate: '2026-12-15', total: 4, closed: 1 },
+    { name: '2.1: Admin', targetDate: '2026-12-18', total: 2, closed: 2 },
+    { name: '1.9: Old', targetDate: '2026-11-10', total: 3, closed: 3 },
+    { name: '3.0: Someday', targetDate: null, total: 1, closed: 0 },
+    { name: 'No number', targetDate: '2026-12-30', total: 1, closed: 0 },
+  ]);
+  const estimate = (over: Partial<TicketRow>) => productionEstimate(row(over), releases, today);
+
+  test('releases by number, with the latest date, like the release cards', () => {
+    expect(releases.get('2.1')).toEqual({ number: '2.1', targetDate: '2026-12-18', total: 6, closed: 3 });
+    expect([...releases.keys()]).toEqual(['2.1', '1.9', '3.0']);
+    for (const name of ['2.1: MCP', '2.1', 'v2.1', '2: x', '2.1.3.4 x', '2.1.3.4.5', '2.1beta', null]) {
+      expect(releaseNumber(name), String(name)).toBe(cardReleaseNumber(name));
+    }
+  });
+
+  test("its release's date first, then its due date, then its cycle's end", () => {
+    expect(estimate({ milestone, dueDate: '2026-12-05', cycle })).toBe('Dec 18, 2026 (Release 2.1)');
+    expect(estimate({ dueDate: '2026-12-05', cycle })).toBe('around Dec 5, 2026 (its due date)');
+    expect(estimate({ cycle })).toBe('around Dec 13, 2026 (estimated from the end of Cycle 24)');
+    expect(estimate({})).toBe('no date yet');
+    expect(estimate({ milestone: { name: '3.0: Someday', targetDate: null } })).toBe('no date yet; in Release 3.0, which has no date');
+  });
+
+  test('today still counts as on time; past and open is late, with no new date', () => {
+    expect(estimate({ dueDate: today })).toBe('around Dec 1, 2026 (its due date)');
+    expect(estimate({ dueDate: '2026-11-30' })).toBe('late: it was due Nov 30, 2026 and is still open; no new date');
+    expect(estimate({ milestone: { name: '1.9: Old', targetDate: '2026-11-10' } })).toContain('late: Release 1.9 was planned for Nov 10, 2026');
+    expect(estimate({ cycle: { ...cycle, endsAt: '2026-11-29T00:00:00Z' } })).toContain('late: Cycle 24 ended Nov 29, 2026');
+  });
+
+  test('finished never means already in production', () => {
+    expect(estimate({ status: 'Done', closed: true, milestone })).toBe('Dec 18, 2026 (Release 2.1; the work is finished, it goes out with that release)');
+    expect(estimate({ status: 'Done', closed: true, milestone: { name: '1.9: Old', targetDate: '2026-11-10' } })).toBe('finished, in Release 1.9, planned for Nov 10, 2026 (already past)');
+    expect(estimate({ status: 'Done', closed: true, cycle })).toBe('finished, no release date');
+    expect(estimate({ status: 'Canceled', closed: true, milestone })).toContain("won't reach production");
+  });
+
+  test("without the releases, the milestone's own date", () => {
+    expect(productionEstimate(row({ milestone }), new Map(), today)).toBe('Dec 15, 2026 (Release 2.1)');
+  });
+
+  test('in the ticket list only with releases', () => {
+    const now = new Date('2026-12-01T12:00:00Z').getTime();
+    const text = ticketList([row({ milestone })], now, releases);
+    expect(text).toContain('Release 2.1 (Dec 18, 2026, 3 of 6 tickets finished)');
+    expect(text).toContain('· production: Dec 18, 2026 (Release 2.1)');
+    expect(ticketList([row({ milestone })], now)).not.toContain('production:');
+  });
+});
+
+test.describe('highlightValues', () => {
+  test('bolds the dates, cycles, releases and statuses left unbolded', () => {
+    expect(highlightValues("It's in QA, in Cycle 24, until Dec 13, 2026; out with Release 2.1.", ['QA']))
+      .toBe("It's in **QA**, in **Cycle 24**, until **Dec 13, 2026**; out with **Release 2.1**.");
+    expect(highlightValues('Planned for 2026-12-13 or December 14.')).toBe('Planned for **2026-12-13** or **December 14**.');
+  });
+
+  test('leaves what is already bold, quoted titles, codes and longer words alone', () => {
+    const text = 'SPA-1 "QA for Cycle 24" is in **QA since Dec 1, 2026** and QA-team said May is fine';
+    expect(highlightValues(text, ['QA'])).toBe(text);
+    expect(highlightValues('Anything Development', [null, undefined])).toBe('Anything Development');
   });
 });
 

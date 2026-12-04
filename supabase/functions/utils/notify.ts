@@ -2,9 +2,10 @@
 import { supabase } from "../client.ts";
 import { resolveCustomerUserIdBySlug } from "./slug.ts";
 
-// Bug-labeled issues live on /bugs, everything else on /build.
-export function resolveIssueDashboardLink(slug: string, issueType?: string | null): string {
-  return issueType === "bug" ? `/${slug}/bugs` : `/${slug}/build`;
+// Features and bugs alike live on Build (bugs had their own page, so
+// callers still pass the type; older /bugs links redirect there).
+export function resolveIssueDashboardLink(slug: string, _issueType?: string | null): string {
+  return `/${slug}/build`;
 }
 
 // Document-request notifications link to the Documents page.
