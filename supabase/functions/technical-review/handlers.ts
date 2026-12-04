@@ -95,19 +95,22 @@ export async function handleQuestions(_req: Request) {
 
 // ── POST /start ─────────────────────────────────────────────────────────────
 // After the first page: the lead exists from here on, even if they drop off.
-// Role and stage are both on that page, and both are stored on the run.
+// Role, stage, and concerns are on that page. Role and stage are stored on
+// the run. Concerns are intake labels, not a scored answer.
 const StartSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   name: z.string().trim().min(1).max(200),
   company: z.string().trim().max(200).optional().nullable(),
   role: z.enum(ROLES),
   stage: z.enum(STAGES),
+  concerns: z.array(z.string().trim().min(1).max(200)).max(20).optional().default([]),
 });
 
 export async function handleStart(req: Request) {
   const parsed = StartSchema.safeParse(await readBody(req));
   if (!parsed.success) return json({ error: "Invalid intro", details: parsed.error.flatten() }, 400);
-  const { email, name, company, role, stage } = parsed.data;
+  const { email, name, company, role, stage, concerns } = parsed.data;
+  const intakeConcerns = [...new Set(concerns)];
 
   const leadId = crypto.randomUUID();
   const { error: leadError } = await db().from("leads").insert({
@@ -121,7 +124,7 @@ export async function handleStart(req: Request) {
 
   const { data, error } = await db()
     .from("technical_reviews")
-    .insert({ lead_id: leadId, role, stage, answers: { stage }, last_question: "stage" })
+    .insert({ lead_id: leadId, role, stage, concerns: intakeConcerns, answers: { stage }, last_question: "stage" })
     .select("id")
     .single();
   if (error) {
@@ -152,6 +155,8 @@ const IntroSchema = StartSchema.extend({ reviewId: z.string().uuid() });
 export async function handleIntro(req: Request) {
   const parsed = IntroSchema.safeParse(await readBody(req));
   if (!parsed.success) return json({ error: "Invalid intro", details: parsed.error.flatten() }, 400);
+  // Concerns stay as stored at start. This path does not send them, and the
+  // schema default ([]) must not clear the column.
   const { reviewId, email, name, company, role, stage } = parsed.data;
   const review = await loadReview(reviewId);
   if (!review) return bad("Review not found", 404);

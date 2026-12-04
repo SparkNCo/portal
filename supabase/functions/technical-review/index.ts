@@ -2,7 +2,7 @@
 // Technical review (SPA-586): backend for the marketing site's public
 // /technical-review questionnaire. All routes are POST:
 //   /questions      the fixed pages (intro, stage, about, scope, intake, Idea)
-//   /start          first page done → creates the lead and run (role + stage), returns { reviewId }
+//   /start          first page done → creates the lead and run (role, stage, concerns), returns { reviewId }
 //   /intro          first page edited later → updates the lead's details
 //   /progress       saves answers + last question reached
 //   /prefill        AI guesses for the scope page from the description
