@@ -480,7 +480,8 @@ function AllNotificationsModal({
       setLoading(false);
       scrollRef.current?.scrollTo({ top: 0 });
     };
-    load();
+    // Never rejects: the fetches log their errors and come back empty.
+    void load();
     return () => {
       cancelled = true;
     };
@@ -530,7 +531,8 @@ function AllNotificationsModal({
       setChatSlugs((prev) => ({ ...prev, ...slugs }));
       setHasMore(page.hasMore);
     };
-    loadMore();
+    // Never rejects, as above.
+    void loadMore();
     // chatSlugsFor only reads isAdmin; loadingMore re-runs it once a page is in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, loading, loadingMore, hasMore, atEnd, tab, timeFilter]);
@@ -805,7 +807,8 @@ export function NotificationBell() {
   const handleOpen = async (n: Notification) => {
     // Already-read ones come from the modal's "Seen" tab — re-marking them
     // would make the realtime UPDATE handler decrement the unread count again.
-    if (!n.read) markAsRead(n.id);
+    // Not awaited: it's dropped from the list at once; an error is logged.
+    if (!n.read) void markAsRead(n.id);
     setOpen(false);
     setSeeAllOpen(false);
 

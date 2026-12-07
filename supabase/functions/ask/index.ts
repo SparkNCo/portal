@@ -222,16 +222,8 @@ const matchKey = (m: ProjectMatch) => `${m.source_type}:${m.document_id ?? m.tes
 const forPage = (sources: SourceOut[]) =>
   sources.map(({ type, id, ref, title, status, kind }) => ({ type, id, ref, title, status: status ?? null, kind: kind ?? null }));
 
-serveWithCors("ask API Error", async (req) => {
-  if (req.method !== "POST") {
-    return Response.json({ error: "Method not allowed" }, { status: 405 });
-  }
-
-  const caller = await resolveCaller(req, SCHEMA);
-  if (!caller) {
-    return Response.json({ error: "Sign in to ask questions" }, { status: 401 });
-  }
-
+// The body's slug and question, trimmed, or the 400 that says what's wrong.
+async function readQuestion(req: Request): Promise<{ slug: string; question: string } | Response> {
   const body = await req.json().catch(() => null);
   const slug = typeof body?.slug === "string" ? body.slug.trim() : "";
   const question = typeof body?.question === "string" ? body.question.trim() : "";
@@ -244,6 +236,89 @@ serveWithCors("ask API Error", async (req) => {
   if (question.length > MAX_QUESTION_LENGTH) {
     return Response.json({ error: `Keep the question under ${MAX_QUESTION_LENGTH} characters` }, { status: 400 });
   }
+  return { slug, question };
+}
+
+const ANSWER_SCHEMA = {
+  type: "object",
+  properties: {
+    found: { type: "boolean" },
+    title: { type: "string", description: "A short heading for the answer, in English. Empty when found is false." },
+    answer: { type: "string", description: "Markdown, always in English." },
+    // Strings tolerated (the AI sometimes puts a ticket code here, which
+    // would fail the whole answer); citedNumbers keeps only valid numbers.
+    sources: { type: "array", items: { type: ["integer", "string"] } },
+    tickets: { type: "array", items: { type: "string" } },
+  },
+  required: ["found", "title", "answer", "sources", "tickets"],
+  additionalProperties: false,
+};
+
+// The AI's answer, or a 503 when it's busy (other errors go up).
+async function askAi(prompt: string): Promise<AskReply | Response> {
+  try {
+    return await requestJson<AskReply>(prompt, { name: "project_answer", schema: ANSWER_SCHEMA });
+  } catch (err) {
+    if (err instanceof AiBusyError) {
+      return Response.json({ error: err.message }, { status: 503 });
+    }
+    throw err;
+  }
+}
+
+// What the page gets: the answer with its [n] numbered as the page lists the
+// sources, and those sources.
+function answerFor(
+  question: string,
+  reply: AskReply,
+  sources: SourceOut[],
+  tickets: TicketRow[],
+  aboutStatus: boolean,
+) {
+  if (!reply.found) {
+    // No sources listed: any [n] left in the text goes.
+    return { question, found: false, title: "", answer: numberCitations(withoutSourcesLine(reply.answer ?? ""), [], []), sources: [] };
+  }
+  // Every numbered source the answer relies on, whether listed in `sources`
+  // or only cited as [n] in the text.
+  const citedNos = citedNumbers(reply, sources.length);
+  const cited = forPage(citedNos.map((n) => sources[n - 1]!));
+  // Tickets from the live list the answer is about, after the numbered
+  // sources and without repeating one already there.
+  const listed = citedTickets(reply, tickets)
+    .filter((row) => !cited.some((s) => s.type === "issue" && s.id === row.id))
+    .map((row) => ({ type: "issue", id: row.id, ref: row.code, title: row.title, status: row.status, kind: row.kind }));
+  const shown = [...cited, ...listed];
+  // [n] in the text = the n-th source as the page lists it.
+  const numbered = numberCitations(
+    withoutSourcesLine(reply.answer ?? ""),
+    citedNos,
+    shown.map((s) => (s.type === "issue" ? s.ref : null)),
+  );
+  return {
+    question,
+    found: !!reply.answer?.trim(),
+    title: (reply.title ?? "").trim(),
+    answer: aboutStatus ? highlightValues(numbered, shown.map((s) => s.status)) : numbered,
+    sources: shown,
+  };
+}
+
+serveWithCors("ask API Error", async (req) => {
+  if (req.method !== "POST") {
+    return Response.json({ error: "Method not allowed" }, { status: 405 });
+  }
+
+  const caller = await resolveCaller(req, SCHEMA);
+  if (!caller) {
+    return Response.json({ error: "Sign in to ask questions" }, { status: 401 });
+  }
+
+  const input = await readQuestion(req);
+  if (input instanceof Response) {
+    return input;
+  }
+  const { slug, question } = input;
 
   const client = await findClient(slug);
   // Same answer for "no such client" and "not yours": nothing about other
@@ -272,57 +347,9 @@ serveWithCors("ask API Error", async (req) => {
     return Response.json({ error: "AI isn't configured for the portal (no AI_API_KEY)." }, { status: 503 });
   }
 
-  let reply: AskReply;
-  try {
-    reply = await requestJson<AskReply>(buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases), client.clientName), {
-      name: "project_answer",
-      schema: {
-        type: "object",
-        properties: {
-          found: { type: "boolean" },
-          title: { type: "string", description: "A short heading for the answer, in English. Empty when found is false." },
-          answer: { type: "string", description: "Markdown, always in English." },
-          // Strings tolerated (the AI sometimes puts a ticket code here, which
-          // would fail the whole answer); citedNumbers keeps only valid numbers.
-          sources: { type: "array", items: { type: ["integer", "string"] } },
-          tickets: { type: "array", items: { type: "string" } },
-        },
-        required: ["found", "title", "answer", "sources", "tickets"],
-        additionalProperties: false,
-      },
-    });
-  } catch (err) {
-    if (err instanceof AiBusyError) {
-      return Response.json({ error: err.message }, { status: 503 });
-    }
-    throw err;
+  const reply = await askAi(buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases), client.clientName));
+  if (reply instanceof Response) {
+    return reply;
   }
-
-  // Every numbered source the answer relies on, whether listed in `sources`
-  // or only cited as [n] in the text.
-  const citedNos = reply.found ? citedNumbers(reply, sources.length) : [];
-  const cited = forPage(citedNos.map((n) => sources[n - 1]!));
-  // Tickets from the live list the answer is about, after the numbered
-  // sources and without repeating one already there.
-  const listed = reply.found
-    ? citedTickets(reply, tickets)
-        .filter((row) => !cited.some((s) => s.type === "issue" && s.id === row.id))
-        .map((row) => ({ type: "issue", id: row.id, ref: row.code, title: row.title, status: row.status, kind: row.kind }))
-    : [];
-  const shown = [...cited, ...listed];
-  // [n] in the text = the n-th source as the page lists it.
-  const numbered = numberCitations(
-    withoutSourcesLine(reply.answer ?? ""),
-    citedNos,
-    shown.map((s) => (s.type === "issue" ? s.ref : null)),
-  );
-  const answer =
-    aboutStatus && reply.found ? highlightValues(numbered, shown.map((s) => s.status)) : numbered;
-  return Response.json({
-    question,
-    found: !!reply.found && !!reply.answer?.trim(),
-    title: reply.found ? (reply.title ?? "").trim() : "",
-    answer,
-    sources: shown,
-  });
+  return Response.json(answerFor(question, reply, sources, tickets, aboutStatus));
 });

@@ -42,6 +42,11 @@ export function SortablePinnedPanel({
     />
   );
 
+  // The panel places the toolbar in its own header (toolbarInside); none for
+  // stakeholders.
+  const headerToolbar = toolbarInside && !readOnly ? toolbar : null;
+  const content = typeof children === "function" ? children(headerToolbar) : children;
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -61,7 +66,7 @@ export function SortablePinnedPanel({
           the panel's header when it places it. */}
       {!readOnly && !toolbarInside && toolbar}
       <div className={toolbarInside || readOnly ? "" : "pt-12"}>
-        {typeof children === "function" ? children(toolbarInside && !readOnly ? toolbar : null) : children}
+        {content}
       </div>
     </div>
   );

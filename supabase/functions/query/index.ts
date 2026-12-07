@@ -164,8 +164,8 @@ serveWithCors("query API Error", async (req) => {
   }
 
   const url = new URL(req.url);
-  // The path after /query: [] or ["run"].
-  const [action] = (url.pathname.split("/query")[1] ?? "").split("/").filter(Boolean);
+  // The first segment after /query: none, or "run".
+  const action = (url.pathname.split("/query")[1] ?? "").split("/").find(Boolean);
   if (!action && req.method === "GET") return await history(url, caller);
   if (!action && req.method === "POST") return await ask(req, caller);
   if (action === "run" && req.method === "POST") return await rerun(req, caller);

@@ -1,4 +1,5 @@
 import { API_JSON_HEADERS as API_HEADERS, API_HEADERS as API_AUTH_HEADERS } from "@/lib/api-headers";
+import { localDay } from "@/lib/utils";
 
 // Uploads a file to Linear's storage through our backend (Linear's presigned
 // URLs aren't CORS-enabled for the browser) and returns its asset URL — usable
@@ -129,8 +130,7 @@ export function sortByTargetDate<T extends { targetDate?: string | null }>(items
 // (Dec 4 2026)". The date is read as that day, not as UTC midnight.
 export function releaseLabel(milestone: { name: string; targetDate?: string | null }): string {
   if (!milestone.targetDate) return milestone.name;
-  const [year, month, day] = milestone.targetDate.slice(0, 10).split("-").map(Number);
-  const date = new Date(year!, month! - 1, day!);
+  const date = localDay(milestone.targetDate);
   const monthName = date.toLocaleDateString("en-US", { month: "short" });
   return `${milestone.name} (${monthName} ${date.getDate()} ${date.getFullYear()})`;
 }

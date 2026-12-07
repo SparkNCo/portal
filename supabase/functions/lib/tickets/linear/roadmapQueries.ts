@@ -26,6 +26,7 @@ query Projects($initiativeId: String!, $after: String, $filter: ProjectFilter) {
             id
             name
             status
+            targetDate
             issues(first: 25) {
               nodes {
                 cycle {

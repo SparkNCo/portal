@@ -1,4 +1,4 @@
-import { cn, titleCase } from "@/lib/utils";
+import { cn, formatDay, localDay, titleCase } from "@/lib/utils";
 import { Badge } from "../ui/badge";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Milestone, type MilestoneStatus } from "@/components/roadmap/roadmap-timeline";
@@ -141,6 +141,17 @@ type MilestoneRowProps = {
   onMilestoneClick?: () => void;
 };
 
+// A milestone with no issues in any cycle: the cycle its target date falls
+// in, drawn dashed (a date, not planned work). Null when it has issues in a
+// cycle, no date, or the date is outside the cycles shown.
+function targetDateCycle(data: Milestone, cycleIds: Set<string>, buckets: TimeBucket[]): string | null {
+  if (cycleIds.size > 0 || !data.targetDate) {
+    return null;
+  }
+  const target = localDay(data.targetDate).getTime();
+  return buckets.find((b) => b.start.getTime() <= target && target <= b.end.getTime())?.key ?? null;
+}
+
 export function MilestoneRow({
   data,
   cycleIds,
@@ -150,6 +161,7 @@ export function MilestoneRow({
   onCycleClick,
   onMilestoneClick,
 }: MilestoneRowProps) {
+  const targetCycle = targetDateCycle(data, cycleIds, buckets);
   return (
     <div className="flex flex-col rounded-md transition-colors sm:flex-row sm:items-center">
       <div className="w-[25ch] max-w-full shrink-0">
@@ -181,7 +193,14 @@ export function MilestoneRow({
       >
         {buckets.map((bucket) => {
           const isInRange = cycleIds.has(bucket.key);
+          const isTarget = targetCycle === bucket.key;
           const isSelected = selectedCycleKey === bucket.key;
+          let bar = "bg-transparent";
+          if (isInRange) {
+            bar = getMilestoneBarColor(data);
+          } else if (isTarget) {
+            bar = "border-2 border-dashed border-muted-foreground";
+          }
 
           return (
             <Tooltip.Provider key={bucket.key} delayDuration={150}>
@@ -197,7 +216,7 @@ export function MilestoneRow({
                       className={cn(
                         "h-3.5 rounded-full",
                         RELEASE_BAR_WIDTH,
-                        isInRange ? getMilestoneBarColor(data) : "bg-transparent",
+                        bar,
                         isSelected && "ring-2 ring-accent",
                       )}
                     />
@@ -214,6 +233,11 @@ export function MilestoneRow({
                       <div className="flex flex-col">
                         <span className="font-medium">{data.name}</span>
                         <span className="smalltext text-popover-foreground/60">{titleCase(data.status)}</span>
+                        {isTarget && (
+                          <span className="smalltext text-popover-foreground/60">
+                            Target: {formatDay(data.targetDate)} · no tickets in a cycle yet
+                          </span>
+                        )}
                       </div>
                     )}
                     <Tooltip.Arrow className="fill-popover" />

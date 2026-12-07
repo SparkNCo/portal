@@ -233,8 +233,9 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
       </div>
       {result.sources.length > 0 && (
         <div className="space-y-2 border-t border-surface-line pt-3">
+          {/* The flex gap spaces the label and the count. */}
           <p className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-muted-foreground">
-            Sources
+            <span>Sources</span>
             <span className="rounded-full bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
               {result.sources.length}
             </span>
