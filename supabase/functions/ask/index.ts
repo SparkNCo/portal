@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Global query (SPA-582): POST /ask { slug, question } — a plain-text answer
+// Global query (SPA-582): POST /ask { slug, question, history? } — a plain-text answer
 // to a question about one client's project, grounded in its stored
 // documents, test cases and issues, with the sources it came from.
 //
@@ -14,6 +14,8 @@
 // 4. Nothing relevant and no tickets: "not found", without calling the AI.
 // 5. Otherwise the AI answers from that only (prompt.ts), through the
 //    portal's AI client (AI_* secrets), and cites what it used.
+// `history`: the conversation so far ({ question, answer }[], newest last),
+// so a follow-up ("and which of those are in QA?") is answered in context.
 import { serveWithCors } from "../utils/serve.ts";
 import { supabase } from "../client.ts";
 import { resolveCaller } from "../users/resolveCaller.ts";
@@ -24,6 +26,7 @@ import { roadmapForCustomer, ticketsForSlug } from "../lib/tickets/provider.ts";
 import { deriveIssueKind } from "../lib/vector.ts";
 import {
   buildAskPrompt,
+  cleanHistory,
   citedNumbers,
   citedTickets,
   highlightValues,
@@ -31,12 +34,15 @@ import {
   releasesOf,
   numberCitations,
   issueCodesIn,
+  ticketCodesIn,
   ticketList,
+  withLastQuestion,
   MAX_QUESTION_LENGTH,
   relevantSources,
   withExactMatches,
   withoutSourcesLine,
   type AskReply,
+  type AskTurn,
   type ReleaseInfo,
   type Source,
   type TicketRow,
@@ -222,8 +228,9 @@ const matchKey = (m: ProjectMatch) => `${m.source_type}:${m.document_id ?? m.tes
 const forPage = (sources: SourceOut[]) =>
   sources.map(({ type, id, ref, title, status, kind }) => ({ type, id, ref, title, status: status ?? null, kind: kind ?? null }));
 
-// The body's slug and question, trimmed, or the 400 that says what's wrong.
-async function readQuestion(req: Request): Promise<{ slug: string; question: string } | Response> {
+// The body's slug, question and conversation so far, or the 400 that says
+// what's wrong.
+async function readQuestion(req: Request): Promise<{ slug: string; question: string; history: AskTurn[] } | Response> {
   const body = await req.json().catch(() => null);
   const slug = typeof body?.slug === "string" ? body.slug.trim() : "";
   const question = typeof body?.question === "string" ? body.question.trim() : "";
@@ -236,7 +243,7 @@ async function readQuestion(req: Request): Promise<{ slug: string; question: str
   if (question.length > MAX_QUESTION_LENGTH) {
     return Response.json({ error: `Keep the question under ${MAX_QUESTION_LENGTH} characters` }, { status: 400 });
   }
-  return { slug, question };
+  return { slug, question, history: cleanHistory(body?.history) };
 }
 
 const ANSWER_SCHEMA = {
@@ -280,8 +287,11 @@ function answerFor(
     return { question, found: false, title: "", answer: numberCitations(withoutSourcesLine(reply.answer ?? ""), [], []), sources: [] };
   }
   // Every numbered source the answer relies on, whether listed in `sources`
-  // or only cited as [n] in the text.
-  const citedNos = citedNumbers(reply, sources.length);
+  // or only cited as [n] in the text, then any numbered issue it names by
+  // code without citing it: a code shown in orange must have its card.
+  const named = new Set(ticketCodesIn(`${reply.title ?? ""}\n${reply.answer ?? ""}`));
+  const namedNos = sources.flatMap((s, i) => (s.type === "issue" && named.has(s.ref.toUpperCase()) ? [i + 1] : []));
+  const citedNos = [...new Set([...citedNumbers(reply, sources.length), ...namedNos])];
   const cited = forPage(citedNos.map((n) => sources[n - 1]!));
   // Tickets from the live list the answer is about, after the numbered
   // sources and without repeating one already there.
@@ -318,7 +328,7 @@ serveWithCors("ask API Error", async (req) => {
   if (input instanceof Response) {
     return input;
   }
-  const { slug, question } = input;
+  const { slug, question, history } = input;
 
   const client = await findClient(slug);
   // Same answer for "no such client" and "not yours": nothing about other
@@ -327,11 +337,16 @@ serveWithCors("ask API Error", async (req) => {
     return Response.json({ error: "You don't have access to this project" }, { status: 403 });
   }
 
+  // A follow-up is searched with the question before it ("and who has it?"
+  // is about what that one asked), and the tickets the last answer named are
+  // looked up exactly, after the ones the question itself names.
+  const searchText = withLastQuestion(question, history);
+  const codesText = [question, ...history.slice(-1).map((t) => `${t.question}\n${t.answer}`)].join("\n");
   // Only these questions need the releases (an extra request).
-  const aboutStatus = isTicketStatusQuestion(question);
+  const aboutStatus = isTicketStatusQuestion(searchText);
   const [exact, similar, tickets, releases] = await Promise.all([
-    issuesByCode(client.linearSlug, question),
-    searchProject(client.linearSlug, question),
+    issuesByCode(client.linearSlug, codesText),
+    searchProject(client.linearSlug, searchText),
     liveTickets(client.clientName),
     aboutStatus ? liveReleases(client.clientName) : undefined,
   ]);
@@ -347,7 +362,9 @@ serveWithCors("ask API Error", async (req) => {
     return Response.json({ error: "AI isn't configured for the portal (no AI_API_KEY)." }, { status: 503 });
   }
 
-  const reply = await askAi(buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases), client.clientName));
+  const reply = await askAi(
+    buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases, searchText), client.clientName, history),
+  );
   if (reply instanceof Response) {
     return reply;
   }

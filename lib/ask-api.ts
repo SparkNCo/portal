@@ -35,9 +35,16 @@ export type AskAnswer = {
 };
 
 export const MAX_QUESTION_LENGTH = 500;
+// Earlier questions and answers sent with a follow-up (the function keeps the
+// same number).
+export const MAX_HISTORY_TURNS = 3;
+
+// One earlier question and its answer, sent with a follow-up as context.
+export type AskTurn = { question: string; answer: string };
 
 // Uses the session's token: the function checks the caller can see `slug`.
-export async function askProject(slug: string, question: string): Promise<AskAnswer> {
+// `history`: the conversation so far, newest last.
+export async function askProject(slug: string, question: string, history: AskTurn[] = []): Promise<AskAnswer> {
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -45,7 +52,7 @@ export async function askProject(slug: string, question: string): Promise<AskAns
   const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/ask`, {
     method: "POST",
     headers: { ...API_JSON_HEADERS, Authorization: `Bearer ${session?.access_token ?? ""}` },
-    body: JSON.stringify({ slug, question }),
+    body: JSON.stringify({ slug, question, history: history.slice(-MAX_HISTORY_TURNS) }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
