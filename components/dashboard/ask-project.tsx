@@ -283,7 +283,7 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
           {/* The flex gap spaces the label and the count. */}
           <p className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-muted-foreground">
             <span>Sources</span>
-            <span className="rounded-full bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
+            <span className="rounded-full bg-background dark:bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
               {result.sources.length}
             </span>
           </p>
@@ -532,7 +532,7 @@ export function AskProject({
   return (
     <div className="space-y-4">
       {conversation}
-      <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+      <Card className="bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
         <CardHeader className="pb-3">
           <CardTitle level={2} className="body font-semibold flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />

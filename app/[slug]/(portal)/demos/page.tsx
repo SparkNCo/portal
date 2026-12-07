@@ -639,8 +639,9 @@ function DemosList({
               value={demoFilter}
               onChange={(e) => onDemoFilterChange(e.target.value)}
               // Same as the ticket lists' search (PriorityTasks):
-              // darker than the panel, edged in the cards' color.
-              className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
+              // darker than the panel in dark mode, white in light mode,
+              // edged in the cards' color.
+              className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
             />
           </div>
           {uploadButton}
