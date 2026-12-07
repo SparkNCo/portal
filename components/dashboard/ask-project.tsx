@@ -96,7 +96,7 @@ function SourceItem({
   const Icon = SOURCE_ICON[source.type];
   const href = documentHref(slug, source);
   const box =
-    "flex h-full min-w-0 flex-col gap-1.5 rounded-lg border border-surface-line bg-surface-raised px-3.5 py-3 transition-colors";
+    "flex h-full min-w-0 flex-col gap-1.5 rounded-lg border border-surface-line bg-background dark:bg-surface-raised px-3.5 py-3 transition-colors";
   const label = (
     <>
       <span className="flex min-w-0 items-center gap-2">
@@ -142,12 +142,13 @@ function SourceItem({
   );
 }
 
-// The answer's own panel, below the question's: an orange "Answer" label,
+// The answer's own panel, below the question's (white in light mode, on the
+// beige page; the dark panel in dark mode): an orange "Answer" label,
 // then (while it's written) the loading steps, or the answer — its title,
 // its text or points (values in orange) and the sources. "Not found" is one quieter line.
 function AnswerPanel({ className, children }: Readonly<{ className?: string; children: ReactNode }>) {
   return (
-    <Card className={cn("bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl", className)}>
+    <Card className={cn("bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl", className)}>
       <CardHeader className="pb-3">
         <CardTitle level={2} className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-primary">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -258,7 +259,7 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
           {/* The flex gap spaces the label and the count. */}
           <p className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-muted-foreground">
             <span>Sources</span>
-            <span className="rounded-full bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
+            <span className="rounded-full bg-background dark:bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
               {result.sources.length}
             </span>
           </p>
@@ -388,11 +389,12 @@ export function AskProject({
   const form = (
     <div className="space-y-3">
       {/* One box: a multiline question with the Ask button inside it,
-          below the text. The box carries the focus ring for both. */}
+          below the text. The box carries the focus ring for both. Input
+          colors (--secondary): cream in dark mode, white in light. */}
       {/* While it's answered it only stops being editable (readOnly below),
           it isn't dimmed. */}
       <form
-        className="rounded-lg bg-card text-card-foreground focus-within:ring-2 focus-within:ring-ring"
+        className="rounded-lg bg-secondary text-secondary-foreground focus-within:ring-2 focus-within:ring-ring"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -421,10 +423,10 @@ export function AskProject({
           maxLength={MAX_QUESTION_LENGTH}
           rows={3}
           aria-describedby="ask-project-keys"
-          className="min-h-[88px] resize-none smalltext border-0 bg-transparent text-card-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          className="min-h-[88px] resize-none smalltext border-0 bg-transparent text-secondary-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
         />
         <div className="flex items-center justify-between gap-3 px-3 pb-3">
-          <span id="ask-project-keys" className="smalltext text-card-foreground/60">
+          <span id="ask-project-keys" className="smalltext text-secondary-foreground/60">
             {locked ? (
               <span className="hidden sm:inline">Looking for the answer…</span>
             ) : (
@@ -506,7 +508,7 @@ export function AskProject({
   return (
     <div className="space-y-4">
       {conversation}
-      <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+      <Card className="bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
         <CardHeader className="pb-3">
           <CardTitle level={2} className="body font-semibold flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />

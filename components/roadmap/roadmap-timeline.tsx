@@ -171,7 +171,7 @@ function sortByFixedOrder<T extends string>(items: T[], order: string[]): T[] {
 // Under the timeline: what each color means. The flex gap spaces each dot
 // and its label.
 const LEGEND: { label: string; dot: string }[] = [
-  { label: "Project has tickets", dot: "bg-neutral-500" },
+  { label: "Project has tickets", dot: "bg-card/90" },
   { label: "Completed", dot: "bg-success" },
   { label: "In Progress", dot: "bg-[#fb923c]/50" },
   { label: "Next", dot: "bg-[#2dd4bf]/50" },

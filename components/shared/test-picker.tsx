@@ -218,7 +218,7 @@ export function TestPicker({
                         "smalltext",
                         attached
                           ? "text-muted-foreground data-[selected=true]:text-muted-foreground"
-                          : "text-black data-[selected=true]:text-primary",
+                          : "text-popover-foreground data-[selected=true]:text-primary",
                       )}
                     >
                       {selectingSimilarId === match.id ? (

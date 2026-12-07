@@ -110,9 +110,11 @@ export const LABEL_ICONS: Record<
 export function LabelPill({
   label,
   iconOnly = false,
+  lightCard = false,
 }: {
   readonly label: { id: string; name: string; color: string };
   readonly iconOnly?: boolean;
+  readonly lightCard?: boolean;
 }) {
   const key = label.name.toLowerCase();
 
@@ -139,12 +141,21 @@ export function LabelPill({
     );
   }
 
+  // Any other label: an outline plate like the cycle chip, with a dot in the
+  // label's own Linear color (it used to be a fixed dark red plate).
   return (
     <Badge
-      variant="secondary"
-      className="smalltext border-transparent text-white"
-      style={{ backgroundColor: "#8D1111" }}
+      variant="outline"
+      className={cn(
+        "gap-1.5 smalltext whitespace-nowrap",
+        lightCard ? "border light-card-muted" : "border-border text-muted-foreground",
+      )}
     >
+      <span
+        className="h-2 w-2 shrink-0 rounded-full"
+        style={{ backgroundColor: label.color || "currentColor" }}
+        aria-hidden="true"
+      />
       {label.name}
     </Badge>
   );
@@ -296,7 +307,7 @@ export function IssueCard({
           )}
           {!statusAndCycleOnly &&
             otherLabels?.map((l) => (
-              <LabelPill key={l.id} label={l} />
+              <LabelPill key={l.id} label={l} lightCard={lightCard} />
             ))}
         </div>
         {(dueDate || completedAt) && (

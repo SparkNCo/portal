@@ -49,7 +49,7 @@ export function TitleContinueRow({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !detailsRevealed && title.trim()) onContinue();
               }}
-              className="bg-card border-0 pr-9 text-card-foreground placeholder:text-card-foreground/40"
+              className="bg-secondary border-0 pr-9 text-secondary-foreground placeholder:text-secondary-foreground/40"
               autoComplete="off"
             />
             {searchingSimilar && (
@@ -273,7 +273,7 @@ export function ListItemsField({
               value={item}
               onChange={(e) => update(i, e.target.value)}
               onKeyDown={(e) => handleKeyDown(e, i)}
-              className="bg-card border-0 text-card-foreground placeholder:text-card-foreground/40"
+              className="bg-secondary border-0 text-secondary-foreground placeholder:text-secondary-foreground/40"
             />
             {items.length > 1 && (
               <Button

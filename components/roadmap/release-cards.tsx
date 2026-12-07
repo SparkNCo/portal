@@ -15,8 +15,8 @@ const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
   "past-due": { label: "Past due", card: "border-red-500/60 bg-red-500/15 hover:bg-red-500/25" },
   ready: { label: "Ready to deploy", card: "border-green-500/60 bg-green-500/15 hover:bg-green-500/25" },
   "in-progress": { label: "In progress", card: "border-yellow-400/60 bg-yellow-400/15 hover:bg-yellow-400/25" },
-  planned: { label: "Planned", card: "border-surface-line bg-surface-raised hover:bg-[hsl(0_0%_18%)]" },
-  released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-[hsl(0_0%_18%)]" },
+  planned: { label: "Planned", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
+  released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
 };
 
 function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release; selected: boolean; onClick: () => void }>) {
@@ -35,7 +35,7 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
             "relative flex min-w-48 shrink-0 basis-[calc((100%-3rem)/5)] flex-col gap-1 rounded-lg border p-3 text-left",
             status.card,
             // Hover: a bit brighter and lifted.
-            "transition duration-200 hover:shadow-lg hover:shadow-black/40 motion-safe:hover:-translate-y-1",
+            "transition duration-200 hover:shadow-lg hover:shadow-black/10 dark:hover:shadow-black/40 motion-safe:hover:-translate-y-1",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
             selected && "ring-2 ring-primary",
           )}
@@ -72,7 +72,7 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
       <TooltipContent
         side="bottom"
         align="start"
-        className="max-w-sm rounded-lg border border-surface-line bg-surface-raised px-3 py-2 smalltext text-foreground shadow-lg shadow-black/40"
+        className="max-w-sm rounded-lg border border-surface-line bg-surface-raised px-3 py-2 smalltext text-foreground shadow-lg shadow-black/10 dark:shadow-black/40"
       >
         {release.datesDiffer && (
           <p className="mb-1.5 flex items-center gap-1.5 font-medium text-primary">

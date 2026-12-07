@@ -28,25 +28,25 @@ const ROW_SELECTED = "bg-surface-hover/60";
 export const CARD_TITLE = "body font-semibold flex items-center gap-2 text-foreground";
 
 // Recharts styling of the Monitor charts (components/metrics/cycle-metrics.tsx).
-export const AXIS_TICK = { fontSize: 11, fill: "oklch(0.6 0 0)" };
+export const AXIS_TICK = { fontSize: 11, fill: "var(--chart-axis)" };
 export const TOOLTIP_PROPS = {
   // The band behind the hovered bar: dark and translucent.
   cursor: { fill: "hsl(var(--surface-raised) / 0.5)" },
   contentStyle: {
-    backgroundColor: "oklch(0.13 0 0)",
-    border: "1px solid oklch(0.22 0 0)",
+    backgroundColor: "var(--chart-tooltip-bg)",
+    border: "1px solid var(--chart-tooltip-border)",
     borderRadius: "6px",
     fontSize: "12px",
   },
-  labelStyle: { color: "oklch(0.95 0 0)" },
+  labelStyle: { color: "var(--chart-tooltip-label)" },
 };
-export const GRID_STROKE = "oklch(0.22 0 0)";
+export const GRID_STROKE = "var(--chart-grid)";
 export const OTHER_COLOR = "oklch(0.5 0 0)";
 
 export const MAX_RANGE_DAYS = 366;
 
 const DATE_INPUT =
-  "smalltext bg-surface-raised text-foreground border-0 pr-8 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-0";
+  "smalltext bg-surface-raised text-foreground border-0 pr-8 [&::-webkit-calendar-picker-indicator]:opacity-0";
 
 const isoDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 const daysAgo = (n: number) => {

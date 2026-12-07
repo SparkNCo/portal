@@ -44,7 +44,7 @@ export const TicketSearchInput = forwardRef<
         placeholder="Search by title or code..."
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-8 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
+        className="h-8 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
       />
     </div>
   );

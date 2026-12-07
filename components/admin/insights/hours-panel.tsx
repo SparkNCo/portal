@@ -381,7 +381,7 @@ function ColorLabel({ color, children }: Readonly<{ color: string; children: Rea
 function usageTone(usage: number) {
   if (usage > 1.1) return { bar: "oklch(0.8 0.17 95)", text: "text-amber-400" };
   if (usage >= 0.8) return { bar: "oklch(0.75 0.15 145)", text: "text-emerald-400" };
-  return { bar: "oklch(0.6 0 0)", text: "text-muted-foreground" };
+  return { bar: "var(--chart-axis)", text: "text-muted-foreground" };
 }
 
 function AllocationTable({
