@@ -310,12 +310,9 @@ export function RoadmapTimeline({
           ([projectName, milestones]) =>
             [
               projectName,
-              milestones
-                .filter(
-                  (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
-                )
-                // Its rows top to bottom by target date (SPA-753).
-                .sort(byMilestoneTargetDate),
+              milestones.filter(
+                (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
+              ),
             ] as [string, Milestone[]],
         )
         // Soonest deadline first among projects that actually have milestones

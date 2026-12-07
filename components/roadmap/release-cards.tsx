@@ -19,33 +19,7 @@ const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
   released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
 };
 
-// The release narrowed to one of its milestones (one project's), picked from
-// the card's list: the pages filter by milestoneIds, so it lists only those
-// tickets, as a release row does on the roadmap.
-function onlyMilestone(release: Release, m: Release["milestones"][number]): Release {
-  return {
-    ...release,
-    milestoneIds: [m.id],
-    milestoneNames: [m.name],
-    projectNames: m.projectName ? [m.projectName] : [],
-    milestones: [m],
-  };
-}
-
-function ReleaseCard({
-  release,
-  selected,
-  pickedMilestoneId,
-  onClick,
-  onPickMilestone,
-}: Readonly<{
-  release: Release;
-  selected: boolean;
-  // The one milestone it's narrowed to, when one was picked from its list.
-  pickedMilestoneId: string | null;
-  onClick: () => void;
-  onPickMilestone: (m: Release["milestones"][number]) => void;
-}>) {
+function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release; selected: boolean; onClick: () => void }>) {
   const status = STATUS[release.status];
   return (
     <Tooltip>
