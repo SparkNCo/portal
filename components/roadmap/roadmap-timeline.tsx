@@ -295,11 +295,11 @@ export function RoadmapTimeline({
     }, seeded);
   }, [projectMilestones, allProjectNames]);
 
-  // A milestone only ever shows a colored block on the timeline when it has
-  // at least one issue assigned to a cycle — otherwise every bucket renders
-  // empty for it regardless of which window is showing. Those milestones
-  // are dropped from the list entirely rather than shown as a permanently
-  // blank row, but the project itself always stays — even if every one of
+  // A milestone shows a colored block on the timeline in the cycles its
+  // issues are in; with none in a cycle, a dashed one in the cycle its target
+  // date falls in (MilestoneRow). With neither it would be a permanently
+  // blank row, so it's dropped from the list, but the project itself always
+  // stays — even if every one of
   // its milestones gets filtered out, it still renders, with nothing to expand
   // into (see ProjectRow's isExpandable) but its own bars.
   const sortedProjectEntries = useMemo(
@@ -309,8 +309,8 @@ export function RoadmapTimeline({
           ([projectName, milestones]) =>
             [
               projectName,
-              milestones.filter((m) =>
-                (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
+              milestones.filter(
+                (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
               ),
             ] as [string, Milestone[]],
         )

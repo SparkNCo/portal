@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useReleases } from "@/hooks/use-releases";
 import { useUser } from "context/UserContext";
 import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
-import { cn } from "@/lib/utils";
+import { cn, formatDay } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 // The status colors the whole card, background and border; its text stays
@@ -18,12 +18,6 @@ const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
   planned: { label: "Planned", card: "border-surface-line bg-surface-raised hover:bg-[hsl(0_0%_18%)]" },
   released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-[hsl(0_0%_18%)]" },
 };
-
-// Dates come as YYYY-MM-DD: read as that day here, not as UTC midnight.
-function formatDay(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
 
 function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release; selected: boolean; onClick: () => void }>) {
   const status = STATUS[release.status];

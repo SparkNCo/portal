@@ -77,3 +77,14 @@ export function safeDecodeURIComponent(value: string): string {
     return value
   }
 }
+// A YYYY-MM-DD date (Linear's target dates) as that local day, not as UTC
+// midnight, which is the day before west of Greenwich.
+export function localDay(isoDate: string): Date {
+  const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
+  return new Date(year!, month! - 1, day!);
+}
+
+// "Dec 4, 2026" for a YYYY-MM-DD date, read as that day (see localDay).
+export function formatDay(isoDate: string): string {
+  return localDay(isoDate).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
