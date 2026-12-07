@@ -28,7 +28,7 @@ import {
   GRID_STROKE,
   Kpi,
   OTHER_COLOR,
-  InvalidRangeMessage,
+  RangeError,
   ShareRow,
   TOOLTIP_PROPS,
 } from "@/components/admin/dashboard-parts";
@@ -134,7 +134,7 @@ export function HoursPanel({
     setEntriesShown(ENTRIES_PAGE);
   };
   let body: React.ReactNode;
-  if (!valid) body = <InvalidRangeMessage />;
+  if (!valid) body = <RangeError />;
   else if (isLoading) body = <LoadingDataPanel />;
   else if (error) body = <p className="smalltext text-destructive px-4 sm:px-0">{(error as Error).message}</p>;
   else
@@ -381,7 +381,7 @@ function ColorLabel({ color, children }: Readonly<{ color: string; children: Rea
 function usageTone(usage: number) {
   if (usage > 1.1) return { bar: "oklch(0.8 0.17 95)", text: "text-amber-400" };
   if (usage >= 0.8) return { bar: "oklch(0.75 0.15 145)", text: "text-emerald-400" };
-  return { bar: "var(--chart-axis)", text: "text-muted-foreground" };
+  return { bar: "oklch(0.6 0 0)", text: "text-muted-foreground" };
 }
 
 function AllocationTable({

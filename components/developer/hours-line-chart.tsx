@@ -19,8 +19,7 @@ import {
 } from "recharts";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
-import { CalendarRange, Pencil, Ticket, X } from "lucide-react";
-import { Button } from "@/components/components/ui/button";
+import { CalendarRange, Ticket, X } from "lucide-react";
 import { entryTickets, type HoursLogEntry, type LoggedTicket } from "@/lib/hours-api";
 
 export const LINE_COLOR = "oklch(0.75 0.16 55)";
@@ -198,7 +197,7 @@ function ChartDot(props: any) {
       style={{ cursor: onDaySelect ? "pointer" : undefined }}
     >
       <circle cx={cx} cy={cy} r={DOT_HIT_RADIUS} fill="transparent" />
-      <circle cx={cx} cy={cy} r={r} fill={color} stroke="var(--chart-tooltip-bg)" strokeWidth={1} />
+      <circle cx={cx} cy={cy} r={r} fill={color} stroke="oklch(0.13 0 0)" strokeWidth={1} />
     </g>
   );
 }
@@ -288,17 +287,17 @@ export function HoursLineChart({
     <div className="h-56 [&_*:focus]:outline-none [&_*:focus-visible]:outline-none">
       <ResponsiveContainer width="100%" height={224}>
         <LineChart data={data} margin={{ top: 24, right: 28, left: 12, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+          <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.22 0 0)" />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 16, fill: "var(--chart-axis)" }}
+            tick={{ fontSize: 16, fill: "oklch(0.6 0 0)" }}
             axisLine={false}
             tickLine={false}
             interval={interval}
             ticks={isSmallScreen && data.length > 1 ? [data[0]!.label, data[data.length - 1]!.label] : undefined}
           />
           <YAxis
-            tick={{ fontSize: 16, fill: "var(--chart-axis)" }}
+            tick={{ fontSize: 16, fill: "oklch(0.6 0 0)" }}
             axisLine={false}
             tickLine={false}
             width={40}
@@ -310,14 +309,14 @@ export function HoursLineChart({
           {lines && (
             <Legend
               wrapperStyle={{ fontSize: 16 }}
-              formatter={(value) => <span style={{ color: "var(--chart-legend)" }}>{value}</span>}
+              formatter={(value) => <span style={{ color: "oklch(0.75 0 0)" }}>{value}</span>}
             />
           )}
           {weekBoundaries.map((d) => (
-            <ReferenceLine key={`week-${d.weekStart}`} x={d.label} stroke="var(--chart-week-line)" />
+            <ReferenceLine key={`week-${d.weekStart}`} x={d.label} stroke="oklch(0.3 0 0)" />
           ))}
           {monthBoundaries.map((d) => (
-            <ReferenceLine key={`month-${d.monthKey}`} x={d.label} stroke="var(--chart-month-line)" strokeDasharray="2 2" />
+            <ReferenceLine key={`month-${d.monthKey}`} x={d.label} stroke="oklch(0.4 0 0)" strokeDasharray="2 2" />
           ))}
           {lines ? (
             lines.map(({ name, color }) => (
@@ -357,7 +356,7 @@ export function DayDetails({
   ticketLabel,
   onClose,
   entryCaption,
-  onEditEntry,
+  entryAction,
 }: Readonly<{
   day: DayPoint;
   projectDotColor: (projectName: string) => string;
@@ -365,9 +364,8 @@ export function DayDetails({
   onClose: () => void;
   // Shown after the project (e.g. who logged it, in Admin → Insights).
   entryCaption?: (entry: HoursLogEntry) => ReactNode;
-  // With it, an Edit button at the end of each row (the developer's own
-  // hours); without it, the rows are read-only.
-  onEditEntry?: (entry: HoursLogEntry) => void;
+  // A control at the end of the row (e.g. the developer's own Edit).
+  entryAction?: (entry: HoursLogEntry) => ReactNode;
 }>) {
   return (
     <section
@@ -431,18 +429,7 @@ export function DayDetails({
                   </div>
                 )}
               </div>
-              {onEditEntry && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-muted hover:text-primary"
-                  onClick={() => onEditEntry(entry)}
-                  aria-label={`Edit the ${entry.hours}h entry for ${entry.project_name}`}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </Button>
-              )}
+              {entryAction?.(entry)}
             </li>
           ))}
         </ul>

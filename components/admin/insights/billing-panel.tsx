@@ -23,6 +23,7 @@ import {
   Repeat,
   TrendingUp,
   Wallet,
+  X,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
@@ -40,7 +41,7 @@ import {
   GRID_STROKE,
   Kpi,
   OTHER_COLOR,
-  InvalidRangeMessage,
+  RangeError,
   ShareRow,
   TOOLTIP_PROPS,
 } from "@/components/admin/dashboard-parts";
@@ -167,7 +168,7 @@ export function BillingPanel({
   };
 
   let body: React.ReactNode;
-  if (!valid) body = <InvalidRangeMessage />;
+  if (!valid) body = <RangeError />;
   else if (isLoading) body = <LoadingDataPanel />;
   else if (error) body = <p className="smalltext text-destructive px-4 sm:px-0">{(error as Error).message}</p>;
   else
