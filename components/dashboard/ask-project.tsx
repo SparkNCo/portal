@@ -145,7 +145,23 @@ function SourceItem({
   }
   return (
     <li id={`${idPrefix}-source-${n}`} className="min-w-0 scroll-mt-24 rounded-md target:ring-1 target:ring-primary/60">
-      {content}
+      {source.type === "issue" ? (
+        <button
+          type="button"
+          onClick={() => onOpenIssue(source)}
+          disabled={opening}
+          aria-busy={opening || undefined}
+          className={`${box} w-full text-left hover:border-primary/40 hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70`}
+        >
+          {label}
+        </button>
+      ) : href ? (
+        <Link href={href} className={`${box} hover:border-primary/40 hover:bg-surface-hover`}>
+          {label}
+        </Link>
+      ) : (
+        <span className={box}>{label}</span>
+      )}
     </li>
   );
 }
@@ -445,18 +461,8 @@ export function AskProject({
             )}
           </span>
           <div className="flex shrink-0 items-center gap-2">
-            {/* New conversation sets its own text color: outline only sets
-                the background, and the box's text-secondary-foreground is
-                dark, unreadable on dark mode's near-black button. */}
             {inConversation && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={newConversation}
-                disabled={locked}
-                className="smalltext text-foreground"
-              >
+              <Button type="button" size="sm" variant="outline" onClick={newConversation} disabled={locked} className="smalltext">
                 <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 New conversation
               </Button>
@@ -526,7 +532,7 @@ export function AskProject({
   return (
     <div className="space-y-4">
       {conversation}
-      <Card className="bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+      <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
         <CardHeader className="pb-3">
           <CardTitle level={2} className="body font-semibold flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
