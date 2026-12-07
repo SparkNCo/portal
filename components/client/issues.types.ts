@@ -258,6 +258,11 @@ export type IssueDetailTab =
   | "design"
   | "demo";
 
+// The card's "Recently updated" badge: "change" (an envelope) for an unseen
+// comment, test, decision, design, demo or edit; "status" (a plain dot) when
+// the only unseen thing is a status change; null, no badge.
+export type UnseenUpdate = "change" | "status" | null;
+
 export type PriorityTasksProps = {
   issuesData: Issue[];
   filterState: FilterState;

@@ -37,6 +37,147 @@ interface Project {
 const ALL_PROJECTS_VALUE = "__all_projects__";
 const ALL_CYCLES_VALUE = "__all_cycles__";
 
+type CycleRow = { number: number; starts_at?: string | null; ends_at?: string | null };
+
+const isoDay = (ms: number) => new Date(ms).toISOString().split("T")[0] ?? "";
+
+// From the earliest start to the latest end of these cycles; each side null
+// when none of them has that date.
+function cycleDateSpan(cycles: CycleRow[]): { from: string | null; to: string | null } {
+  const starts = cycles.map((c) => c.starts_at).filter(Boolean).map((d) => new Date(d!).getTime());
+  const ends = cycles.map((c) => c.ends_at).filter(Boolean).map((d) => new Date(d!).getTime());
+  return {
+    from: starts.length ? isoDay(Math.min(...starts)) : null,
+    to: ends.length ? isoDay(Math.max(...ends)) : null,
+  };
+}
+
+// The cycle overlaps the From–To range (either side empty: open).
+function overlapsRange(c: CycleRow, dateFrom: string, dateTo: string): boolean {
+  const start = c.starts_at ? new Date(c.starts_at) : null;
+  const end = c.ends_at ? new Date(c.ends_at) : null;
+  const from = dateFrom ? new Date(dateFrom) : null;
+  const to = dateTo ? new Date(dateTo + "T23:59:59") : null;
+  if (from && end && end < from) return false;
+  if (to && start && start > to) return false;
+  return true;
+}
+
+// The filters of both charts: project, cycle, From–To and Clear.
+function MetricsFilters({
+  edgeToEdge,
+  projects,
+  projectValue,
+  onProjectChange,
+  cycleNumbers,
+  cycleValue,
+  onCycleChange,
+  dateFrom,
+  dateTo,
+  onDateFromChange,
+  onDateToChange,
+  onClearDates,
+}: Readonly<{
+  edgeToEdge: boolean;
+  projects: Project[];
+  projectValue: string;
+  onProjectChange: (value: string) => void;
+  cycleNumbers: number[];
+  cycleValue: string;
+  onCycleChange: (value: string) => void;
+  dateFrom: string;
+  dateTo: string;
+  onDateFromChange: (value: string) => void;
+  onDateToChange: (value: string) => void;
+  onClearDates: () => void;
+}>) {
+  return (
+    <Card
+      role="group"
+      aria-label="Metrics filters"
+      className={cn(
+        "bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl",
+        !edgeToEdge && "-mx-4 sm:mx-0",
+      )}
+    >
+      <CardContent className="flex flex-wrap items-center gap-3 p-4 sm:px-6">
+        <Select value={projectValue} onValueChange={onProjectChange}>
+          <SelectTrigger className="w-full sm:w-52 smalltext" aria-label="Filter by project">
+            <SelectValue placeholder="Select project" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
+              All Projects
+            </SelectItem>
+            {projects.map((p) => (
+              <SelectItem key={p.name} value={p.name} className="smalltext">
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {cycleNumbers.length > 0 && (
+          <Select value={cycleValue} onValueChange={onCycleChange}>
+            <SelectTrigger className="w-full sm:w-36 smalltext" aria-label="Filter by cycle">
+              <SelectValue placeholder="Cycle" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_CYCLES_VALUE} className="smalltext">
+                All Cycles
+              </SelectItem>
+              {[...cycleNumbers].reverse().map((number) => (
+                <SelectItem key={number} value={String(number)} className="smalltext">
+                  Cycle {number}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex items-center gap-2">
+            <label htmlFor="metrics-date-from" className="smalltext text-muted-foreground w-8">
+              From
+            </label>
+            <div className="min-w-[10.5rem]">
+              <Input
+                id="metrics-date-from"
+                type="date"
+                value={dateFrom}
+                onChange={(e) => onDateFromChange(e.target.value)}
+                className="bg-background"
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="metrics-date-to" className="smalltext text-muted-foreground w-8">
+              To
+            </label>
+            <div className="min-w-[10.5rem]">
+              <Input
+                id="metrics-date-to"
+                type="date"
+                value={dateTo}
+                onChange={(e) => onDateToChange(e.target.value)}
+                className="bg-background"
+              />
+            </div>
+          </div>
+        </div>
+        {(dateFrom || dateTo) && (
+          <button
+            onClick={onClearDates}
+            className="smalltext text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            Clear
+          </button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function MetricsPanel({
   slug: slugProp,
   edgeToEdge = false,
@@ -104,15 +245,20 @@ export function MetricsPanel({
   );
 
   // The title stays while it loads, or if it fails.
-  if (isLoading || error) {
+  const inset = edgeToEdge ? "px-4 sm:px-0" : "";
+  if (isLoading) {
     return (
       <div className="space-y-4">
         {header}
-        {isLoading ? (
-          <p className={cn("smalltext text-muted-foreground", edgeToEdge && "px-4 sm:px-0")}>Loading metrics…</p>
-        ) : (
-          <p className={cn("smalltext text-destructive", edgeToEdge && "px-4 sm:px-0")}>Failed to load metrics</p>
-        )}
+        <p className={cn("smalltext text-muted-foreground", inset)}>Loading metrics…</p>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="space-y-4">
+        {header}
+        <p className={cn("smalltext text-destructive", inset)}>Failed to load metrics</p>
       </div>
     );
   }
@@ -171,15 +317,7 @@ export function MetricsPanel({
     ? selectedCycleNumber
     : String(cycles.at(-1)?.number ?? "");
 
-  const filteredCycleMetrics = allCycleMetrics.filter((c: any) => {
-    const start = c.starts_at ? new Date(c.starts_at) : null;
-    const end = c.ends_at ? new Date(c.ends_at) : null;
-    const from = dateFrom ? new Date(dateFrom) : null;
-    const to = dateTo ? new Date(dateTo + "T23:59:59") : null;
-    if (from && end && end < from) return false;
-    if (to && start && start > to) return false;
-    return true;
-  });
+  const filteredCycleMetrics = allCycleMetrics.filter((c: CycleRow) => overlapsRange(c, dateFrom, dateTo));
 
   // The user's last direct edit was the date range, not the cycle picker —
   // treat that as "show me everything in this range", spanning every cycle
@@ -196,11 +334,9 @@ export function MetricsPanel({
   function selectCycle(numberStr: string) {
     setLastFilterTouched("cycle");
     setSelectedCycleNumber(numberStr);
-    const matches = cycles.filter((c: any) => String(c.number) === numberStr);
-    const starts = matches.map((c: any) => c.starts_at).filter(Boolean).map((d: string) => new Date(d).getTime());
-    const ends = matches.map((c: any) => c.ends_at).filter(Boolean).map((d: string) => new Date(d).getTime());
-    if (starts.length) setDateFrom(new Date(Math.min(...starts)).toISOString().split("T")[0] ?? "");
-    if (ends.length) setDateTo(new Date(Math.max(...ends)).toISOString().split("T")[0] ?? "");
+    const { from, to } = cycleDateSpan(cycles.filter((c: CycleRow) => String(c.number) === numberStr));
+    if (from) setDateFrom(from);
+    if (to) setDateTo(to);
   }
 
   // Spans the date range across every cycle the selected project has, rather
@@ -208,19 +344,12 @@ export function MetricsPanel({
   // latest cycle's end, and clears any single-cycle selection so nothing
   // stays pinned.
   function showAllCycles() {
-    const starts = cycles
-      .map((c: any) => c.starts_at)
-      .filter(Boolean)
-      .map((d: string) => new Date(d).getTime());
-    const ends = cycles
-      .map((c: any) => c.ends_at)
-      .filter(Boolean)
-      .map((d: string) => new Date(d).getTime());
-    if (!starts.length || !ends.length) return;
+    const { from, to } = cycleDateSpan(cycles);
+    if (!from || !to) return;
 
     setSelectedCycleNumber("");
-    setDateFrom(new Date(Math.min(...starts)).toISOString().split("T")[0] ?? "");
-    setDateTo(new Date(Math.max(...ends)).toISOString().split("T")[0] ?? "");
+    setDateFrom(from);
+    setDateTo(to);
     setLastFilterTouched("date");
   }
 
@@ -236,109 +365,32 @@ export function MetricsPanel({
   return (
     <div className="space-y-4 mb-20">
       {header}
-      {/* The filters of both charts below, in their own panel. */}
-      <Card
-        role="group"
-        aria-label="Metrics filters"
-        className={cn(
-          "bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl",
-          !edgeToEdge && "-mx-4 sm:mx-0",
-        )}
-      >
-      <CardContent className="flex flex-wrap items-center gap-3 p-4 sm:px-6">
-        <Select value={selectedProjectValue} onValueChange={setSelectedProjectName}>
-          <SelectTrigger className="w-full sm:w-52 smalltext" aria-label="Filter by project">
-            <SelectValue placeholder="Select project" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_PROJECTS_VALUE} className="smalltext">
-              All Projects
-            </SelectItem>
-            {projects.map((p) => (
-              <SelectItem key={p.name} value={p.name} className="smalltext">
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {cycleNumbers.length > 0 && (
-          <Select
-            value={spanAllCycles ? ALL_CYCLES_VALUE : activeCycleNumber}
-            onValueChange={handleCycleSelect}
-          >
-            <SelectTrigger className="w-full sm:w-36 smalltext" aria-label="Filter by cycle">
-              <SelectValue placeholder="Cycle" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_CYCLES_VALUE} className="smalltext">
-                All Cycles
-              </SelectItem>
-              {[...cycleNumbers].reverse().map((number) => (
-                <SelectItem key={number} value={String(number)} className="smalltext">
-                  Cycle {number}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="metrics-date-from"
-              className="smalltext text-muted-foreground w-8"
-            >
-              From
-            </label>
-            <div className="min-w-[10.5rem]">
-              <Input
-                id="metrics-date-from"
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setLastFilterTouched("date");
-                  setDateFrom(e.target.value);
-                }}
-                className="bg-background"
-              />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="metrics-date-to"
-              className="smalltext text-muted-foreground w-8"
-            >
-              To
-            </label>
-            <div className="min-w-[10.5rem]">
-              <Input
-                id="metrics-date-to"
-                type="date"
-                value={dateTo}
-                onChange={(e) => {
-                  setLastFilterTouched("date");
-                  setDateTo(e.target.value);
-                }}
-                className="bg-background"
-              />
-            </div>
-          </div>
-        </div>
-        {(dateFrom || dateTo) && (
-          <button
-            onClick={() => {
-              setDateFrom("");
-              setDateTo("");
-              setLastFilterTouched(null);
-            }}
-            className="smalltext text-muted-foreground underline underline-offset-2 hover:text-foreground"
-          >
-            Clear
-          </button>
-        )}
-      </CardContent>
-      </Card>
+      {/* The filters of both charts below, in their own panel. Editing a
+          date directly spans every cycle it covers (lastFilterTouched). */}
+      <MetricsFilters
+        edgeToEdge={edgeToEdge}
+        projects={projects}
+        projectValue={selectedProjectValue}
+        onProjectChange={setSelectedProjectName}
+        cycleNumbers={cycleNumbers}
+        cycleValue={spanAllCycles ? ALL_CYCLES_VALUE : activeCycleNumber}
+        onCycleChange={handleCycleSelect}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        onDateFromChange={(value) => {
+          setLastFilterTouched("date");
+          setDateFrom(value);
+        }}
+        onDateToChange={(value) => {
+          setLastFilterTouched("date");
+          setDateTo(value);
+        }}
+        onClearDates={() => {
+          setDateFrom("");
+          setDateTo("");
+          setLastFilterTouched(null);
+        }}
+      />
 
       {/* Side by side from lg up; each chart can be widened to the full
           width there (expand button, not pinnable on its own). */}

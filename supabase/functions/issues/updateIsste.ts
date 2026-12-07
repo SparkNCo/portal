@@ -3,7 +3,7 @@
 // project / milestone / label pickers. Ticket-system calls go through the
 // wrapper (lib/tickets/provider.ts), so they work for Linear and Jira alike.
 import { supabase } from "../client.ts";
-import { markIssueUpdated, markIssueViewed } from "../utils/issueUpdates.ts";
+import { markIssueStatusChanged, markIssueUpdated, markIssuesViewed } from "../utils/issueUpdates.ts";
 import { notifyProject, resolveIssueDashboardLink } from "../utils/notify.ts";
 import { resolveLinearSlug } from "../utils/slug.ts";
 import { upsertIssueVector, queryTopIssueMatches, deleteIssueVectors, deriveIssueKind } from "../lib/vector.ts";
@@ -31,8 +31,8 @@ export async function handleUpdateState(req: Request): Promise<Response> {
     const tickets = await ticketsForId(issueId);
     const { result, previousState } = await tickets.setIssueState(issueId, stateName);
 
-    if (result?.success && actorEmail) {
-      await markIssueUpdated(issueId, actorEmail, "description");
+    if (result?.success && actorEmail && previousState !== stateName) {
+      await markIssueStatusChanged(issueId, actorEmail);
     }
     if (result?.success && slug && actorEmail && previousState !== stateName) {
       // Fire-and-forget so notifications don't delay the response.
@@ -155,13 +155,15 @@ export async function handleGetSimilarIssues(req: Request): Promise<Response> {
 }
 
 export async function handleMarkIssueSeen(req: Request): Promise<Response> {
-  const { issueId, userId } = await req.json();
+  // One ticket (opened) or several (`issueIds`: "Mark all as seen").
+  const { issueId, issueIds, userId } = await req.json();
+  const ids: string[] = Array.isArray(issueIds) ? issueIds.filter(Boolean) : [issueId].filter(Boolean);
 
-  if (!issueId || !userId) {
+  if (ids.length === 0 || !userId) {
     return Response.json({ error: "Missing issueId or userId" }, { status: 400 });
   }
 
-  await markIssueViewed(issueId, userId);
+  await markIssuesViewed(ids, userId);
   return Response.json({ success: true });
 }
 

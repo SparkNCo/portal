@@ -117,12 +117,14 @@ export function QueryHistory({
       </h2>
 
       {query.isLoading && (
-        <div role="status" className="space-y-2 animate-pulse">
+        // <output>: a polite status for screen readers; spans inside, as it
+        // only takes inline content.
+        <output className="block space-y-2 animate-pulse">
           <span className="sr-only">Loading past queries…</span>
           {[0, 1].map((i) => (
-            <div key={i} aria-hidden="true" className="h-20 rounded-lg bg-muted-foreground/10" />
+            <span key={i} aria-hidden="true" className="block h-20 rounded-lg bg-muted-foreground/10" />
           ))}
-        </div>
+        </output>
       )}
       {query.isError && (
         <p role="alert" className="flex flex-wrap items-center gap-x-2 smalltext text-red-400">

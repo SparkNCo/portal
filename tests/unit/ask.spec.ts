@@ -61,6 +61,10 @@ test.describe('withoutSourcesLine', () => {
   test('leaves the rest of the answer alone', () => {
     expect(withoutSourcesLine('See Issue SPA-456 for the sources of the bug.')).toBe('See Issue SPA-456 for the sources of the bug.');
     expect(withoutSourcesLine('  Done.  ')).toBe('Done.');
+    // "source" inside a longer word isn't a sources line.
+    expect(withoutSourcesLine('It lists the resources: [1]')).toBe('It lists the resources: [1]');
+    // A label with no [n] markers after it stays.
+    expect(withoutSourcesLine('Check the sources: docs and tickets.')).toBe('Check the sources: docs and tickets.');
   });
 });
 

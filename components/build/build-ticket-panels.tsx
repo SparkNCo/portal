@@ -100,9 +100,8 @@ export function TicketSearchRow({
       {filters}
       <TicketSearchInput ref={inputRef} value={search} onChange={onSearchChange} />
       <div className="flex min-w-0 items-center gap-2">
-        <p role="status" className="smalltext text-muted-foreground empty:hidden">
-          {summary}
-        </p>
+        {/* <output>: a polite status, read out when the count changes. */}
+        <output className="smalltext text-muted-foreground empty:hidden">{summary}</output>
         {appliedSearch && !nothingFound && (
           <Button variant="ghost" size="sm" className="h-8 shrink-0 text-primary" onClick={onClear}>
             Clear
@@ -131,21 +130,23 @@ export function NoTicketsMatch({
   onClear: () => void;
 }>) {
   return (
-    <div role="status" className="empty:hidden">
+    // <output>: a polite status, there before the message so it's read out
+    // when it shows. Spans inside, as <output> only takes inline content.
+    <output className="block empty:hidden">
       {nothingFound && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/60 px-4 py-10 text-center">
-          <p className="smalltext text-muted-foreground break-words max-w-full">
+        <span className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/60 px-4 py-10 text-center">
+          <span className="block smalltext text-muted-foreground break-words max-w-full">
             No tickets match “{appliedSearch}”{suffix}.
-          </p>
+          </span>
           {anyError && (
-            <p className="smalltext text-red-400">Some tickets couldn&apos;t be loaded, so there may be more.</p>
+            <span className="block smalltext text-red-400">Some tickets couldn&apos;t be loaded, so there may be more.</span>
           )}
           <Button variant="outline" size="sm" onClick={onClear}>
             Clear search
           </Button>
-        </div>
+        </span>
       )}
-    </div>
+    </output>
   );
 }
 

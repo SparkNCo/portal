@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn, getIssueCode } from "@/lib/utils";
-import { type Issue, priorityColors, statusColors } from "./issues.types";
+import { type Issue, type UnseenUpdate, priorityColors, statusColors } from "./issues.types";
 
 function EstimateBadge({ estimate }: { readonly estimate: number }) {
   return (
@@ -21,6 +21,44 @@ function EstimateBadge({ estimate }: { readonly estimate: number }) {
       <Gauge className="h-3 w-3" />
       {estimate}
     </Badge>
+  );
+}
+
+// Orange "Recently updated" badge, right of the ticket's code. An envelope for
+// an unseen change (comment, test, decision, design, demo, edit); a plain dot
+// when the only unseen thing is a status change. Opens the ticket like the
+// card does, on the tab the update was made in (the caller's onOpen, see
+// unseenUpdateTab); above the card's own click area.
+function UpdateBadge({
+  update,
+  title,
+  onOpen,
+  className,
+  iconClassName,
+}: {
+  readonly update: UnseenUpdate;
+  readonly title: string;
+  readonly onOpen: () => void;
+  readonly className: string;
+  readonly iconClassName: string;
+}) {
+  if (!update) {
+    return null;
+  }
+  const what = update === "status" ? "status changed" : "recently updated";
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        "relative z-10 flex items-center justify-center rounded-full bg-orange-500 hover:scale-110 transition-transform",
+        className,
+      )}
+      title={update === "status" ? "Status changed: open to see it" : "Recently updated: open to see what changed"}
+      aria-label={`${title}: ${what}, open to see it`}
+    >
+      {update === "change" && <Mail className={cn("text-white", iconClassName)} aria-hidden="true" />}
+    </button>
   );
 }
 
@@ -138,7 +176,7 @@ export function IssueCard({
   onOpen,
   dueDate,
   completedAt,
-  hasUpdate,
+  update = null,
   lightCard = false,
   statusAndCycleOnly = false,
   showProject = false,
@@ -149,7 +187,8 @@ export function IssueCard({
   readonly statusAndCycleOnly?: boolean;
   readonly dueDate?: string | null;
   readonly completedAt?: string | null;
-  readonly hasUpdate?: boolean;
+  /** The "Recently updated" badge (see UpdateBadge). */
+  readonly update?: UnseenUpdate;
   readonly lightCard?: boolean;
   /** Show the ticket's Linear project next to its code. */
   readonly showProject?: boolean;
@@ -205,20 +244,7 @@ export function IssueCard({
           >
             {getIssueCode(issue.branchName)}
           </span>
-          {/* Right of the code. Opens the ticket like the card does — on the
-              tab the update was made in (the caller's onOpen, see
-              unseenUpdateTab); above the card's own click area. */}
-          {hasUpdate && (
-            <button
-              type="button"
-              onClick={onOpen}
-              className="relative z-10 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-500 hover:scale-110 transition-transform"
-              title="Recently updated: open to see what changed"
-              aria-label={`${issue.title}: recently updated, open to see what changed`}
-            >
-              <Mail className="h-2.5 w-2.5 text-white" />
-            </button>
-          )}
+          <UpdateBadge update={update} title={issue.title} onOpen={onOpen} className="h-4 w-4 shrink-0" iconClassName="h-2.5 w-2.5" />
           {showProject && issue.project?.name && (
             <span
               className={cn(
@@ -295,13 +321,14 @@ export function IssueCard({
 export function IssueListRow({
   issue,
   onOpen,
-  hasUpdate,
+  update = null,
   lightCard = false,
   showProject = false,
 }: {
   readonly issue: Issue;
   readonly onOpen: () => void;
-  readonly hasUpdate?: boolean;
+  /** The "Recently updated" badge (see UpdateBadge). */
+  readonly update?: UnseenUpdate;
   readonly lightCard?: boolean;
   /** Show the ticket's Linear project after its title. */
   readonly showProject?: boolean;
@@ -361,17 +388,13 @@ export function IssueListRow({
           {issue.project.name}
         </span>
       )}
-      {hasUpdate && (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="relative z-10 order-4 sm:order-none flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full bg-orange-500 hover:scale-110 transition-transform"
-          title="Recently updated: open to see what changed"
-          aria-label={`${issue.title}: recently updated, open to see what changed`}
-        >
-          <Mail className="h-2 w-2 text-white" />
-        </button>
-      )}
+      <UpdateBadge
+        update={update}
+        title={issue.title}
+        onOpen={onOpen}
+        className="order-4 sm:order-none h-3.5 w-3.5 flex-shrink-0"
+        iconClassName="h-2 w-2"
+      />
       <div className="order-5 basis-full sm:hidden" aria-hidden="true" />
       {issue.state?.name &&
         (lightCard && NEUTRAL_STATUS_NAMES.has(issue.state.name) ? (

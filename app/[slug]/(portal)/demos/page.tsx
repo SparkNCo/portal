@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Film, Image as ImageIcon, Loader2, Upload, Link as LinkIcon, Plus, RefreshCw, Search, Video, X } from "lucide-react";
@@ -390,7 +390,7 @@ function UploadDemoForm({
 
             {/* Optional: move the selected tickets on once the demo is up. */}
             <div className="space-y-1.5 pt-2">
-              <label id="demo-ticket-status-label" className="smalltext font-medium text-muted-foreground">
+              <label htmlFor="demo-ticket-status" className="smalltext font-medium text-muted-foreground">
                 Ticket status after upload
               </label>
               <Select
@@ -399,7 +399,7 @@ function UploadDemoForm({
                 disabled={submitMutation.isPending}
               >
                 <SelectTrigger
-                  aria-labelledby="demo-ticket-status-label"
+                  id="demo-ticket-status"
                   className="h-8 w-full sm:w-64 bg-secondary/30 border-border smalltext"
                 >
                   <SelectValue />
@@ -569,6 +569,100 @@ function DemoCard({
 // Every role sees an initiative's demos and can comment on them (from the
 // ticket's Demo tab); only developers and admins add or change them. The
 // demo-videos function enforces the same rule.
+// The demos: placeholders while they load, the error, an empty state (with
+// Upload Demo when allowed), or the panel with its search and cards.
+function DemosList({
+  isLoading,
+  isError,
+  total,
+  visibleGroups,
+  demoFilter,
+  onDemoFilterChange,
+  uploadButton,
+  onOpen,
+}: Readonly<{
+  isLoading: boolean;
+  isError: boolean;
+  total: number;
+  visibleGroups: DemoGroup[];
+  demoFilter: string;
+  onDemoFilterChange: (value: string) => void;
+  uploadButton: ReactNode;
+  onOpen: (group: DemoGroup) => void;
+}>) {
+  if (isLoading) {
+    return <DemosSkeleton />;
+  }
+  if (isError) {
+    return <p className="smalltext text-destructive">Failed to load demos.</p>;
+  }
+  if (total === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/40 p-10 text-center">
+        <Video className="h-8 w-8 text-muted-foreground/40" />
+        <p className="smalltext text-muted-foreground">
+          No demos uploaded yet for this project.
+        </p>
+        {uploadButton && <div className="pt-1">{uploadButton}</div>}
+      </div>
+    );
+  }
+  return (
+    <Card className="bg-surface border-surface-line text-foreground">
+      <CardHeader className="flex flex-col gap-2">
+        {/* Same header as the Test Environments panel above. */}
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+            aria-hidden="true"
+          >
+            <Video className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <CardTitle className="body font-semibold flex items-center gap-2">
+              Demos
+              <span className="smalltext font-normal text-muted-foreground tabular-nums">
+                {total}
+              </span>
+            </CardTitle>
+            <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+          </div>
+        </div>
+        {/* Search on the left, Upload Demo on the right. */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-80">
+            <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            <Input
+              type="text"
+              aria-label="Search demos by title, demo id, or ticket code"
+              placeholder="Search by title, demo id, or ticket code..."
+              value={demoFilter}
+              onChange={(e) => onDemoFilterChange(e.target.value)}
+              // Same as the ticket lists' search (PriorityTasks):
+              // darker than the panel, edged in the cards' color.
+              className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
+            />
+          </div>
+          {uploadButton}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {visibleGroups.length === 0 ? (
+          <p className="smalltext text-muted-foreground italic px-1">
+            No demos match "{demoFilter}".
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {visibleGroups.map((group) => (
+              <DemoCard key={group.key} group={group} onOpen={() => onOpen(group)} />
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function canManageDemos(role: string | undefined): boolean {
   return role === "developer" || role === "admin";
 }
@@ -668,72 +762,16 @@ export default function DemosPage() {
               />
             )}
 
-            {isLoading ? (
-              <DemosSkeleton />
-            ) : isError ? (
-              <p className="smalltext text-destructive">Failed to load demos.</p>
-            ) : demoGroups.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/40 p-10 text-center">
-                <Video className="h-8 w-8 text-muted-foreground/40" />
-                <p className="smalltext text-muted-foreground">
-                  No demos uploaded yet for this project.
-                </p>
-                {uploadButton && <div className="pt-1">{uploadButton}</div>}
-              </div>
-            ) : (
-              <Card className="bg-surface border-surface-line text-foreground">
-                <CardHeader className="flex flex-col gap-2">
-                  {/* Same header as the Test Environments panel above. */}
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
-                      aria-hidden="true"
-                    >
-                      <Video className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <CardTitle className="body font-semibold flex items-center gap-2">
-                        Demos
-                        <span className="smalltext font-normal text-muted-foreground tabular-nums">
-                          {demoGroups.length}
-                        </span>
-                      </CardTitle>
-                      <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
-                    </div>
-                  </div>
-                  {/* Search on the left, Upload Demo on the right. */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-80">
-                      <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                      <Input
-                        type="text"
-                        aria-label="Search demos by title, demo id, or ticket code"
-                        placeholder="Search by title, demo id, or ticket code..."
-                        value={demoFilter}
-                        onChange={(e) => setDemoFilter(e.target.value)}
-                        // Same as the ticket lists' search (PriorityTasks):
-                        // darker than the panel, edged in the cards' color.
-                        className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
-                      />
-                    </div>
-                    {uploadButton}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {visibleGroups.length === 0 ? (
-                    <p className="smalltext text-muted-foreground italic px-1">
-                      No demos match "{demoFilter}".
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {visibleGroups.map((group) => (
-                        <DemoCard key={group.key} group={group} onOpen={() => openDemo(group)} />
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
+            <DemosList
+              isLoading={isLoading}
+              isError={isError}
+              total={demoGroups.length}
+              visibleGroups={visibleGroups}
+              demoFilter={demoFilter}
+              onDemoFilterChange={setDemoFilter}
+              uploadButton={uploadButton}
+              onOpen={openDemo}
+            />
           </>
         )}
       </div>

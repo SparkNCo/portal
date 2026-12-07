@@ -38,6 +38,70 @@ function projectFilterForGroup(group: ProjectGroup) {
 }
 
 // `customer` is null for requests that only carry a cycle/project/milestone id.
+// The cursor of the next page, or null on the last one.
+const nextCursor = (connection: any): string | null =>
+  connection?.pageInfo?.hasNextPage ? connection.pageInfo.endCursor : null;
+
+// The project is over: In Production, completed or canceled.
+const isFinishedProject = (project: any): boolean =>
+  project.status?.name === COMPLETED_STATUS || ["completed", "canceled"].includes(project.status?.type);
+
+type UncountedRelease = Omit<ReleaseMilestone, "total" | "closed">;
+
+// Every milestone of the initiative's projects: the ones that start with a
+// number (releases), and apart the rest, of projects that aren't over.
+async function releaseMilestones(initiativeId: string): Promise<{ milestones: UncountedRelease[]; others: OtherMilestone[] }> {
+  const milestones: UncountedRelease[] = [];
+  const others: OtherMilestone[] = [];
+  let after: string | null = null;
+  do {
+    const data = await linearRequest(RELEASES_QUERY, { initiativeId, after });
+    const projects = data?.initiative?.projects;
+    for (const project of projects?.nodes ?? []) {
+      sortProjectMilestones(project, milestones, others);
+    }
+    after = nextCursor(projects);
+  } while (after);
+  return { milestones, others };
+}
+
+// One project's milestones into releases or others (not those of a finished
+// project: nobody renames them any more).
+function sortProjectMilestones(project: any, milestones: UncountedRelease[], others: OtherMilestone[]): void {
+  const finished = isFinishedProject(project);
+  for (const m of project.projectMilestones?.nodes ?? []) {
+    const base = { id: m.id, name: m.name, projectName: project.name, url: project.url ?? null, finished };
+    if (mayBeRelease(m.name)) {
+      milestones.push({ ...base, targetDate: m.targetDate ?? null });
+    } else if (!finished) {
+      others.push(base);
+    }
+  }
+}
+
+// The tickets of these milestones, as countReleaseTickets needs them; trashed
+// ones and those without a milestone left out.
+async function releaseTickets(milestoneIds: string[]): Promise<{ milestoneId: string; state: string; canceled: boolean }[]> {
+  const tickets: { milestoneId: string; state: string; canceled: boolean }[] = [];
+  let after: string | null = null;
+  do {
+    const data = await linearRequest(RELEASE_TICKETS_QUERY, {
+      filter: { projectMilestone: { id: { in: milestoneIds } } },
+      after,
+    });
+    for (const issue of data?.issues?.nodes ?? []) {
+      if (issue.trashed || !issue.projectMilestone?.id) continue;
+      tickets.push({
+        milestoneId: issue.projectMilestone.id,
+        state: issue.state?.name ?? "",
+        canceled: ["canceled", "duplicate"].includes(issue.state?.type),
+      });
+    }
+    after = nextCursor(data?.issues);
+  } while (after);
+  return tickets;
+}
+
 export function linearRoadmap(customer: TicketCustomer | null) {
   function initiativeId(): string {
     if (!customer?.linear_slug) throw new TicketError("No Linear initiative configured", 400);
@@ -91,7 +155,9 @@ export function linearRoadmap(customer: TicketCustomer | null) {
         });
         for (const issue of data?.issues?.nodes ?? []) {
           if (issue.project?.id && issue.cycle?.id) {
-            (found[issue.project.id] ??= new Set()).add(issue.cycle.id);
+            const cycles = found[issue.project.id] ?? new Set<string>();
+            cycles.add(issue.cycle.id);
+            found[issue.project.id] = cycles;
           }
         }
         after = data?.issues?.pageInfo?.hasNextPage ? data.issues.pageInfo.endCursor : null;
@@ -112,44 +178,9 @@ export function linearRoadmap(customer: TicketCustomer | null) {
     // tickets they have and how many are finished (the release cards). Apart,
     // the rest of them in projects that aren't over (the warning for admins).
     async releases(): Promise<{ releases: ReleaseMilestone[]; others: OtherMilestone[] }> {
-      const others: OtherMilestone[] = [];
-      const milestones: Omit<ReleaseMilestone, "total" | "closed">[] = [];
-      let after: string | null = null;
-      do {
-        const data = await linearRequest(RELEASES_QUERY, { initiativeId: initiativeId(), after });
-        const projects = data?.initiative?.projects;
-        for (const project of projects?.nodes ?? []) {
-          const finished =
-            project.status?.name === COMPLETED_STATUS || ["completed", "canceled"].includes(project.status?.type);
-          for (const m of project.projectMilestones?.nodes ?? []) {
-            const base = { id: m.id, name: m.name, projectName: project.name, url: project.url ?? null, finished };
-            if (mayBeRelease(m.name)) {
-              milestones.push({ ...base, targetDate: m.targetDate ?? null });
-            } else if (!finished) {
-              others.push(base);
-            }
-          }
-        }
-        after = projects?.pageInfo?.hasNextPage ? projects.pageInfo.endCursor : null;
-      } while (after);
+      const { milestones, others } = await releaseMilestones(initiativeId());
       if (milestones.length === 0) return { releases: [], others };
-
-      const tickets: { milestoneId: string; state: string; canceled: boolean }[] = [];
-      do {
-        const data = await linearRequest(RELEASE_TICKETS_QUERY, {
-          filter: { projectMilestone: { id: { in: milestones.map((m) => m.id) } } },
-          after,
-        });
-        for (const issue of data?.issues?.nodes ?? []) {
-          if (issue.trashed || !issue.projectMilestone?.id) continue;
-          tickets.push({
-            milestoneId: issue.projectMilestone.id,
-            state: issue.state?.name ?? "",
-            canceled: ["canceled", "duplicate"].includes(issue.state?.type),
-          });
-        }
-        after = data?.issues?.pageInfo?.hasNextPage ? data.issues.pageInfo.endCursor : null;
-      } while (after);
+      const tickets = await releaseTickets(milestones.map((m) => m.id));
       return { releases: countReleaseTickets(milestones, tickets), others };
     },
 
