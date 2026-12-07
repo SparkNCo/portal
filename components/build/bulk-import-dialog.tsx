@@ -298,7 +298,6 @@ export function BulkImportDialog({
           key: row.key,
           title: row.title,
           text: row.description,
-          kind: row.type,
         });
         if (similar) {
           found.push(similar);
@@ -782,7 +781,7 @@ function DraftCard({
       {row.status === "failed" && row.error && <p className="smalltext text-destructive">{row.error}</p>}
 
       {row.include && row.status !== "created" && (
-        <SimilarIssuesHint slug={slug} query={plainSearchText(row.title, row.description)} kind={row.type} />
+        <SimilarIssuesHint slug={slug} query={plainSearchText(row.title, row.description)} />
       )}
 
       <div className="space-y-1.5">

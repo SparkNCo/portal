@@ -372,11 +372,13 @@ test.describe('Creating tickets', () => {
     test(`${kind}: a similar ticket asks first, and can be created anyway`, async ({ page }) => {
       const created: Captured[] = [];
       let similar: unknown[] = [{ id: 'sim-1', score: 0.93, metadata: { title: 'Export reports as PDF' } }];
+      const searched: URL[] = [];
       await mockJson(page, '**/functions/v1/issues/projects?*', 'GET', [{ id: 'p-1', name: 'E2E Project' }]);
       await mockJson(page, '**/functions/v1/issues/milestones?*', 'GET', []);
-      await page.route('**/functions/v1/issues/similar?*', (route) =>
-        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(similar) }),
-      );
+      await page.route('**/functions/v1/issues/similar?*', (route, request) => {
+        searched.push(new URL(request.url()));
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(similar) });
+      });
       await mockJson(page, '**/functions/v1/issues/by-id?*', 'GET', { ...fixtureIssue('sim-1', 'UAT', 'Export reports as PDF'), labels: { nodes: [] } });
       // Opening the similar one marks it as seen.
       await mockJson(page, '**/functions/v1/issues/seen', 'POST', { ok: true });
@@ -399,6 +401,9 @@ test.describe('Creating tickets', () => {
       await submit();
       await expect(modal).toContainText('This may already exist');
       await expect(modal.getByRole('button', { name: /Export reports as PDF/ })).toBeVisible();
+      // Bugs and features alike, from either form (SPA-644).
+      expect(searched.length).toBeGreaterThan(0);
+      expect(searched.every((url) => !url.searchParams.has('kind'))).toBe(true);
 
       // It opens on top, and the warning is still there after.
       await modal.getByRole('button', { name: /Export reports as PDF/ }).click();
