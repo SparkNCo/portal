@@ -87,7 +87,7 @@ test.describe('Ask about this project', () => {
     await expect(page.getByRole('link', { name: /Sends the invite email/ })).toHaveCount(0);
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].body).toEqual({ slug, question: 'Is there an email fallback?' });
+    expect(sent[0].body).toEqual({ slug, question: 'Is there an email fallback?', history: [] });
     // The signed-in user's session, not the public key: the function checks
     // access with it. A session token says who it is (role "authenticated",
     // the user's email); the public key says "anon".
@@ -138,27 +138,56 @@ test.describe('Ask about this project', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'The AI model is busy right now' })).toBeVisible({ timeout: 15_000 });
   });
 
-  test('once answered, the question stays in the box', async ({ page }) => {
-    const sent = await mockAsk(page, 200, { question: 'x', found: true, answer: 'The SSO login.', sources: [] }, 800);
+  test('a follow-up keeps the conversation and sends it as context; New conversation clears it', async ({ page }) => {
+    const sent = await mockAsk(
+      page,
+      200,
+      {
+        question: 'x',
+        found: true,
+        title: 'Release 2.0 — 2 tickets',
+        answer: '- SPA-1 is in QA\n- SPA-2 is done',
+        sources: [
+          { type: 'issue', id: 'linear-uuid-1', ref: 'SPA-1', title: 'Login', status: 'QA' },
+          { type: 'issue', id: 'linear-uuid-2', ref: 'SPA-2', title: 'Logout', status: 'Done' },
+        ],
+      },
+      800,
+    );
     await signInAsCustomer(page);
-    await question()(page).fill('What is next?');
+    await question()(page).fill('Which tickets are in release 2.0?');
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     // Not while it's being answered.
     await expect(question()(page)).toHaveAttribute('readonly', '');
-    await expect(page.getByText('The SSO login.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Release 2.0 — 2 tickets')).toBeVisible({ timeout: 15_000 });
 
+    // Answered: the box is empty and ready for a follow-up.
     await expect(question()(page)).not.toHaveAttribute('readonly', '');
-    await expect(question()(page)).toHaveValue('What is next?');
-    await expect(page.getByRole('button', { name: 'Ask another question' })).toHaveCount(0);
+    await expect(question()(page)).toHaveValue('');
 
-    // Typing the next one keeps the answer, with the question it's for.
-    await question()(page).fill('And after that?');
-    await expect(page.getByText('The SSO login.')).toBeVisible();
-    await expect(page.getByText('What is next?')).toBeVisible();
+    await question()(page).fill('Which of those are in QA?');
     await question()(page).press('Enter');
-    await expect(page.getByText('The SSO login.')).toHaveCount(0);
-    await expect(page.getByRole('paragraph').filter({ hasText: 'And after that?' })).toBeVisible({ timeout: 15_000 });
-    expect(sent.map((s) => s.body.question)).toEqual(['What is next?', 'And after that?']);
+    await expect(page.getByRole('paragraph').filter({ hasText: 'Which of those are in QA?' })).toBeVisible({ timeout: 15_000 });
+    // The first answer stays, above the new one.
+    await expect(page.getByText('Which tickets are in release 2.0?')).toBeVisible();
+    await expect(page.getByText('Release 2.0 — 2 tickets')).toHaveCount(2, { timeout: 15_000 });
+
+    expect(sent.map((s) => s.body.question)).toEqual(['Which tickets are in release 2.0?', 'Which of those are in QA?']);
+    expect(sent[1].body.history).toEqual([
+      {
+        question: 'Which tickets are in release 2.0?',
+        answer: 'Release 2.0 — 2 tickets\n- SPA-1 is in QA\n- SPA-2 is done\nTickets: SPA-1, SPA-2',
+      },
+    ]);
+
+    // A code in the second answer jumps to the second answer's card, not the first's.
+    const links = page.getByRole('link', { name: 'SPA-1' });
+    const [first, second] = [await links.nth(0).getAttribute('href'), await links.nth(1).getAttribute('href')];
+    expect(first).not.toBe(second);
+
+    await page.getByRole('button', { name: 'New conversation' }).click();
+    await expect(page.getByText('Release 2.0 — 2 tickets')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'New conversation' })).toHaveCount(0);
   });
 
   test('Ask is disabled until there is a question', async ({ page }) => {

@@ -20,8 +20,12 @@ export const MAX_QUESTION_LENGTH = 500;
 // Lines in the ticket list: enough for a client's open work and recent
 // history without flooding the prompt (~25 tokens each).
 export const MAX_TICKET_ROWS = 150;
-// Tickets the answer can list as sources from the ticket list.
-export const MAX_CITED_TICKETS = 20;
+// Tickets the answer can list as sources from the ticket list: a whole
+// release's worth ("which tickets are in release 2.0?").
+export const MAX_CITED_TICKETS = 30;
+// Earlier questions and answers sent along with a follow-up, newest last.
+export const MAX_HISTORY_TURNS = 3;
+const MAX_HISTORY_ANSWER_CHARS = 1500;
 const MAX_TICKET_TITLE_CHARS = 90;
 
 export type SourceType = "document" | "test" | "issue";
@@ -56,8 +60,12 @@ export function relevantSources<T extends { similarity: number }>(matches: T[]):
 const ISSUE_CODE = /\b[A-Za-z][A-Za-z0-9]{1,9}-\d{1,6}\b/g;
 
 export function issueCodesIn(question: string): string[] {
-  const codes = (question.match(ISSUE_CODE) ?? []).map((code) => code.toUpperCase());
-  return [...new Set(codes)].slice(0, MAX_SOURCES);
+  return ticketCodesIn(question).slice(0, MAX_SOURCES);
+}
+
+// Every ticket code in a text, uppercased, no repeats, in order.
+export function ticketCodesIn(text: string): string[] {
+  return [...new Set((text.match(ISSUE_CODE) ?? []).map((code) => code.toUpperCase()))];
 }
 
 // Tickets named by their code come first (they're exactly what was asked
@@ -205,8 +213,29 @@ function openTicketEstimate(row: TicketRow, today: string, inRelease: string): s
 }
 
 
-export function orderTickets(rows: TicketRow[]): TicketRow[] {
-  const rank = (row: TicketRow) => (row.cycle?.isActive && !row.closed ? 0 : row.closed ? 2 : 1);
+// Release numbers a question names: "release 2.0", "2.1", "v2.0" (a period
+// ending the sentence is fine).
+export function releaseNumbersIn(text: string): string[] {
+  return [...new Set([...text.matchAll(/(?<![\w.])v?(\d+(?:\.\d+){1,3})(?!\w|\.\d)/gi)].map((m) => m[1]!))];
+}
+
+function ticketRank(row: TicketRow, asked: Set<string>): number {
+  if (asked.size > 0 && asked.has(releaseNumber(row.milestone?.name) ?? "")) {
+    return -1;
+  }
+  if (row.closed) {
+    return 2;
+  }
+  return row.cycle?.isActive ? 0 : 1;
+}
+
+// The tickets the list shows, at most MAX_TICKET_ROWS: those in a release
+// `question` names first (so "which tickets are in release 2.0?" sees all of
+// them, finished ones included), then the current cycle's open work, the
+// other open work and the closed tickets, each last updated first.
+export function orderTickets(rows: TicketRow[], question = ""): TicketRow[] {
+  const asked = new Set(releaseNumbersIn(question));
+  const rank = (row: TicketRow) => ticketRank(row, asked);
   return [...rows]
     .sort((a, b) => rank(a) - rank(b) || time(b.updatedAt) - time(a.updatedAt))
     .slice(0, MAX_TICKET_ROWS);
@@ -245,6 +274,16 @@ function currentCycles(rows: TicketRow[]): string[] {
   return [...seen.values()];
 }
 
+// "Release 2.0", or the milestone's name when it isn't a numbered release.
+function milestoneLabel(row: TicketRow): string | null {
+  const name = row.milestone?.name?.trim();
+  if (!name) {
+    return null;
+  }
+  const number = releaseNumber(name);
+  return number ? `Release ${number}` : `milestone "${name}"`;
+}
+
 // `releases`: with it, the line ends with its estimated production date.
 export function ticketLine(row: TicketRow, releases?: Map<string, ReleaseInfo>, today = ""): string {
   const title = row.title.length > MAX_TICKET_TITLE_CHARS ? `${row.title.slice(0, MAX_TICKET_TITLE_CHARS)}…` : row.title;
@@ -255,13 +294,16 @@ export function ticketLine(row: TicketRow, releases?: Map<string, ReleaseInfo>, 
   const due = day(row.dueDate);
   if (due) parts.push(`due ${due}`);
   if (row.kind) parts.push(row.kind);
+  const milestone = milestoneLabel(row);
+  if (milestone) parts.push(milestone);
   if (releases) parts.push(`production: ${productionEstimate(row, releases, today)}`);
   return parts.join(" · ");
 }
 
-export function ticketList(rows: TicketRow[], now = Date.now(), releases?: Map<string, ReleaseInfo>): string {
+// `question`: tickets in a release it names go first (see orderTickets).
+export function ticketList(rows: TicketRow[], now = Date.now(), releases?: Map<string, ReleaseInfo>, question = ""): string {
   if (rows.length === 0) return "";
-  const ordered = orderTickets(rows);
+  const ordered = orderTickets(rows, question);
   const cycles = currentCycles(rows);
   const calendar = cycleCalendar(ordered, now);
   const today = new Date(now).toISOString().slice(0, 10);
@@ -272,8 +314,8 @@ export function ticketList(rows: TicketRow[], now = Date.now(), releases?: Map<s
     cycles.length ? `Current cycle: ${cycles.join("; ")}` : "No cycle is active right now.",
     ...(calendar.length ? [`Cycles: ${calendar.join("; ")}`] : []),
     ...(releaseLines.length ? [`Releases to production: ${releaseLines.join("; ")}`] : []),
-    ordered.length < rows.length ? `Showing ${ordered.length} of ${rows.length} tickets (current cycle and open work first).` : `${rows.length} tickets.`,
-    `Format: code · title · status · cycle · priority · assignee · due date · type${releases ? " · estimated production date" : ""}`,
+    ordered.length < rows.length ? `Showing ${ordered.length} of ${rows.length} tickets (those in a release the question names, then the current cycle and open work first).` : `${rows.length} tickets.`,
+    `Format: code · title · status · cycle · priority · assignee · due date · type · release or milestone${releases ? " · estimated production date" : ""} (a field is left out when the ticket has none)`,
   ];
   return [...header, ...ordered.map((row) => ticketLine(row, releases, today))].join("\n");
 }
@@ -291,6 +333,28 @@ const STATUS_QUESTION_PATTERNS: RegExp[] = [
   /cu[aá]ndo/i, /\bestado\b/i, /producci[oó]n/i, /\bciclo/i, /\bfecha/i, /\bprioridad/i, /\bdespl[ie]/i, /\blist[oa]s?\b/i,
 ];
 
+// The question with the one before it, when there's a conversation: what a
+// short follow-up is about ("and the other one?") comes from there.
+export function withLastQuestion(question: string, history: AskTurn[] = []): string {
+  const last = history.at(-1)?.question;
+  return last ? `${last}\n${question}` : question;
+}
+
+// The conversation the page sends with a follow-up, cleaned: only well-formed
+// turns, the last MAX_HISTORY_TURNS, each clipped.
+export function cleanHistory(value: unknown): AskTurn[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .filter((t) => typeof t?.question === "string" && typeof t?.answer === "string" && t.question.trim())
+    .slice(-MAX_HISTORY_TURNS)
+    .map((t) => ({
+      question: t.question.trim().slice(0, MAX_QUESTION_LENGTH),
+      answer: t.answer.trim().slice(0, MAX_HISTORY_ANSWER_CHARS),
+    }));
+}
+
 export function isTicketStatusQuestion(question: string): boolean {
   return STATUS_QUESTION_PATTERNS.some((pattern) => pattern.test(question));
 }
@@ -299,7 +363,7 @@ function statusQuestionRules(today: string): string {
   return `
 This question is about where some work stands (its status, cycle, priority, dates or who has it). For this kind of question:
 - First find the ticket(s) it's about. People name the feature, not its code: match what the question mentions against the ticket titles in the ticket list (and the issues in the numbered information) by meaning, not exact words — e.g. "the SSO feature" matches "Login with SSO", "the query feature" matches "In the dashboard, add a global query". If more than one ticket matches, answer for each, briefly. If none clearly matches, set found to false and say no ticket in this project matches, naming what you looked for.
-- Put the ticket's code and title in title (e.g. "SPA-582 — Global query").
+- Put the ticket's code and title in title (e.g. "SPA-582 — Global query"); for several tickets, name the group instead (e.g. "Release 2.0 — 6 tickets").
 - The steps of a ticket, in order: Backlog (not planned yet) → Planning (being defined) → Business Review (waiting for the client to review its requirements) → Development (being built) → QA (built, the team is testing it) → UAT (waiting for the client to test it) → Approved / Done (accepted, finished). Other status names: just say the name.
 - Answer as someone on the team explaining it: start with exactly what was asked, then the rest that helps to understand it, all from that ticket's line: its status and what that means, its cycle with the cycle's dates from the "Cycles" line, what's left until production (the steps still ahead), and its estimated production date. Mention the assignee, priority or due date only when asked or when they matter. Don't list fields one by one ("Status: QA. Cycle: 24."): connect them in sentences.
 - "When will it be done / deployed / in production?": use the "production:" part of its line, and say where the date comes from (its release, its due date or its cycle). It's an estimate, not a promise: say so. If it says "late" or "no date", say exactly that, with its status. Done or Approved means the work is finished, NOT that it's in production: no deployment is recorded, so never say something is already in production because of its status or because its release's date has passed.
@@ -324,7 +388,17 @@ const projectLabel = (name?: string | null) => (name ?? "").replace(/["\r\n]+/g,
 // data itself is already this project's only (scoped in SQL / by the
 // ticket system, and the caller's access checked), so this is about not
 // misleading, not about access.
-export function buildAskPrompt(question: string, sources: Source[], tickets = "", projectName?: string | null): string {
+// `history`: the conversation so far, for a follow-up question ("and which
+// of those are in QA?"); newest last.
+export type AskTurn = { question: string; answer: string };
+
+export function buildAskPrompt(
+  question: string,
+  sources: Source[],
+  tickets = "",
+  projectName?: string | null,
+  history: AskTurn[] = [],
+): string {
   const project = projectLabel(projectName);
   const today = new Date().toISOString().slice(0, 10);
   const blocks = sources
@@ -337,7 +411,8 @@ export function buildAskPrompt(question: string, sources: Source[], tickets = ""
   ].filter(Boolean);
 
   // Only with the ticket list: without it there's nothing to answer these from.
-  const aboutStatus = !!tickets && isTicketStatusQuestion(question);
+  // A follow-up ("and the other one?") keeps the kind of the question before.
+  const aboutStatus = !!tickets && isTicketStatusQuestion(withLastQuestion(question, history));
   const statusRules = aboutStatus ? `\n${statusQuestionRules(today)}` : "";
   const projectIntro = project ? `one software project, "${project}",` : "one software project";
   const otherProjectRule = project
@@ -345,19 +420,34 @@ export function buildAskPrompt(question: string, sources: Source[], tickets = ""
 - Only "${project}": if the question asks about another project, client or company (e.g. by name), don't answer it from this information. Set found to false and say, in answer, that here you can only answer questions about "${project}", and that they can ask from that project's own page if they have access to it.`
     : "";
 
+  const conversation = history.length
+    ? `
+
+---
+
+Earlier in this conversation (oldest first), for context only:
+
+${history.map((turn) => `Question: ${turn.question}\nAnswer: ${turn.answer}`).join("\n\n")}`
+    : "";
+  const followUpRule = history.length
+    ? `
+- The question may follow up on the earlier conversation above: read it in that context ("it", "those", "the other one", "and in QA?" refer to what was discussed). Answer only the new question, from the information above, not by repeating an earlier answer; if the information has changed since, the information wins.`
+    : "";
+
   return `You answer questions about ${projectIntro} for the people working on it, using ONLY the project information below.
 
-${sections.join("\n\n---\n\n")}
+${sections.join("\n\n---\n\n")}${conversation}
 
 Rules:
 - Answer only from the information above. Don't use outside knowledge and don't guess. If it doesn't contain the answer, set found to false and say briefly, in answer, that the project's documents, tests and issues don't cover it.
-- For questions about tickets as a whole (statuses, the current cycle, priorities, who's working on what, due dates, how many), use the ticket list. When it says it shows only some of the tickets, say your answer covers those.${otherProjectRule}
+- For questions about tickets as a whole (statuses, the current cycle, priorities, who's working on what, due dates, how many), use the ticket list. When it says it shows only some of the tickets, say your answer covers those.
+- When the question asks which tickets, or how many, meet something (in a release or milestone, in a cycle, in a status, assigned to someone, of a type), go through the whole ticket list and include every ticket that meets it, not just the first one, and put all their codes in tickets.${otherProjectRule}${followUpRule}
 - For questions about what something is or how it works, use the numbered project information.
 - In title, a short heading for the answer: 3 to 8 words, no period at the end (e.g. "Login with SSO — what's left"). Empty when found is false.
 ${aboutStatus ? PROSE_FORMAT : POINTS_FORMAT}
 - In sources, list only the numbers (1, 2…) of the numbered items your answer relies on, as integers — never ticket codes; tickets from the ticket list go in tickets. Empty when the answer comes only from the ticket list.
 - In answer, end each point or sentence that comes from a numbered item with its number(s), like "[2]" or "[1][3]". One from the ticket list gets no marker: name the ticket by its code instead, and never put a code in brackets (not "[SPA-456]"). Don't add a "Sources" line at the end: the sources are listed below the answer.
-- In tickets, list the codes (e.g. "SPA-456") of the tickets from the ticket list your answer is about, and only those.
+- In tickets, list the codes (e.g. "SPA-456") of every ticket from the ticket list your answer names or is about, and only those.
 - When you mention an issue, document or test case in the answer, name it the way it appears above (e.g. "Issue SPA-456").${statusRules}
 ${LANGUAGE_RULE}
 
@@ -414,13 +504,15 @@ export function highlightValues(answer: string, statuses: (string | null | undef
 // The AI's reply, as the JSON schema asks for it.
 export type AskReply = { found: boolean; title?: string; answer: string; sources: (number | string)[]; tickets?: string[] };
 
-// The tickets the answer is about, from the ticket list, by code; unknown or
-// repeated codes are dropped; at most MAX_CITED_TICKETS.
+// The tickets the answer is about, from the ticket list, by code: those it
+// lists in `tickets`, then any other it names in its title or text (the AI
+// sometimes leaves one out, and a code shown in orange must have its card to
+// open). Unknown or repeated codes are dropped; at most MAX_CITED_TICKETS.
 export function citedTickets(reply: AskReply, rows: TicketRow[]): TicketRow[] {
   const byCode = new Map(rows.map((row) => [row.code.toUpperCase(), row]));
   const seen = new Set<string>();
   const cited: TicketRow[] = [];
-  for (const code of reply.tickets ?? []) {
+  for (const code of [...(reply.tickets ?? []), ...ticketCodesIn(`${reply.title ?? ""}\n${reply.answer ?? ""}`)]) {
     const row = byCode.get(String(code).trim().toUpperCase());
     if (row && !seen.has(row.id)) {
       seen.add(row.id);
