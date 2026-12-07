@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import { useUser } from "context/UserContext";
 import { matchesIssueSearch } from "@/lib/issue-search";
-import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors } from "./issues.types";
+import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, type UnseenUpdate, statusColors } from "./issues.types";
 import { IssueDetailModal } from "./issue-detail-modal";
 import { IssueCard, IssueListRow } from "./issue-cards";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
@@ -81,7 +81,7 @@ function boardColumns(issues: Issue[], selectedStatuses: string[]) {
 // What every ticket card/row needs from the page.
 type IssueItemProps = {
   readonly onOpen: (issue: Issue) => void;
-  readonly hasUpdate: (issue: Issue) => boolean;
+  readonly update: (issue: Issue) => UnseenUpdate;
   readonly lightCard: boolean;
   readonly showProject: boolean;
   readonly showDates: boolean;
@@ -106,7 +106,7 @@ function IssueRows({ issues, className, ...item }: IssueItemProps & { readonly i
           key={issue.id}
           issue={issue}
           onOpen={() => item.onOpen(issue)}
-          hasUpdate={item.hasUpdate(issue)}
+          update={item.update(issue)}
           lightCard={item.lightCard}
           showProject={item.showProject}
         />
@@ -159,7 +159,7 @@ function BoardView({
                 key={issue.id}
                 issue={issue}
                 onOpen={() => item.onOpen(issue)}
-                hasUpdate={item.hasUpdate(issue)}
+                update={item.update(issue)}
                 lightCard={item.lightCard}
                 showProject={item.showProject}
                 statusAndCycleOnly
@@ -198,7 +198,7 @@ function GridView({
           key={issue.id}
           issue={issue}
           onOpen={() => item.onOpen(issue)}
-          hasUpdate={item.hasUpdate(issue)}
+          update={item.update(issue)}
           lightCard={item.lightCard}
           showProject={item.showProject}
           dueDate={item.showDates ? issue.dueDate : undefined}
@@ -222,7 +222,7 @@ function RowView({ issues, wrap = false, ...item }: IssueItemProps & { readonly 
           <IssueCard
             issue={issue}
             onOpen={() => item.onOpen(issue)}
-            hasUpdate={item.hasUpdate(issue)}
+            update={item.update(issue)}
             lightCard={item.lightCard}
             showProject={item.showProject}
           />
@@ -336,7 +336,7 @@ export function PriorityTasks({
   const [selectedTab, setSelectedTab] = useState<IssueDetailTab | null>(null);
   const [titleFilter, setTitleFilter] = useState("");
   const { profile } = useUser();
-  const { hasUnseenUpdate, unseenUpdateTab } = useIssueUpdateBadge();
+  const { unseenUpdate, unseenUpdateTab } = useIssueUpdateBadge();
 
   // Deep link from a notification — open once the target issue actually
   // shows up in issuesData (it may not be there on the very first render if
@@ -373,7 +373,7 @@ export function PriorityTasks({
       setSelectedTab(unseenUpdateTab(issue, profile?.email));
       setSelectedIssue(issue);
     },
-    hasUpdate: (issue) => hasUnseenUpdate(issue, profile?.email),
+    update: (issue) => unseenUpdate(issue, profile?.email),
     lightCard,
     showProject,
     showDates,
