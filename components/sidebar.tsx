@@ -21,6 +21,7 @@ import {
   FolderKanban,
   Database,
   GripVertical,
+  BarChart3,
 } from "lucide-react";
 import {
   DndContext,
@@ -79,7 +80,10 @@ const developerNavItems = [
 // Absolute, unlike the other roles' items: admins reach these from inside a
 // customer's /{slug} pages too, where a relative href would resolve under
 // the slug.
-const adminNavItems = [{ href: "/admin/users", label: "Users", icon: Shield }];
+const adminNavItems = [
+  { href: "/admin/users", label: "Users", icon: Shield },
+  { href: "/admin/insights", label: "Insights", icon: BarChart3 },
+];
 
 // Customer pages an admin sees for the initiative picked in the dropdown
 // (Chat included — it's /{slug}/chat for every role).
