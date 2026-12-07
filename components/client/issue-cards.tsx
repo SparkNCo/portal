@@ -255,14 +255,7 @@ export function IssueCard({
           >
             {getIssueCode(issue.branchName)}
           </span>
-          {/* A status change is a plain dot: smaller than the envelope's circle. */}
-          <UpdateBadge
-            update={update}
-            title={issue.title}
-            onOpen={onOpen}
-            className={cn("shrink-0", update === "status" ? "h-2.5 w-2.5" : "h-4 w-4")}
-            iconClassName="h-2.5 w-2.5"
-          />
+          <UpdateBadge update={update} title={issue.title} onOpen={onOpen} className="h-4 w-4 shrink-0" iconClassName="h-2.5 w-2.5" />
           {showProject && issue.project?.name && (
             <span
               className={cn(
