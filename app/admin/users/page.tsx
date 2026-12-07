@@ -550,7 +550,7 @@ export default function AdminUsersPage() {
                           <div
                             // External developers look the same as Spark & Co's;
                             // the "External developers" heading above sets them apart.
-                            className="rounded-lg border border-transparent bg-surface hover:bg-surface-raised text-foreground transition-all group"
+                            className="rounded-lg border border-border bg-card/90 hover:bg-card text-card-foreground transition-all group dark:border-transparent dark:bg-surface dark:hover:bg-surface-raised dark:[--card-foreground:var(--foreground)]"
                           >
                             <div className="flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-center sm:justify-between">
                               <div className="flex items-center gap-3 min-w-0">
@@ -577,7 +577,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setViewingProfileUser(u)}
                                     >
                                       <Eye className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
@@ -588,7 +588,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setViewingHoursUser(u)}
                                       title="Submitted hours"
                                       aria-label={`Submitted hours of ${u.userName || u.email}`}
@@ -601,7 +601,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setEditingClientUser(u)}
                                     >
                                       <Eye className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
@@ -612,7 +612,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setViewingStakeholderUser(u)}
                                     >
                                       <Eye className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
@@ -624,7 +624,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setAssigningUser(u)}
                                     >
                                       <UserCheck className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
@@ -642,7 +642,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="icon"
-                                      className="h-8 w-9 sm:w-8 group/icon hover:bg-foreground/5 hover:text-primary focus-visible:ring-0 focus-visible:ring-offset-0"
+                                      className="h-8 w-9 sm:w-8 group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary focus-visible:ring-0 focus-visible:ring-offset-0"
                                       title="Resend account email"
                                       aria-label="Resend account email"
                                       disabled={
@@ -692,7 +692,7 @@ export default function AdminUsersPage() {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-9 sm:w-8 group/icon hover:bg-foreground/5 hover:text-primary"
+                                    className="h-8 w-9 sm:w-8 group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
                                     title={isExpanded ? "Hide assignments" : "Show assignments"}
                                     aria-label={isExpanded ? "Hide assignments" : "Show assignments"}
                                     onClick={() =>
@@ -766,7 +766,7 @@ export default function AdminUsersPage() {
                               : userAssignments.map((a: any) => (
                                   <div
                                     key={a.id}
-                                    className="flex items-center justify-between rounded-lg border border-transparent bg-surface hover:bg-surface-raised transition-colors cursor-pointer px-3 py-2 text-sm"
+                                    className="flex items-center justify-between rounded-lg border border-border bg-card/90 hover:bg-card transition-colors cursor-pointer px-3 py-2 text-sm dark:border-transparent dark:bg-surface dark:hover:bg-surface-raised dark:[--card-foreground:var(--foreground)]"
                                   >
                                     <div className="flex items-center gap-3 min-w-0">
                                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-primary">

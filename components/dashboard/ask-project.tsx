@@ -532,7 +532,7 @@ export function AskProject({
   return (
     <div className="space-y-4">
       {conversation}
-      <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+      <Card className="bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
         <CardHeader className="pb-3">
           <CardTitle level={2} className="body font-semibold flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
