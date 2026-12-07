@@ -168,6 +168,18 @@ function sortByFixedOrder<T extends string>(items: T[], order: string[]): T[] {
   });
 }
 
+// Under the timeline: what each color means. The flex gap spaces each dot
+// and its label.
+const LEGEND: { label: string; dot: string }[] = [
+  { label: "Project has tickets", dot: "bg-neutral-500" },
+  { label: "Completed", dot: "bg-success" },
+  { label: "In Progress", dot: "bg-[#fb923c]/50" },
+  { label: "Next", dot: "bg-[#2dd4bf]/50" },
+  { label: "Planned", dot: "bg-[#60a5fa]/50" },
+  { label: "Unstarted", dot: "bg-[#fde047]/50" },
+  { label: "Overdue", dot: "bg-destructive/50" },
+];
+
 export function RoadmapTimeline({
   projectMilestones = [],
   allProjectNames = [],
@@ -590,34 +602,12 @@ export function RoadmapTimeline({
                 })}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-4 pt-3 border-t border-border smalltext text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-neutral-500" />
-                    Project has tickets
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-success" />
-                    Completed
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#fb923c]/50" />
-                    In Progress
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#2dd4bf]/50" />
-                    Next
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#60a5fa]/50" />
-                    Planned
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#fde047]/50" />
-                    Unstarted
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-destructive/50" />
-                    Overdue
-                  </span>
+                  {LEGEND.map(({ label, dot }) => (
+                    <span key={label} className="flex items-center gap-1.5">
+                      <span className={`h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />
+                      <span>{label}</span>
+                    </span>
+                  ))}
                 </div>
               </>
             )}

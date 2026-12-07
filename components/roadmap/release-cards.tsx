@@ -206,8 +206,9 @@ export function ReleaseCards({
           </div>
         )}
         {query.isError && (
+          // The flex gap spaces the message and the button.
           <p role="alert" className="flex flex-wrap items-center gap-x-2 smalltext text-red-400">
-            Couldn&apos;t load the releases.
+            <span>Couldn&apos;t load the releases.</span>
             <button type="button" onClick={() => void query.refetch()} className="font-medium text-primary hover:underline">
               Try again
             </button>

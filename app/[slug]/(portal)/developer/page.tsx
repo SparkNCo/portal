@@ -5,7 +5,6 @@ import { QuickLinks } from "@/components/developer/quick-links";
 import { ToolShortcuts } from "@/components/developer/tool-shortcuts";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import { PriorityTasks } from "@/components/client/priority-tasks";
-import { CreateIssue } from "@/components/shared/create-issue";
 import { PolicyApprovalModal } from "@/components/ui/PolicyApprovalModal";
 import { LogHoursModal } from "@/components/developer/log-hours-modal";
 import { MyHoursModal } from "@/components/developer/my-hours-modal";
@@ -36,6 +35,118 @@ function capitalize(value: string) {
 }
 
 const NO_CYCLE_LABEL = "No cycle";
+const PRIORITY_ORDER = ["Urgent", "High", "Medium", "Low", "No priority"];
+
+// "Cycle N", or "No cycle" when the ticket isn't in one.
+const cycleOf = (i: any): string => (i.cycle?.number != null ? `Cycle ${i.cycle.number}` : NO_CYCLE_LABEL);
+
+// The list with `value` added, or taken out if it was there (filter chips).
+const toggled = (list: string[], value: string) =>
+  list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+
+// Newest cycle first; "No cycle" last.
+function byCycleNewestFirst(a: string, b: string): number {
+  if (a === NO_CYCLE_LABEL) return 1;
+  if (b === NO_CYCLE_LABEL) return -1;
+  return Number(b.replace(/\D/g, "")) - Number(a.replace(/\D/g, ""));
+}
+
+// The tickets matching the picked statuses, cycles and priorities (nothing
+// picked in one of them: no filter there).
+function filterTickets(
+  issues: any[],
+  picked: { statuses: string[]; cycles: string[]; priorities: string[] },
+): any[] {
+  return issues.filter(
+    (i: any) =>
+      (picked.statuses.length === 0 || picked.statuses.includes(i?.state?.name)) &&
+      (picked.cycles.length === 0 || picked.cycles.includes(cycleOf(i))) &&
+      (picked.priorities.length === 0 || picked.priorities.includes(i.priorityLabel)),
+  );
+}
+
+// By priority (Urgent first), or last updated first (the default).
+function sortTickets(issues: any[], sortBy: "updated" | "priority"): any[] {
+  if (sortBy === "priority") {
+    return [...issues].sort(
+      (a: any, b: any) => PRIORITY_ORDER.indexOf(a.priorityLabel) - PRIORITY_ORDER.indexOf(b.priorityLabel),
+    );
+  }
+  return [...issues].sort(
+    (a: any, b: any) => new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
+  );
+}
+
+// Down to the tickets for a release or a cycle. Not for a whole project: that
+// click also opens its releases, which would go off screen.
+function scrollsToTickets(selection: CycleSelection | null): boolean {
+  return !!(selection?.milestoneId || selection?.cycleKey || selection?.milestoneIds?.length);
+}
+
+// A release card picked: its milestones, whatever the project.
+function releaseSelection(milestoneIds: string[]): CycleSelection {
+  return { projectName: "", projectId: null, milestoneName: null, milestoneId: null, cycleKey: null, milestoneIds };
+}
+
+// Nothing to list because of the roadmap, not of the other filters.
+function roadmapEmptyState(label: string | undefined, failed: boolean, count: number): React.ReactNode {
+  if (label === undefined) return undefined;
+  if (failed) {
+    return <p className="smalltext text-destructive p-2">Couldn&apos;t load the tickets of {label}.</p>;
+  }
+  if (count === 0) {
+    return <p className="smalltext text-muted-foreground italic p-2">No open tickets in {label}.</p>;
+  }
+  return undefined;
+}
+
+// The ticket list's header buttons: Refresh, and the roadmap pick (if any),
+// which drops it — also the way to drop it with the roadmap minimized.
+function TicketListActions({
+  refreshing,
+  loading,
+  onRefresh,
+  roadmapLabel,
+  onClearRoadmap,
+}: Readonly<{
+  refreshing: boolean;
+  loading: boolean;
+  onRefresh: () => void;
+  roadmapLabel?: string;
+  onClearRoadmap: () => void;
+}>) {
+  return (
+    <>
+      {/* Fetches the tickets again from Linear; the list stays on screen
+          while it does. */}
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 smalltext gap-1.5"
+        onClick={onRefresh}
+        disabled={refreshing}
+        title="Refresh tickets"
+        aria-label="Refresh tickets"
+      >
+        <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+        <span className="hidden sm:inline">{refreshing && !loading ? "Refreshing…" : "Refresh"}</span>
+      </Button>
+      {roadmapLabel && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 min-w-0 max-w-full smalltext gap-1.5 border-primary/40 text-primary"
+          onClick={onClearRoadmap}
+          title={`Roadmap: ${roadmapLabel}. Click to show every ticket`}
+          aria-label={`Clear roadmap filter: ${roadmapLabel}`}
+        >
+          <span className="truncate">{roadmapLabel}</span>
+          <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </Button>
+      )}
+    </>
+  );
+}
 
 // Reads a ticket link's params (useIssueDeepLink), which needs a Suspense
 // boundary around it.
@@ -126,9 +237,6 @@ function DeveloperDashboardContent() {
     .filter((i: any) => !isClosedIssue(i));
 
   const availableStatuses = [...new Set(allIssues.map((i: any) => i?.state?.name).filter(Boolean))] as string[];
-  // "Cycle N" labels of the cycles the listed tickets are in, newest first,
-  // plus "No cycle" when some ticket isn't in one.
-  const cycleOf = (i: any): string => (i.cycle?.number != null ? `Cycle ${i.cycle.number}` : NO_CYCLE_LABEL);
   const availablePriorities = [
     ...new Set(allIssues.map((i: any) => i.priorityLabel).filter(Boolean)),
   ] as string[];
@@ -158,9 +266,7 @@ function DeveloperDashboardContent() {
     releaseNumber?: string,
   ) => {
     setRoadmapPick(selection ? { initiative, selection, label, releaseNumber } : null);
-    // Down to the tickets for a release or a cycle. Not for a whole project:
-    // that click also opens its releases, which would go off screen.
-    if (ticketsRef.current && (selection?.milestoneId || selection?.cycleKey || selection?.milestoneIds?.length)) {
+    if (ticketsRef.current && scrollsToTickets(selection)) {
       stopScrollRef.current?.();
       // 80px: under the sticky header.
       stopScrollRef.current = smoothScrollTo(ticketsRef.current, 80);
@@ -178,25 +284,9 @@ function DeveloperDashboardContent() {
         .map((i) => initiativeIssueById.get(i.id) ?? { ...i, _project: selectedProject })
     : initiativeIssues;
 
-  const PRIORITY_ORDER = ["Urgent", "High", "Medium", "Low", "No priority"];
-
-  const statusFiltered = selectedStatuses.length > 0
-    ? projectIssues.filter((i: any) => selectedStatuses.includes(i?.state?.name))
-    : projectIssues;
-
-  const availableCycles = [...new Set(projectIssues.map(cycleOf))].sort((a, b) => {
-    if (a === NO_CYCLE_LABEL) return 1;
-    if (b === NO_CYCLE_LABEL) return -1;
-    return Number(b.replace(/\D/g, "")) - Number(a.replace(/\D/g, ""));
-  });
-
-  const cycleFiltered = selectedCycles.length > 0
-    ? statusFiltered.filter((i: any) => selectedCycles.includes(cycleOf(i)))
-    : statusFiltered;
-
-  const priorityFiltered = selectedPriorities.length > 0
-    ? cycleFiltered.filter((i: any) => selectedPriorities.includes(i.priorityLabel))
-    : cycleFiltered;
+  // "Cycle N" labels of the cycles the listed tickets are in, newest first,
+  // plus "No cycle" when some ticket isn't in one.
+  const availableCycles = [...new Set(projectIssues.map(cycleOf))].sort(byCycleNewestFirst);
 
   // A ticket link (?ticket=SPA-123&tab=…): developers have no Monitor, so a
   // copied link sends them here (see issueShareUrl). Opened from the list
@@ -205,24 +295,10 @@ function DeveloperDashboardContent() {
   // "View all" kept per user (portal.user_layout).
   const showAll = usePanelShowAll("developer", "developer_tasks");
 
-  // Nothing to list because of the roadmap, not of the other filters.
-  let roadmapEmptyState: React.ReactNode;
-  if (roadmapFilter && roadmapIssues.query.isError) {
-    roadmapEmptyState = (
-      <p className="smalltext text-destructive p-2">Couldn't load the tickets of {roadmapFilter.label}.</p>
-    );
-  } else if (roadmapFilter && projectIssues.length === 0) {
-    roadmapEmptyState = (
-      <p className="smalltext text-muted-foreground italic p-2">No open tickets in {roadmapFilter.label}.</p>
-    );
-  }
-
-  const visibleIssues = [...priorityFiltered].sort((a: any, b: any) => {
-    if (sortBy === "priority")
-      return PRIORITY_ORDER.indexOf(a.priorityLabel) - PRIORITY_ORDER.indexOf(b.priorityLabel);
-    // default: last updated
-    return new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime();
-  });
+  const visibleIssues = sortTickets(
+    filterTickets(projectIssues, { statuses: selectedStatuses, cycles: selectedCycles, priorities: selectedPriorities }),
+    sortBy,
+  );
 
   // Not in the list on screen (filtered out, closed, another assignee…):
   // fetched by number for the initiative on screen.
@@ -234,28 +310,30 @@ function DeveloperDashboardContent() {
     onUnavailable: clearDeepLink,
   });
 
+  // The list's Refresh: the tickets, and the roadmap pick's too.
+  const refreshTickets = () => {
+    void refetchIssues();
+    if (roadmapFilter) {
+      void roadmapIssues.query.refetch();
+    }
+  };
+
+  // Log Hours / My Hours need who's logging.
+  const hoursUser = profile?.id && profile?.email ? { id: profile.id, email: profile.email } : null;
+
   const filterState = {
     selectedStatuses,
     onlyActive: false,
     availableStatuses,
     hasCycles: false,
-    onToggleStatus: (s: string) =>
-      setSelectedStatuses((prev) =>
-        prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
-      ),
+    onToggleStatus: (s: string) => setSelectedStatuses((prev) => toggled(prev, s)),
     onToggleActive: () => {},
     selectedCycles,
     availableCycles,
-    onToggleCycle: (c: string) =>
-      setSelectedCycles((prev) =>
-        prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-      ),
+    onToggleCycle: (c: string) => setSelectedCycles((prev) => toggled(prev, c)),
     selectedPriorities,
     availablePriorities,
-    onTogglePriority: (p: string) =>
-      setSelectedPriorities((prev) =>
-        prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p],
-      ),
+    onTogglePriority: (p: string) => setSelectedPriorities((prev) => toggled(prev, p)),
     onClearFilters: () => {
       setSelectedStatuses([]);
       setSelectedCycles([]);
@@ -311,21 +389,9 @@ function DeveloperDashboardContent() {
               slug={selectedProject}
               selectedNumber={roadmapFilter?.releaseNumber ?? null}
               onSelect={(release) =>
-                pickOnRoadmap(
-                  selectedProject,
-                  release
-                    ? {
-                        projectName: "",
-                        projectId: null,
-                        milestoneName: null,
-                        milestoneId: null,
-                        cycleKey: null,
-                        milestoneIds: release.milestoneIds,
-                      }
-                    : null,
-                  release ? `Release ${release.number}` : "",
-                  release?.number,
-                )
+                release
+                  ? pickOnRoadmap(selectedProject, releaseSelection(release.milestoneIds), `Release ${release.number}`, release.number)
+                  : pickOnRoadmap(selectedProject, null, "")
               }
             />
           </div>
@@ -357,7 +423,7 @@ function DeveloperDashboardContent() {
           ) : (
             <PriorityTasks
               loading={issuesLoading || (!!roadmapFilter && roadmapIssues.loading)}
-              emptyState={roadmapEmptyState}
+              emptyState={roadmapEmptyState(roadmapFilter?.label, roadmapIssues.query.isError, projectIssues.length)}
               issuesData={visibleIssues}
               filterState={filterState}
               onOpenChat={() => {}}
@@ -373,41 +439,13 @@ function DeveloperDashboardContent() {
               expanded={showAll.expanded}
               onExpandedChange={showAll.set}
               headerAction={
-                <>
-                {/* Fetches the tickets again from Linear; the list stays on
-                    screen while it does. */}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 smalltext gap-1.5"
-                  onClick={() => {
-                    void refetchIssues();
-                    if (roadmapFilter) {
-                      void roadmapIssues.query.refetch();
-                    }
-                  }}
-                  disabled={issuesFetching}
-                  title="Refresh tickets"
-                  aria-label="Refresh tickets"
-                >
-                  <RefreshCw className={`h-3 w-3 ${issuesFetching ? "animate-spin" : ""}`} aria-hidden="true" />
-                  <span className="hidden sm:inline">{issuesFetching && !issuesLoading ? "Refreshing…" : "Refresh"}</span>
-                </Button>
-                {/* Also the way to drop it with the roadmap minimized. */}
-                {roadmapFilter && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 min-w-0 max-w-full smalltext gap-1.5 border-primary/40 text-primary"
-                    onClick={() => setRoadmapPick(null)}
-                    title={`Roadmap: ${roadmapFilter.label}. Click to show every ticket`}
-                    aria-label={`Clear roadmap filter: ${roadmapFilter.label}`}
-                  >
-                    <span className="truncate">{roadmapFilter.label}</span>
-                    <X className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  </Button>
-                )}
-                </>
+                <TicketListActions
+                  refreshing={issuesFetching}
+                  loading={issuesLoading}
+                  onRefresh={refreshTickets}
+                  roadmapLabel={roadmapFilter?.label}
+                  onClearRoadmap={() => setRoadmapPick(null)}
+                />
               }
             />
           )}
@@ -420,12 +458,6 @@ function DeveloperDashboardContent() {
             <AskProject key={selectedProject} slug={selectedProject} />
           </div>
         )}
-
-        {/* <CreateIssue
-          slug={projects[0]?.clientName ?? ""}
-          projectId=""
-          profile={profile}
-        /> */}
       </div>
 
       {deepLinkFallback && (
@@ -438,25 +470,25 @@ function DeveloperDashboardContent() {
       )}
 
 
-      {showLogHours && profile?.id && profile?.email && (
+      {showLogHours && hoursUser && (
         <LogHoursModal
           projects={projects}
           issues={allIssues}
-          developerId={profile.id}
-          developerEmail={profile.email}
+          developerId={hoursUser.id}
+          developerEmail={hoursUser.email}
           onClose={() => setShowLogHours(false)}
           onChanged={() =>
-            queryClient.invalidateQueries({ queryKey: ["hours-logged", profile.id] })
+            queryClient.invalidateQueries({ queryKey: ["hours-logged", hoursUser.id] })
           }
         />
       )}
 
-      {showMyHours && profile?.id && profile?.email && (
+      {showMyHours && hoursUser && (
         <MyHoursModal
           projects={projects}
           issues={allIssues}
-          developerId={profile.id}
-          developerEmail={profile.email}
+          developerId={hoursUser.id}
+          developerEmail={hoursUser.email}
           onClose={() => setShowMyHours(false)}
         />
       )}

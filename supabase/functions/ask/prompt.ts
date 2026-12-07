@@ -166,19 +166,29 @@ export function productionEstimate(row: TicketRow, releases: Map<string, Release
   const release = number ? `Release ${number}` : null;
   const releaseDate = number ? (releases.get(number)?.targetDate ?? day(row.milestone?.targetDate)) : null;
   if (release && releaseDate) {
-    if (releaseDate >= today) {
-      return row.closed
-        ? `${longDay(releaseDate)} (${release}; the work is finished, it goes out with that release)`
-        : `${longDay(releaseDate)} (${release})`;
-    }
-    return row.closed
-      ? `finished, in ${release}, planned for ${longDay(releaseDate)} (already past)`
-      : `late: ${release} was planned for ${longDay(releaseDate)} and this is still open; no new date`;
+    return datedReleaseEstimate(release, releaseDate, row.closed, today);
   }
   const inRelease = release ? `; in ${release}, which has no date` : "";
   if (row.closed) {
     return `finished, no release date${inRelease}`;
   }
+  return openTicketEstimate(row, today, inRelease);
+}
+
+// In a release with a date: that date, or late if it's past and still open.
+function datedReleaseEstimate(release: string, releaseDate: string, closed: boolean, today: string): string {
+  if (releaseDate >= today) {
+    return closed
+      ? `${longDay(releaseDate)} (${release}; the work is finished, it goes out with that release)`
+      : `${longDay(releaseDate)} (${release})`;
+  }
+  return closed
+    ? `finished, in ${release}, planned for ${longDay(releaseDate)} (already past)`
+    : `late: ${release} was planned for ${longDay(releaseDate)} and this is still open; no new date`;
+}
+
+// Open, with no release date: its due date, else the end of its cycle.
+function openTicketEstimate(row: TicketRow, today: string, inRelease: string): string {
   const due = day(row.dueDate);
   if (due) {
     return due >= today
@@ -360,10 +370,28 @@ Answer in English.`;
 // any of the usual spellings), and the [n] markers in it: the page shows the
 // sources below the answer, so they'd only repeat. The answer's own text
 // is left as it is.
-const SOURCES_LINE_RE = /\n*[ \t]*\(?sources?[ \t]*:?[ \t]*(?:\[\d+\][ \t,;&and]*)+\)?\.?[ \t]*$/i;
+// Found by its last "source", then what follows is checked with plain
+// character classes, no nested repeats: no backtracking, however long the
+// answer (Sonar). After "Source(s):" only [n] markers and what goes between
+// them (spaces, commas, "and", a closing parenthesis, a final period).
+const SOURCES_LABEL_RE = /^\(?sources?[ \t]*:?/i;
+const MARKERS_ONLY_RE = /^[ \t\d[\],;&and().]*$/i;
+const MARKER_RE = /\[\d+\]/;
 
 export function withoutSourcesLine(answer: string): string {
-  return answer.replace(SOURCES_LINE_RE, "").trim();
+  const text = answer.trimEnd();
+  const at = text.toLowerCase().lastIndexOf("source");
+  // Not part of a longer word ("resources").
+  if (at === -1 || /[a-z]/i.test(text[at - 1] ?? "")) {
+    return answer.trim();
+  }
+  const start = text[at - 1] === "(" ? at - 1 : at;
+  const tail = text.slice(start);
+  const label = SOURCES_LABEL_RE.exec(tail);
+  const markers = label ? tail.slice(label[0].length) : "";
+  return label && MARKERS_ONLY_RE.test(markers) && MARKER_RE.test(markers)
+    ? text.slice(0, start).trim()
+    : answer.trim();
 }
 
 // Bold is what the page shows in orange. Values the AI left unbolded get it
