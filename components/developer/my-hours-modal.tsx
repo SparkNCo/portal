@@ -395,7 +395,7 @@ export function MyHoursModal({
                           setDateFrom(e.target.value);
                           setSelectedDay(null);
                         }}
-                        className="smalltext bg-secondary border-0 pr-8 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-0"
+                        className="smalltext bg-secondary border-0 pr-8 [&::-webkit-calendar-picker-indicator]:opacity-0"
                         aria-label="Start date"
                       />
                       <Calendar className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary" />
@@ -409,7 +409,7 @@ export function MyHoursModal({
                           setDateTo(e.target.value);
                           setSelectedDay(null);
                         }}
-                        className="smalltext bg-secondary border-0 pr-8 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-0"
+                        className="smalltext bg-secondary border-0 pr-8 [&::-webkit-calendar-picker-indicator]:opacity-0"
                         aria-label="End date"
                       />
                       <Calendar className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary" />

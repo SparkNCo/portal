@@ -104,7 +104,7 @@ export function ProjectCycleBars({
                     className={cn(
                       "h-5 rounded-md transition-colors",
                       PROJECT_BAR_WIDTH,
-                      bucket.isActive ? "bg-neutral-400 group-hover/bar:bg-neutral-300" : "bg-neutral-600 group-hover/bar:bg-neutral-500",
+                      bucket.isActive ? "bg-card/90" : "bg-card/50",
                       isSelected && "ring-2 ring-primary",
                     )}
                   />

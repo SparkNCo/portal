@@ -145,12 +145,12 @@ export function CycleBarChart({
               <BarChart data={chartData} barGap={4}>
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11, fill: "oklch(0.6 0 0)" }}
+                  tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: "oklch(0.6 0 0)" }}
+                  tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
                   axisLine={false}
                   tickLine={false}
                   width={30}
@@ -161,12 +161,12 @@ export function CycleBarChart({
                   // gray (#242424), not Recharts' default light gray.
                   cursor={{ fill: "hsl(var(--surface-raised))" }}
                   contentStyle={{
-                    backgroundColor: "oklch(0.13 0 0)",
-                    border: "1px solid oklch(0.22 0 0)",
+                    backgroundColor: "var(--chart-tooltip-bg)",
+                    border: "1px solid var(--chart-tooltip-border)",
                     borderRadius: "6px",
                     fontSize: "12px",
                   }}
-                  labelStyle={{ color: "oklch(0.95 0 0)" }}
+                  labelStyle={{ color: "var(--chart-tooltip-label)" }}
                 />
                 {/* Recharts doesn't reliably keep the legend in Bar
                     declaration order once each Bar has its own <Cell>
@@ -313,7 +313,7 @@ export function CycleHistoryChart({
             <div className="h-72">
               <ResponsiveContainer width="100%" height={288}>
                 <LineChart data={lineChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.22 0 0)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                   <XAxis
                     dataKey="index"
                     label={{
@@ -321,14 +321,14 @@ export function CycleHistoryChart({
                       position: "insideBottomRight",
                       offset: -8,
                       fontSize: 11,
-                      fill: "oklch(0.6 0 0)",
+                      fill: "var(--chart-axis)",
                     }}
-                    tick={{ fontSize: 11, fill: "oklch(0.6 0 0)" }}
+                    tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: "oklch(0.6 0 0)" }}
+                    tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
                     axisLine={false}
                     tickLine={false}
                     width={30}
@@ -336,12 +336,12 @@ export function CycleHistoryChart({
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "oklch(0.13 0 0)",
-                      border: "1px solid oklch(0.22 0 0)",
+                      backgroundColor: "var(--chart-tooltip-bg)",
+                      border: "1px solid var(--chart-tooltip-border)",
                       borderRadius: "6px",
                       fontSize: "12px",
                     }}
-                    labelStyle={{ color: "oklch(0.95 0 0)" }}
+                    labelStyle={{ color: "var(--chart-tooltip-label)" }}
                     labelFormatter={(v, payload) => {
                       const date = payload?.[0]?.payload?._date;
                       return date ? `Day ${v} · ${date}` : `Day ${v}`;
