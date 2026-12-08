@@ -44,6 +44,8 @@ import { supabase } from "@/lib/supabase-client";
 import { useUser } from "context/UserContext";
 import { useSidebar } from "@/lib/sidebar-context";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ConnectedAppsButton } from "@/components/connected-apps";
+import { showConnectedApps } from "@/lib/mcp";
 import { useSelectedProject } from "@/lib/selected-project-context";
 import { developerProjectNames, pickDeveloperProject, routeSlugFor } from "@/lib/developer-routes";
 import {
@@ -592,6 +594,9 @@ export function Sidebar() {
             </p>
           </div>
         </div>
+
+        {/* SPA-622: customers and stakeholders, where MCP is offered. */}
+        {showConnectedApps(profile?.role) && <ConnectedAppsButton />}
 
         <ThemeToggle />
 

@@ -130,7 +130,8 @@ export function decideAccess(
   }
 
   const initiatives = loaded.profile.initiatives;
-  if (initiatives.length === 0) {
+  const [first] = initiatives;
+  if (!first) {
     throw new AuthorizeError(
       "not_set_up",
       403,
@@ -145,7 +146,7 @@ export function decideAccess(
     email: loaded.email,
     role: role as AllowedRole,
     initiatives,
-    defaultInitiative: initiatives[0],
+    defaultInitiative: first,
   };
 
   if (options.customer == null || options.customer.trim() === "") {
