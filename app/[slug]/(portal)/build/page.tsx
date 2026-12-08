@@ -1,7 +1,6 @@
 "use client";
 
 import { Header } from "@/components/headerDashboard";
-import { MarkAllSeenButton } from "@/components/client/mark-all-seen-button";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { TicketRequestForms } from "@/components/build/ticket-request-forms";
 import { SuggestedFeaturesRow } from "@/components/build/suggested-features-row";
@@ -99,9 +98,6 @@ function BuildPageContent() {
   });
 
   const allIssues: any[] = issuesData ?? [];
-  // Every ticket on the page, for "Mark all as seen".
-  const pageIssues: any[] = [...allIssues, ...(approvedData ?? []), ...(doneData ?? []), ...(everyIssueData ?? [])];
-
   // Open bugs: by priority, oldest first within the same one.
   const bugIssues = (everyIssueData ?? [])
     .filter((i: any) => deriveIssueKind(i.labels?.nodes) === "bug" && !isClosedIssue(i))
@@ -230,7 +226,6 @@ function BuildPageContent() {
         title="Build"
         subtitle="Guide new features"
         subtitleClassName="smalltext"
-        actions={<MarkAllSeenButton issues={pageIssues} />}
       />
 
       <div className="p-4 md:p-6 space-y-6">
