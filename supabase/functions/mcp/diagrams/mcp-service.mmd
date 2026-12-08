@@ -1,0 +1,35 @@
+%% The portal's MCP server (supabase/functions/mcp): one POST, one exchange.
+graph TD
+    A[MCP client POSTs to /functions/v1/mcp] --> B{Supabase gateway: valid JWT?}
+    B -->|No| B1[401 from the gateway]
+    B -->|Yes| C{POST with a JSON body?}
+    C -->|Not POST| C1[405 JSON-RPC error]
+    C -->|Not JSON| C2[400 JSON-RPC parse error]
+    C -->|Yes| D[resolveCaller: bearer token to portal user, or null]
+    D --> E[New McpServer + stateless transport, every tool in TOOLS registered]
+    E --> F{JSON-RPC method}
+    F -->|initialize / tools/list| G[SDK answers: server info / the tools and their input schemas]
+    F -->|tools/call| H{Arguments match the tool's Zod schema?}
+    H -->|No| H1[SDK answers an invalid-arguments error]
+    H -->|Yes| I{Tool needs a caller, and there's none?}
+    I -->|Yes| I1[isError: unauthenticated]
+    I -->|No| J[Handler runs]
+    J -->|Returns| K[Result as JSON text + structuredContent]
+    J -->|Throws ToolError| L[isError: its code and message]
+    J -->|Throws anything else| M[Logged; isError: internal]
+    G --> N[JSON response, logged with method, caller, status, time]
+    H1 --> N
+    I1 --> N
+    K --> N
+    L --> N
+    M --> N
+
+    style A fill:#e1f5ff
+    style N fill:#d4edda
+    style B1 fill:#f8d7da
+    style C1 fill:#f8d7da
+    style C2 fill:#f8d7da
+    style H1 fill:#f8d7da
+    style I1 fill:#f8d7da
+    style L fill:#f8d7da
+    style M fill:#f8d7da
