@@ -12,11 +12,15 @@
 // (SPA-621, lib/authorize.ts); everyone else gets a readable 403. Each sees
 // only the tools their role may use (toolAccess.ts).
 //
+// Tool calls are rate limited per user (tools.ts) and each one, success or
+// failure, writes an audit row without its arguments (SPA-623, audit.ts).
+//
 // Tried locally on the Docker Supabase. See docs/MCP_FLOWS.md.
 import { McpServer } from "npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js";
 import { AuthorizeError, authorize } from "../lib/authorizeCaller.ts";
-import { registerTool, type ToolContext, type ToolDefinition } from "./tools.ts";
+import { type CallNote, registerTool, type ServerContext, type ToolDefinition } from "./tools.ts";
+import { toolCalls, writeAudit } from "./audit.ts";
 import { MCP_ROLES, toolsForRole } from "./toolAccess.ts";
 import { METADATA_PATH, protectedResourceMetadata, wwwAuthenticate } from "./oauth.ts";
 import { whoami } from "./handlers/whoami.ts";
@@ -51,7 +55,7 @@ const withCors = (res: Response) => {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 };
 
-function createServer(context: ToolContext) {
+function createServer(context: ServerContext) {
   const server = new McpServer({ name: "spark-portal", version: "0.1.0" });
   for (const tool of toolsForRole(TOOLS, context.caller.role)) registerTool(server, tool, context);
   return server;
@@ -84,7 +88,7 @@ Deno.serve(async (req) => {
 
   const started = Date.now();
   try {
-    let caller: ToolContext["caller"];
+    let caller: ServerContext["caller"];
     try {
       ({ caller } = await authorize(req, { roles: MCP_ROLES }));
     } catch (err) {
@@ -102,7 +106,8 @@ Deno.serve(async (req) => {
         { status: err.status, headers },
       );
     }
-    const server = createServer({ caller });
+    const notes = new Map<string | number, CallNote>();
+    const server = createServer({ caller, notes });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       // One JSON answer per request instead of an SSE stream.
@@ -111,12 +116,15 @@ Deno.serve(async (req) => {
     await server.connect(transport);
 
     const res = await transport.handleRequest(req, { parsedBody: body });
-    console.log("[mcp]", {
-      request: describe(body),
-      caller: caller.id,
-      status: res.status,
-      ms: Date.now() - started,
-    });
+    const ms = Date.now() - started;
+    console.log("[mcp]", { request: describe(body), caller: caller.id, status: res.status, ms });
+
+    const calls = toolCalls(body);
+    if (calls.length > 0) {
+      // The answer is one JSON body (enableJsonResponse); read a copy of it.
+      const answer = await res.clone().json().catch(() => null);
+      await writeAudit(req, caller.id, calls, answer, notes, ms);
+    }
     return withCors(res);
   } catch (err) {
     console.error("[mcp] request failed:", describe(body), err);
