@@ -3,13 +3,17 @@
 // stateless: every POST is a whole exchange, with a new server and transport,
 // so no session outlives a request.
 //
-// Nothing in docker/ was changed for it: the local Docker Supabase serves it
-// like any other function, and that's where it's tried locally. See
-// docs/MCP_FLOWS.md.
+// Every call needs a portal user's token; clients without one are sent to
+// sign in with OAuth (SPA-620, oauth.ts). So the gateway doesn't check JWTs
+// for this function (verify_jwt = false): its own 401 doesn't tell the
+// client where to sign in. The token is checked here instead.
+//
+// Tried locally on the Docker Supabase. See docs/MCP_FLOWS.md.
 import { McpServer } from "npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js";
 import { resolveCaller } from "../users/resolveCaller.ts";
 import { registerTool, type ToolContext, type ToolDefinition } from "./tools.ts";
+import { METADATA_PATH, protectedResourceMetadata, wwwAuthenticate } from "./oauth.ts";
 import { whoami } from "./handlers/whoami.ts";
 
 export { whoami };
@@ -23,8 +27,8 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Expose-Headers": "mcp-protocol-version",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Expose-Headers": "mcp-protocol-version, www-authenticate",
 };
 
 // Errors outside a tool (bad JSON, wrong method, a crash) as JSON-RPC errors,
@@ -56,6 +60,12 @@ const describe = (body: unknown) =>
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  // Where to sign in (oauth.ts). Public: clients read it before they have a
+  // token.
+  if (req.method === "GET" && new URL(req.url).pathname.endsWith(METADATA_PATH)) {
+    return Response.json(protectedResourceMetadata(), { headers: corsHeaders });
+  }
+
   // Stateless: nothing to stream to (GET) or close (DELETE) between requests.
   if (req.method !== "POST") return rpcError(405, -32000, "Method not allowed");
 
@@ -69,6 +79,16 @@ Deno.serve(async (req) => {
   const started = Date.now();
   try {
     const caller = await resolveCaller(req, "portal");
+    // No portal user behind the token (none, expired, or e.g. only the anon
+    // key): 401, which tells the client where to sign in.
+    if (!caller) {
+      const tokenSent = /^Bearer\s+\S/i.test(req.headers.get("Authorization") ?? "");
+      console.log("[mcp]", { request: describe(body), caller: null, status: 401, ms: Date.now() - started });
+      return Response.json(
+        { jsonrpc: "2.0", error: { code: -32001, message: "Sign in to the portal to use its tools" }, id: null },
+        { status: 401, headers: { ...corsHeaders, "WWW-Authenticate": wwwAuthenticate(tokenSent) } },
+      );
+    }
     const server = createServer({ caller });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

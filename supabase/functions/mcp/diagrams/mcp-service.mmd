@@ -1,18 +1,19 @@
 %% The portal's MCP server (supabase/functions/mcp): one POST, one exchange.
 graph TD
-    A[MCP client POSTs to /functions/v1/mcp] --> B{Supabase gateway: valid JWT?}
-    B -->|No| B1[401 from the gateway]
-    B -->|Yes| C{POST with a JSON body?}
+    A[MCP client calls /functions/v1/mcp] --> P{GET .well-known/oauth-protected-resource?}
+    P -->|Yes| P1[Protected resource metadata: where to sign in]
+    P -->|No| C{POST with a JSON body?}
     C -->|Not POST| C1[405 JSON-RPC error]
     C -->|Not JSON| C2[400 JSON-RPC parse error]
-    C -->|Yes| D[resolveCaller: bearer token to portal user, or null]
-    D --> E[New McpServer + stateless transport, every tool in TOOLS registered]
+    C -->|Yes| D{resolveCaller: bearer token is a portal user?}
+    D -->|No| B1[401 + WWW-Authenticate: sign in with OAuth, see mcp-oauth.mmd]
+    D -->|Yes| E[New McpServer + stateless transport, every tool in TOOLS registered]
     E --> F{JSON-RPC method}
     F -->|initialize / tools/list| G[SDK answers: server info / the tools and their input schemas]
     F -->|tools/call| H{Arguments match the tool's Zod schema?}
     H -->|No| H1[SDK answers an invalid-arguments error]
     H -->|Yes| I{Tool needs a caller, and there's none?}
-    I -->|Yes| I1[isError: unauthenticated]
+    I -->|Yes| I1[isError: unauthenticated, second check]
     I -->|No| J[Handler runs]
     J -->|Returns| K[Result as JSON text + structuredContent]
     J -->|Throws ToolError| L[isError: its code and message]
