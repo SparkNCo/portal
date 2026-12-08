@@ -23,12 +23,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const toInitiative = (row: any): Initiative | null =>
   row?.customer_id && row.clientName
-    ? {
-      customerId: row.customer_id,
-      name: row.clientName,
-      linearSlug: row.linear_slug || null,
-      mcpEnabled: row.mcp_enabled === true,
-    }
+    ? { customerId: row.customer_id, name: row.clientName, linearSlug: row.linear_slug || null }
     : null;
 
 async function customersById(ids: string[]): Promise<Map<string, Initiative>> {
@@ -36,7 +31,7 @@ async function customersById(ids: string[]): Promise<Map<string, Initiative>> {
   if (valid.length === 0) return new Map();
   const { data, error } = await supabase.schema(SCHEMA)
     .from("customers")
-    .select("customer_id, clientName, linear_slug, mcp_enabled")
+    .select("customer_id, clientName, linear_slug")
     .in("customer_id", valid);
   if (error) throw new Error(error.message);
   return new Map((data ?? []).map(toInitiative).filter(Boolean).map((i) => [i.customerId, i]));
