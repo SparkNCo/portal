@@ -14,7 +14,9 @@ graph TD
     F -->|initialize / tools/list| G[SDK answers: server info / the caller's tools and their input schemas]
     F -->|tools/call| H{Arguments match the tool's Zod schema?}
     H -->|No| H1[SDK answers an invalid-arguments error]
-    H -->|Yes| J[Handler runs, on the named initiative if it's the caller's, else their default]
+    H -->|Yes| Q{Under the user's rate limits? 30/min, 300/hour, Upstash}
+    Q -->|No| Q1[isError: rate_limited, try again in ...]
+    Q -->|Yes, or Redis down| J[Handler runs, on the named initiative if it's the caller's, else their default]
     J -->|Returns| K[Result as JSON text + structuredContent]
     J -->|Throws ToolError| L[isError: its code and message, e.g. forbidden for someone else's initiative]
     J -->|Throws anything else| M[Logged; isError: internal]
@@ -23,6 +25,8 @@ graph TD
     K --> N
     L --> N
     M --> N
+    Q1 --> N
+    N --> AU[Each tools/call: one portal.mcp_tool_calls row: user, initiative, app, tool, arguments hash, outcome, time]
 
     style A fill:#e1f5ff
     style N fill:#d4edda
@@ -33,3 +37,5 @@ graph TD
     style H1 fill:#f8d7da
     style L fill:#f8d7da
     style M fill:#f8d7da
+    style Q1 fill:#f8d7da
+    style AU fill:#fff3cd
