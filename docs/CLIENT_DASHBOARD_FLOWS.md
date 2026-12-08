@@ -68,7 +68,18 @@ The Dashboard's panels have an expand button (full width ↔ half), saved in `pi
 - Like on the Dashboard, the button only shows from the `md` breakpoint up, where the grid has two columns.
 - Optimistic like the menu order; a failed save goes back with a "Couldn't save the panel size" toast.
 
-The bottom of the sidebar always shows the user's email, their role, and a **Logout** button that calls `supabase.auth.signOut()` and redirects to `/`.
+The bottom of the sidebar always shows the user's email, a **Light mode / Dark mode** toggle (see "Light mode" below), and a **Logout** button that calls `supabase.auth.signOut()` and redirects to `/`.
+
+### Light mode (SPA-615)
+
+The portal is dark by default. **Light mode** in the sidebar (`components/theme-toggle.tsx`, under the email) switches every page to a light look, and the button then reads **Dark mode** to switch back.
+
+- **Saved per browser, not per user:** `next-themes` (`ThemeProvider` in `app/layout.tsx`, `defaultTheme="dark"`, themes `dark` / `light`) keeps the choice in `localStorage` and puts the `light` class on `<html>`. Another browser or device starts dark again.
+- **The OS / browser preference isn't followed** (`enableSystem={false}`); only the toggle changes it.
+- **Colors** (`app/globals.css`, `html.light`): the brand black and cream swap places (`#111111` ↔ `#f7f4f0`), and the neutrals built on them (muted, border, sidebar, the `--surface-*` depth layers, chart grid / axis / tooltip) invert with them. The primary orange, the chart series and destructive / warning / success stay the same.
+- **Form fields and menus are white** with dark text in light mode: inputs, textareas, select triggers and inline pickers take `FIELD_LIGHT_CLASSES`, dropdown lists `MENU_LIGHT_CLASSES` (`components/ui/field-classes.ts`, `[.light_&]:` Tailwind variants). New fields should use them too.
+- **Ticket cards** (`.light-card*` in `globals.css`) are built on the `--surface-*` tokens, so they follow the theme without changes.
+- The toggle only renders once mounted (the theme is only known in the browser), so the server's label can't differ from the client's.
 
 ---
 

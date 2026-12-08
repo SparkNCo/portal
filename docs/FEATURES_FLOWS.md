@@ -475,14 +475,14 @@ Shown as a non-blocking "Similar existing tickets" hint under the title field wh
 ### Frontend behavior
 
 1. Nothing happens until the typed title reaches `MIN_QUERY_LENGTH` (7 characters) — too little text isn't meaningful to embed.
-2. After a **1 second debounce** (`DEBOUNCE_MS`) with no further typing (title or description; a small loader in the title's input shows from typing until it's done), `GET /issues/similar?slug={slug}&q={title}&kind={bug|feature}` fires.
+2. After a **1 second debounce** (`DEBOUNCE_MS`) with no further typing (title or description; a small loader in the title's input shows from typing until it's done), `GET /issues/similar?slug={slug}&q={title}` fires.
 3. Results are filtered server-side (see "Similarity thresholds" below) — the frontend just renders whatever comes back, it no longer applies its own cutoff.
 4. Up to 3 matches render as one-line rows (fetching each match's full issue via `GET /issues/by-id` for its code and status). Clicking one opens the ticket's regular detail modal. With none: "No similar tickets found". If the search fails, answers something unexpected or takes over 10 seconds (`SEARCH_TIMEOUT_MS`): "Couldn't check for similar tickets. You can still submit." with **Try again**.
-5. `kind` scopes matches to the same panel — a Bug Report never surfaces a Feature Request as "similar" or vice versa.
+5. Bugs and features are searched together, whichever panel the hint is on (SPA-644), and so is the check on submit (`similar-tickets-warning.tsx`, see `BUILD_AND_BUGS_FLOWS.md`): clients often report a missing feature as a bug, or ask for a feature that should already have worked. Each row shows the match's kind (Bug / Feature) when it has one.
 
 ### Backend — `supabase/functions/issues/similar` (routed inside `issues/index.ts`)
 
-`handleGetSimilarIssues` (`supabase/functions/issues/updateIsste.ts`) resolves `slug` (clientName) to the customer's real `linear_slug` via `resolveLinearSlug("portal", slug)` (`supabase/functions/utils/slug.ts` — see "`clientName` vs `linear_slug`" in `PORTAL_DOCS.md` §1), then calls `queryTopIssueMatches(linearSlug, q, 6, kind)` (`supabase/functions/lib/vector.ts`) and keeps the 3 best that still exist: the stored copies learn of a deletion late, so the matches are checked against Linear or Jira first (`withoutDeletedTickets`, `supabase/functions/lib/similarTickets.ts`). Trashed ones also lose their stored copy; ones the ticket system doesn't return are only hidden. If that check fails or takes over 3 seconds, the matches are shown unchecked. A failed search answers `502`, not an empty list.
+`handleGetSimilarIssues` (`supabase/functions/issues/updateIsste.ts`) resolves `slug` (clientName) to the customer's real `linear_slug` via `resolveLinearSlug("portal", slug)` (`supabase/functions/utils/slug.ts` — see "`clientName` vs `linear_slug`" in `PORTAL_DOCS.md` §1), then calls `queryTopIssueMatches(linearSlug, q, 6)` (`supabase/functions/lib/vector.ts`) with no `kind`, so it searches bugs, features and unlabeled tickets alike, and keeps the 3 best that still exist: the stored copies learn of a deletion late, so the matches are checked against Linear or Jira first (`withoutDeletedTickets`, `supabase/functions/lib/similarTickets.ts`). Trashed ones also lose their stored copy; ones the ticket system doesn't return are only hidden. If that check fails or takes over 3 seconds, the matches are shown unchecked. A failed search answers `502`, not an empty list.
 
 ### Vector search (pgvector)
 
@@ -497,7 +497,7 @@ Embeddings are computed *inside the edge function* via Supabase's built-in `Supa
 - **Only changed chunks are re-embedded:** a chunk whose text is already stored keeps its vector, and chunks past the new end are removed.
 - **CPU budget:** a function call has ~2 s of CPU, about 1,000 words through gte-small, so one call embeds up to 800 words (`EMBED_WORDS_PER_CALL`). A long document or test is finished by later calls of the backfill; `documents.embeddings_complete` / `tests.embeddings_complete` say whether all its chunks are in.
 
-**Search:** one RPC, **`portal.match_embeddings`**, for every feature. It filters by source type (and optionally by issue `kind`, or issue titles only), scores each chunk with pgvector's `<=>` cosine distance (similarity = `1 - distance`), and returns **each object's best chunk**, best first, so one long document can't fill every result.
+**Search:** one RPC, **`portal.match_embeddings`**, for every feature. It filters by source type (and optionally by issue titles only, or by issue `kind`, which leaves out the other kind but keeps unlabeled issues; nothing passes a `kind` today), scores each chunk with pgvector's `<=>` cosine distance (similarity = `1 - distance`), and returns **each object's best chunk**, best first, so one long document can't fill every result.
 
 - It's declared `SET search_path = portal, public, pg_catalog` — the `vector` extension (and `<=>`) installs into `public`, so omitting it causes `operator does not exist: public.vector <=> public.vector` even though the column type itself resolves fine.
 - The namespace passed into `lib/vector.ts` is the customer's `linear_slug`; the RPC matches `project_slug` with `ilike` (stored casing is inconsistent). The client is always chosen here, in SQL.
