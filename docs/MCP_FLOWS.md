@@ -1,7 +1,7 @@
 # MCP server — Flows & How It Works
 
-> SPA-619. The portal's tools for MCP clients (Claude, Cursor, MCP Inspector…): one edge function that lists the tools and runs them as a portal user. Today it has one tool, `whoami`; the Portal Tools tickets add the rest.
-> Backend: `supabase/functions/mcp/`. Diagram: `supabase/functions/mcp/diagrams/mcp-service.mmd`.
+> SPA-619 (server), SPA-620 (sign-in with OAuth). The portal's tools for MCP clients (Claude, Cursor, MCP Inspector…): one edge function that lists the tools and runs them as a portal user, who connects the client by signing in to the portal and approving it. Today it has one tool, `whoami`; the Portal Tools tickets add the rest.
+> Backend: `supabase/functions/mcp/`. Consent page: `app/oauth/consent/page.tsx`. Diagrams: `supabase/functions/mcp/diagrams/`.
 
 ---
 
@@ -14,15 +14,35 @@ Another edge function, next to `users`, `issues` and the rest: same deploy, same
 
 ## Who it acts as
 
-`verify_jwt = true` (`supabase/functions/config.toml`), so the gateway turns away requests without a valid JWT. The function then resolves the bearer token to a portal user with `users/resolveCaller.ts` (id, email, role, customer), the same as `ask` and `query`.
+Every request needs a portal user's token. The function resolves it with `users/resolveCaller.ts` (id, email, role, customer), the same as `ask` and `query`. Without one (no token, an expired one, or only the anon key) it answers **401**, and the client is sent to sign in (below). Nothing reaches a tool without a user; `requiresCaller` in `tools.ts` is a second check.
 
-A token that isn't a signed-in user's (only the anon key) gets through the gateway but has no caller: tools answer `unauthenticated`. A tool that doesn't act for a user sets `requiresCaller: false`. How MCP clients get a user's token without copying it by hand (OAuth) is not part of this ticket.
+The client can do **exactly what that user can do in the portal**: the token is the user's own session, and Supabase's OAuth server has no narrower permissions to grant. The consent page says so.
+
+## Connecting a client: OAuth 2.1 (SPA-620)
+
+The user connects a client (Claude…) by signing in to the portal and approving it, instead of pasting a token. Supabase Auth's own **OAuth 2.1 server** does the OAuth part (client registration, codes with PKCE, tokens, refresh); the portal adds the consent page and tells clients where to go.
+
+1. The client calls the MCP URL without a token and gets **401** with `WWW-Authenticate: Bearer resource_metadata="…/functions/v1/mcp/.well-known/oauth-protected-resource"` (`mcp/oauth.ts`).
+2. That metadata (served by the function, public) names the authorization server: Supabase Auth, `<project URL>/auth/v1`. Its own metadata is at `/.well-known/oauth-authorization-server/auth/v1`.
+3. The client **registers itself** (dynamic client registration) and sends the user's browser to Auth's authorize endpoint.
+4. Auth sends them to the portal's **consent page**, `<site URL>/oauth/consent?authorization_id=…` (`app/oauth/consent/page.tsx`). Signed out, `AuthGate` takes them through the normal login and back (`lib/login-redirect.ts`).
+5. The page shows the app (name, site, logo), the signed-in user and role, and what it will be able to do, with **Approve** and **Deny** (`supabase.auth.oauth.approveAuthorization` / `denyAuthorization`):
+   - **Approve:** back to the client with a code, which it exchanges for an access token and a refresh token.
+   - **Deny:** back to the client with `error=access_denied`; no code, no token.
+6. The client calls MCP with the access token, and **refreshes** it with the refresh token when it expires, without the user.
+
+A client the user already approved isn't asked again: the page sends them straight back (`redirect_url` in the authorization details).
+
+**Scope `email`, not `openid`.** The 401 and the metadata tell clients to ask for `email` (`SCOPE` in `mcp/oauth.ts`); left to themselves they ask for everything Auth lists, `openid` included. With `openid` Auth also issues an OpenID ID token, which it only signs with an asymmetric key (RS256/ES256): a project still signing with the HS256 JWT secret (the local Docker stack; check the cloud's under Settings → JWT Keys) fails the token exchange with a 500, "HS256 is not supported for ID token signing", after the browser has already said "Authentication successful". The MCP server only needs the access token.
+
+**Why `verify_jwt = false`** (both `supabase/config.toml`, which the CLI deploys with, and `supabase/functions/config.toml`): the gateway's own 401 doesn't carry `WWW-Authenticate`, so a client would never learn where to sign in. The function checks the token itself (step 1).
 
 ## Answers and errors
 
 | Where it fails | Answer |
 |---|---|
-| Not `POST` | HTTP 405, JSON-RPC error `-32000` |
+| No portal user's token | HTTP 401, JSON-RPC error `-32001`, `WWW-Authenticate` with `resource_metadata` (plus `error="invalid_token"` when a token was sent) |
+| Not `POST` (other than the metadata) | HTTP 405, JSON-RPC error `-32000` |
 | Body isn't JSON | HTTP 400, JSON-RPC error `-32700` |
 | Crash outside a tool | HTTP 500, JSON-RPC error `-32603` |
 | Arguments don't match the tool's Zod schema | The SDK's invalid-arguments error |
@@ -42,23 +62,41 @@ A successful tool answers its result as JSON, both as text (for clients that onl
 
 Nothing in `tools.ts` or the transport changes.
 
-## Docker
+## Docker (local)
 
-Nothing in `docker/` was changed for MCP. The local Docker Supabase (`docker/supabase`, `LOCAL_SUPABASE.md`) serves it anyway, since its router (`functions-main`) serves every folder of `supabase/functions`, and that's where it's tried locally (below).
+The local Docker Supabase (`docker/supabase`, `LOCAL_SUPABASE.md`) is where it's tried locally. Its router (`functions-main`) serves every folder of `supabase/functions`, `mcp` included. For OAuth (SPA-620), `docker-compose.portal.yml` (upstream files untouched):
+
+- turns on Auth's OAuth server (`GOTRUE_OAUTH_SERVER_ENABLED`, `..._ALLOW_DYNAMIC_REGISTRATION`, `..._AUTHORIZATION_PATH=/oauth/consent`);
+- opens the gateway's `/auth/v1/oauth/authorize`, `/oauth/token` and `/oauth/clients/register`, which clients call without an apikey: `portal/envoy/entrypoint.sh` adds `portal/envoy/oauth-routes.yaml` to upstream's routes when the gateway starts;
+- lists `mcp` in the router's `FUNCTIONS_NO_VERIFY_JWT`, like `verify_jwt = false` in the cloud.
+
+After pulling these: `docker compose up -d` from `docker/supabase` recreates `auth`, `api-gw` and `functions`.
+
+Auth sends users to its `SITE_URL` (`docker/supabase/.env`, `http://localhost:3000`) + `/oauth/consent`, so the consent page needs a portal pointed at this stack **on port 3000** (`npm run dev` with `NEXT_PUBLIC_SUPABASE_URL=http://localhost:8000` and the stack's `ANON_KEY`).
 
 `npm run functions:local` (`supabase start && supabase functions serve`) doesn't work in this repo, MCP or not: `supabase start` builds the database from `supabase/migrations/` alone, and the first one alters a table (`decisions`) that only the baseline creates (`LOCAL_SUPABASE.md` → "Structure").
 
 ## Trying it locally
 
-1. The local Docker Supabase running (`cd docker/supabase && docker compose up -d`, see `LOCAL_SUPABASE.md`). The endpoint is `http://localhost:8000/functions/v1/mcp`.
-2. A session token of one of its users, e.g. the test users in `.env.test`:
+The local Docker Supabase running; the endpoint is `http://localhost:8000/functions/v1/mcp`.
+
+**With OAuth** (what users will do), a client on this machine:
+
+- **Claude Code:** `claude mcp add --transport http portal http://localhost:8000/functions/v1/mcp`, then `/mcp` → portal → **Authenticate**. The browser opens the consent page (after the login if needed); approve, and ask "who am I in the portal?".
+- **Claude Desktop:** in `claude_desktop_config.json` (Settings → Developer → Edit Config), the `mcp-remote` entry below **without** `--header` and `env`: `mcp-remote` does the OAuth itself and opens the browser. Quit Claude Desktop from the tray and open it again.
+
+Claude.ai, and Claude Desktop's **Add custom connector**, connect from Anthropic's servers, so they can't reach `localhost`: they're tried against the cloud (see "Turning it on in the cloud").
+
+**With a pasted token** (quick checks, no browser):
+
+1. A session token of one of its users, e.g. the test users in `.env.test`:
    ```bash
    curl -s "http://localhost:8000/auth/v1/token?grant_type=password" \
      -H "apikey: <ANON_KEY from docker/supabase/.env>" -H "Content-Type: application/json" \
      -d '{"email":"<email>","password":"<password>"}'
    ```
    The `access_token` in the answer. It lasts an hour.
-3. A client, either:
+2. A client, either:
    - **MCP Inspector:** `npx @modelcontextprotocol/inspector`. Transport **Streamable HTTP**, the URL above, header `Authorization: Bearer <access_token>`. **Connect**, **List Tools**, run **whoami**.
    - **Claude Desktop:** Settings → Developer → Edit Config, and add to `claude_desktop_config.json` (keep what's there):
      ```json
@@ -75,14 +113,24 @@ Nothing in `docker/` was changed for MCP. The local Docker Supabase (`docker/sup
 
    `whoami` answers that user's id, email, role and customer.
 
-**Claude.ai / Claude Desktop's "Add custom connector"** don't work yet: they connect from Anthropic's servers (so not to `localhost`) and can't send a header, they expect OAuth.
+## Turning it on in the cloud
+
+Not done yet; whoever deploys it:
+
+1. **Authentication → OAuth Server** in the Supabase dashboard: enable it, allow **dynamic client registration**, and set the authorization path to **`/oauth/consent`**. The **Site URL** (Authentication → URL Configuration) must be the portal's, since consent is that + the path.
+2. Deploy the portal (the consent page) and the function: `supabase functions deploy mcp` (reads `verify_jwt = false` from `supabase/config.toml`).
+3. Connect from claude.ai: Settings → Connectors → **Add custom connector**, URL `https://<project>.supabase.co/functions/v1/mcp`. The same from Claude Desktop and Claude Code (`claude mcp add --transport http portal <that URL>`).
 
 ## File map
 
 | File | What it does |
 |---|---|
-| `supabase/functions/mcp/index.ts` | `Deno.serve`: method and JSON checks, caller, a new server + stateless transport per request, request log, `TOOLS` |
+| `supabase/functions/mcp/index.ts` | `Deno.serve`: protected resource metadata, method and JSON checks, caller (401 without one), a new server + stateless transport per request, request log, `TOOLS` |
+| `supabase/functions/mcp/oauth.ts` | Public URLs, the protected resource metadata, the `WWW-Authenticate` header |
+| `app/oauth/consent/page.tsx` | Consent page: the app, the user, what it can do; Approve / Deny |
+| `docker/supabase/docker-compose.portal.yml`, `docker/supabase/portal/envoy/` | Local OAuth server and its open gateway routes |
 | `supabase/functions/mcp/tools.ts` | `ToolDefinition`, `ToolError`, `registerTool` (caller check, result / error shape, tool log) |
 | `supabase/functions/mcp/handlers/whoami.ts` | `whoami` |
 | `supabase/functions/mcp/schemas/whoami.input.ts` / `whoami.output.ts` | Its input (none) and output |
 | `supabase/functions/mcp/diagrams/mcp-service.mmd` | Request flow |
+| `supabase/functions/mcp/diagrams/mcp-oauth.mmd` | Sign-in flow (OAuth) |
