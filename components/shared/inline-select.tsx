@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { MENU_LIGHT_CLASSES } from "@/components/ui/field-classes";
 
 export type InlineSelectOption = {
   readonly value: string;
@@ -115,7 +116,8 @@ export function InlineSelect({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className={cn("w-56 p-1.5 bg-background border-border", contentClassName)}
+        // White list in light mode, like every other dropdown.
+        className={cn("w-56 p-1.5 bg-background border-border", MENU_LIGHT_CLASSES, contentClassName)}
       >
         {loading ? (
           <div className="flex items-center justify-center py-3">
