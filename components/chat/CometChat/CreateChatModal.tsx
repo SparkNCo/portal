@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { fetchIssues } from "@/app/[slug]/(portal)/dashboard/page";
 import { getIssueCode, cn } from "@/lib/utils";
+import { ChatTopicFields } from "./ChatTopicFields";
+import { type ChatTopic, topicChatName } from "./chatTopics";
 
 export type InitiativeOption = { id: string; label: string };
 export type ChatIssueOption = { id: string; code: string; title: string };
@@ -44,7 +46,8 @@ export type ChatIssueOption = { id: string; code: string; title: string };
 type Props = {
   readonly creating: boolean;
   readonly initialTitle?: string;
-  readonly onCreate: (title: string, initiativeId?: string, issue?: ChatIssueOption) => void;
+  // `topic`: what the chat is about, when `topics` is on.
+  readonly onCreate: (title: string, initiativeId?: string, issue?: ChatIssueOption, topic?: ChatTopic) => void;
   readonly onClose: () => void;
   // True for developers/admins, who have no single home initiative and must
   // pick one — everyone assigned to it gets added as a member. False (or
@@ -67,6 +70,13 @@ type Props = {
   // implicit project) — issues are fetched directly from this slug instead
   // of being resolved through initiativeOptions/initiativeId.
   readonly fixedSlug?: string;
+  // SPA-647 (CometChat): "What is this chat for?" — a ticket, release,
+  // project, document or General — instead of only a ticket, for every role.
+  readonly topics?: boolean;
+  // With `topics`: whose document permissions list the documents (the
+  // customer); an initiative picked here is used instead.
+  readonly documentsOwnerId?: string;
+  readonly viewerId?: string;
 };
 
 export default function CreateChatModal({
@@ -78,7 +88,11 @@ export default function CreateChatModal({
   initiativeOptions = [],
   lockedInitiativeId,
   fixedSlug,
+  topics = false,
+  documentsOwnerId,
+  viewerId,
 }: Props) {
+  const [topic, setTopic] = useState<ChatTopic | null>(null);
   // Stakeholders (the only role left on requireInitiative=false) still type
   // their own title — there's no issue picker in that flow to derive one from.
   const [title, setTitle] = useState(initialTitle ?? "");
@@ -97,7 +111,8 @@ export default function CreateChatModal({
   const { data: issuesData, isLoading: issuesLoading } = useQuery({
     queryKey: ["chat-modal-issues", selectedSlug],
     queryFn: () => fetchIssues(selectedSlug!),
-    enabled: !!selectedSlug,
+    // With topics, ChatTopicFields loads them (same cache) once Ticket is picked.
+    enabled: !!selectedSlug && !topics,
   });
 
   const issueOptions: ChatIssueOption[] = useMemo(
@@ -112,6 +127,7 @@ export default function CreateChatModal({
   // previous one — the picker itself resets to that initiative's own list.
   useEffect(() => {
     setIssue(null);
+    setTopic(null);
   }, [initiativeId]);
 
   // requireInitiative flow has no Title field of its own — the picked
@@ -119,12 +135,19 @@ export default function CreateChatModal({
   // makes the form submittable there (not a separately typed title). A
   // customer (fixedSlug) has no initiative to pick in the first place, so
   // only the ticket itself gates submission for them.
-  const canSubmit = requireInitiative
-    ? (!!fixedSlug || !!initiativeId) && !!issue
-    : !!title.trim();
+  let canSubmit = requireInitiative ? (!!fixedSlug || !!initiativeId) && !!issue : !!title.trim();
+  if (topics) {
+    canSubmit = (!!fixedSlug || !!initiativeId) && !!topic;
+  }
 
   const handleSubmit = () => {
     if (!canSubmit) return;
+    if (topics && topic) {
+      // A ticket also goes as `issue`, for a provider without topics.
+      const ticket = topic.type === "ticket" ? issueOptions.find((o) => o.id === topic.id) : undefined;
+      onCreate(topicChatName(topic), fixedSlug ? undefined : initiativeId, ticket ?? undefined, topic);
+      return;
+    }
     const chatTitle = requireInitiative ? issue!.title.trim() : title.trim();
     onCreate(chatTitle, requireInitiative && !fixedSlug ? initiativeId : undefined, issue ?? undefined);
   };
@@ -151,9 +174,11 @@ export default function CreateChatModal({
             <div className="min-w-0 flex-1 space-y-1">
               <DialogTitle className="truncate text-primary">New Chat</DialogTitle>
               <p className="smalltext text-muted-foreground">
-                {fixedSlug
-                  ? "Start a chat about one of your tickets"
-                  : requireInitiative
+                {topics
+                  ? "Start a chat about a ticket, a release, a project, a document or anything"
+                  : fixedSlug
+                    ? "Start a chat about one of your tickets"
+                    : requireInitiative
                     ? "Start a chat with everyone on an initiative"
                     : "Group chat with your assigned developers"}
               </p>
@@ -162,7 +187,7 @@ export default function CreateChatModal({
         </DialogHeader>
 
         <div className="space-y-5 pt-4 mt-1 border-t border-border">
-          {requireInitiative && !fixedSlug && (
+          {(requireInitiative || topics) && !fixedSlug && (
             <div>
               <p className="flex items-center gap-1.5 smalltext font-medium text-foreground mb-1.5">
                 <FolderKanban className="h-3.5 w-3.5 text-primary" />
@@ -196,7 +221,18 @@ export default function CreateChatModal({
             </div>
           )}
 
-          {requireInitiative && (
+          {topics && (
+            <ChatTopicFields
+              // A different initiative starts the choice over.
+              key={selectedSlug ?? "none"}
+              slug={selectedSlug}
+              documentsOwnerId={fixedSlug ? documentsOwnerId : initiativeId || documentsOwnerId}
+              viewerId={viewerId}
+              onChange={setTopic}
+            />
+          )}
+
+          {requireInitiative && !topics && (
             <div>
               <p className="flex items-center gap-1.5 smalltext font-medium text-foreground mb-1.5">
                 <Ticket className="h-3.5 w-3.5 text-primary" />
@@ -257,7 +293,7 @@ export default function CreateChatModal({
             </div>
           )}
 
-          {!requireInitiative && (
+          {!requireInitiative && !topics && (
             <div className="space-y-1.5">
               <Label htmlFor="chat-title" className="flex items-center gap-1.5 smalltext font-medium text-foreground">
                 <Pencil className="h-3.5 w-3.5 text-primary" />

@@ -5,7 +5,9 @@ import { CometChat } from "@cometchat/chat-sdk-javascript";
 import { Users } from "lucide-react";
 import { ChatSpinner } from "./ChatSpinner";
 import { MessageBubble } from "./MessageBubble";
-import { getMessageDate, mergeMessages, replaceMessage, sendGroupMessages, withoutActions } from "./chatUtils";
+import { getMessageDate, mergeMessages, memberChangeText, replaceMessage, sendGroupMessages, withoutActions } from "./chatUtils";
+import { useMemberChanges } from "./useMemberChanges";
+import { MemberChangeLine } from "../MemberChangeLine";
 import { DateDivider, markDayStarts } from "../DateDivider";
 import { ChatComposer } from "../ChatComposer";
 import { useGroupMembers } from "./useGroupMembers";
@@ -38,6 +40,8 @@ export default function GroupChat({ user, group, onActivity }: Props) {
   const replies = useMessageReplies(messages, members);
   // "Load earlier messages": the chat opens with only its latest ones.
   const older = useOlderMessages(replies.listRef, setMessages);
+  // Someone leaving it while it's open (SPA-647).
+  useMemberChanges(guid, setMessages);
 
   useEffect(() => {
     fetchMessages();
@@ -163,19 +167,28 @@ export default function GroupChat({ user, group, onActivity }: Props) {
         {messages.map((msg, i) => (
           <Fragment key={msg.getId?.() ?? i}>
             {dayStarts[i] && <DateDivider date={dayStarts[i]} />}
-            <MessageBubble
-              msg={msg}
-              index={i}
-              user={user}
-              onMessageChanged={(updated) => setMessages((prev) => replaceMessage(prev, updated))}
-              knownUsers={members}
-              onReply={replies.startReply}
-              findMessage={replies.findMessage}
-              onJumpToMessage={replies.jumpToMessage}
-              highlighted={replies.highlightedId === String(msg.getId?.() ?? "")}
-              isLast={i === messages.length - 1}
-              continuesGroup={i > 0 && !dayStarts[i] && senderUidOf(messages[i - 1]) === senderUidOf(msg)}
-            />
+            {memberChangeText(msg) ? (
+              <MemberChangeLine text={memberChangeText(msg)!} />
+            ) : (
+              <MessageBubble
+                msg={msg}
+                index={i}
+                user={user}
+                onMessageChanged={(updated) => setMessages((prev) => replaceMessage(prev, updated))}
+                knownUsers={members}
+                onReply={replies.startReply}
+                findMessage={replies.findMessage}
+                onJumpToMessage={replies.jumpToMessage}
+                highlighted={replies.highlightedId === String(msg.getId?.() ?? "")}
+                isLast={i === messages.length - 1}
+                continuesGroup={
+                  i > 0 &&
+                  !dayStarts[i] &&
+                  !memberChangeText(messages[i - 1]) &&
+                  senderUidOf(messages[i - 1]) === senderUidOf(msg)
+                }
+              />
+            )}
           </Fragment>
         ))}
         <div ref={bottomRef} />

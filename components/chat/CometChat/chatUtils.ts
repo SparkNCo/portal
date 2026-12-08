@@ -183,11 +183,31 @@ export function mergeMessages(prev: any[], incoming: any[]): any[] {
   return added.length ? [...prev, ...added] : prev;
 }
 
-// A group's history without CometChat's "action" entries (member changes,
-// and one per edit/delete) — they aren't shown, and left in the list they'd
-// count as the "last message" and as a break between a sender's messages.
+// Someone leaving a group or being removed from it, as a line for the chat
+// (SPA-647: "removing" a chat leaves it, and the others see that); null for
+// any other message. Joins aren't shown: opening a chat you aren't in joins
+// it (an admin reading one), which isn't news to anyone.
+export function memberChangeText(msg: any): string | null {
+  if ((msg?.getCategory?.() ?? msg?.category) !== "action") {
+    return null;
+  }
+  const action = msg.getAction?.() ?? msg.action;
+  const nameOf = (u: any) => u?.getName?.() ?? u?.name ?? "Someone";
+  if (action === "left") {
+    return `${nameOf(msg.getActionBy?.() ?? msg.actionBy)} left the chat`;
+  }
+  if (action === "kicked") {
+    return `${nameOf(msg.getActionOn?.() ?? msg.actionOn)} was removed from the chat`;
+  }
+  return null;
+}
+
+// A group's history without CometChat's other "action" entries (joins, and
+// one per edit/delete) — they aren't shown, and left in the list they'd count
+// as the "last message" and as a break between a sender's messages. Someone
+// leaving stays (memberChangeText).
 export function withoutActions(messages: any[]): any[] {
-  return messages.filter((m) => (m.getCategory?.() ?? m.category) !== "action");
+  return messages.filter((m) => (m.getCategory?.() ?? m.category) !== "action" || memberChangeText(m) !== null);
 }
 
 // `prev` with the message of the same id swapped for `updated` — after an
