@@ -37,3 +37,9 @@ verify_jwt = true
 [functions.email-assessment-link]
 enabled = true
 verify_jwt = true
+
+# MCP server (SPA-619): MCP clients send a portal user's session token
+# (docs/MCP_FLOWS.md).
+[functions.mcp]
+enabled = true
+verify_jwt = true
