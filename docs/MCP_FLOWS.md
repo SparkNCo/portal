@@ -1,6 +1,6 @@
 # MCP server — Flows & How It Works
 
-> SPA-619 (server), SPA-620 (sign-in with OAuth). The portal's tools for MCP clients (Claude, Cursor, MCP Inspector…): one edge function that lists the tools and runs them as a portal user, who connects the client by signing in to the portal and approving it. Today it has one tool, `whoami`; the Portal Tools tickets add the rest.
+> SPA-619 (server), SPA-620 (sign-in with OAuth), SPA-621 (who may call, and on which initiatives). The portal's tools for MCP clients (Claude, Cursor, MCP Inspector…): one edge function that lists the tools and runs them as a portal customer or stakeholder, who connects the client by signing in to the portal and approving it. Today it has `whoami` and `list_my_initiatives`; the Portal Tools tickets add the rest.
 > Backend: `supabase/functions/mcp/`. Consent page: `app/oauth/consent/page.tsx`. Diagrams: `supabase/functions/mcp/diagrams/`.
 
 ---
@@ -12,11 +12,29 @@ Another edge function, next to `users`, `issues` and the rest: same deploy, same
 - **SDK:** the official MCP TypeScript SDK (`npm:@modelcontextprotocol/sdk`, pinned in the imports), an approved exception to "no new tooling" in `docs/AI.md`. Imported with `npm:` specifiers, not through an import map.
 - **Transport:** Streamable HTTP, **stateless**. Every request is a `POST` that gets one JSON answer (no SSE stream); each builds its own server and transport, so nothing is kept between requests. `GET` and `DELETE` (stream and session close in stateful MCP) answer `405`.
 
-## Who it acts as
+## Who may call, and on what (SPA-621)
 
-Every request needs a portal user's token. The function resolves it with `users/resolveCaller.ts` (id, email, role, customer), the same as `ask` and `query`. Without one (no token, an expired one, or only the anon key) it answers **401**, and the client is sent to sign in (below). Nothing reaches a tool without a user; `requiresCaller` in `tools.ts` is a second check.
+Most edge functions trust any caller and leave permissions to the UI (`lib/route-access.ts`). The MCP server skips the UI, so it checks every request itself, with the shared guard **`authorize(req, { roles, customer })`** (`supabase/functions/lib/authorizeCaller.ts`; the decision is `lib/authorize.ts`, unit-tested in `tests/unit/authorize.spec.ts`). Only the MCP server uses it so far; any other function can, the same way.
 
-The client can do **exactly what that user can do in the portal**: the token is the user's own session, and Supabase's OAuth server has no narrower permissions to grant. The consent page says so.
+1. **The token** must be a signed-in portal user's session. No token, an expired one, or only the anon key: **401**, and the client is sent to sign in (below).
+2. **The account** must be set up: a `portal.users` row with a role, and at least one initiative. Otherwise **403**, "ask your Spark & Co contact…".
+3. **The role** must be one the call allows. The MCP server is for **customers and stakeholders** only (`MCP_ROLES`, `mcp/toolAccess.ts`): developers and admins get **403** with a readable message ("This is only for customers and stakeholders. You're signed in with a Developer account (…); sign in with a customer or stakeholder account instead."), which the client shows.
+4. **The initiative** (`customer`), when a call names one, must be one of the caller's. Otherwise **403**, with the same answer whether it exists or not, so other clients aren't revealed.
+
+**A caller's initiatives** (client projects, `portal.customers`): a customer's own (`users.customer_id`); a stakeholder's assignments, in the order of `users.assignment_id`, each pointing at the client's customer *user* (`assignments.customer_id`). An initiative is named by its `clientName` or `linear_slug` (ignoring case) or customer id ("`clientName` vs `linear_slug`" in `PORTAL_DOCS.md`). The **default** one, used when a call names none, is a customer's own or a stakeholder's first assignment: the one the portal opens on.
+
+Within that, the client can do **what that user can do in the portal**: the token is the user's own session, and Supabase's OAuth server has no narrower permissions to grant. The consent page says so.
+
+### Tools per role
+
+Every tool says which roles may use it (`roles` in its `ToolDefinition`, required), and `tools/list` only offers a caller the tools of their role (`toolsForRole`). Today both tools are for both roles; billing tools, for example, will be `["customer"]` and never show up for a stakeholder.
+
+| Tool | Roles | What it does |
+|---|---|---|
+| `whoami` | customer, stakeholder | The user: id, email, role, default initiative |
+| `list_my_initiatives` | customer, stakeholder | Their initiatives (`name`, `ticketSystemId` = linear_slug, `isDefault`) and the default |
+
+A tool that works on an initiative takes an optional `initiative` argument (a name from `list_my_initiatives`) and resolves it with **`initiativeFor(context, input.initiative)`** (`tools.ts`): that initiative if it's the caller's (else a `forbidden` tool error listing theirs), or the default when it's left out.
 
 ## Connecting a client: OAuth 2.1 (SPA-620)
 
@@ -42,12 +60,12 @@ A client the user already approved isn't asked again: the page sends them straig
 | Where it fails | Answer |
 |---|---|
 | No portal user's token | HTTP 401, JSON-RPC error `-32001`, `WWW-Authenticate` with `resource_metadata` (plus `error="invalid_token"` when a token was sent) |
+| Developer / admin, or an account not set up | HTTP 403, JSON-RPC error `-32003` with the reason (no `WWW-Authenticate`: signing in again wouldn't help) |
 | Not `POST` (other than the metadata) | HTTP 405, JSON-RPC error `-32000` |
 | Body isn't JSON | HTTP 400, JSON-RPC error `-32700` |
 | Crash outside a tool | HTTP 500, JSON-RPC error `-32603` |
 | Arguments don't match the tool's Zod schema | The SDK's invalid-arguments error |
-| Tool needs a user and there's none | Tool result with `isError`, `{ "error": { "code": "unauthenticated", "message": … } }` |
-| Handler throws `ToolError(code, message)` | Same shape, with that code (`forbidden`, `not_found`, `invalid_input`…) |
+| Handler throws `ToolError(code, message)` | Tool result with `isError`, `{ "error": { "code": …, "message": … } }` (`forbidden`, `not_found`, `invalid_input`) |
 | Handler throws anything else | Logged; same shape with `internal` and a generic message |
 
 A successful tool answers its result as JSON, both as text (for clients that only read text) and as `structuredContent`.
@@ -56,8 +74,8 @@ A successful tool answers its result as JSON, both as text (for clients that onl
 
 ## Adding a tool
 
-1. `schemas/<tool>.input.ts`: its arguments as a Zod object (`.strict()` to refuse unknown ones). An output schema next to it if useful.
-2. `handlers/<tool>.ts`: a `ToolDefinition` (`tools.ts`): name, title, description, input schema, handler. The handler gets the parsed input and `{ caller }`, and throws `ToolError` to fail with a code.
+1. `schemas/<tool>.input.ts`: its arguments as a Zod object (`.strict()` to refuse unknown ones). If it works on an initiative, an optional `initiative: z.string().optional()`. An output schema next to it if useful.
+2. `handlers/<tool>.ts`: a `ToolDefinition` (`tools.ts`): name, title, description, **`roles`** (who may use it: `["customer", "stakeholder"]`, or one of them), input schema, handler. The handler gets the parsed input and `{ caller }` (already authorized: role, initiatives, default), resolves its initiative with `initiativeFor`, scopes everything it reads or changes to it, and throws `ToolError` to fail with a code.
 3. List it in `TOOLS` in `index.ts` (and export it there).
 
 Nothing in `tools.ts` or the transport changes.
@@ -129,7 +147,12 @@ Not done yet; whoever deploys it:
 | `supabase/functions/mcp/oauth.ts` | Public URLs, the protected resource metadata, the `WWW-Authenticate` header |
 | `app/oauth/consent/page.tsx` | Consent page: the app, the user, what it can do; Approve / Deny |
 | `docker/supabase/docker-compose.portal.yml`, `docker/supabase/portal/envoy/` | Local OAuth server and its open gateway routes |
-| `supabase/functions/mcp/tools.ts` | `ToolDefinition`, `ToolError`, `registerTool` (caller check, result / error shape, tool log) |
+| `supabase/functions/mcp/tools.ts` | `ToolDefinition` (with `roles`), `ToolError`, `initiativeFor`, `registerTool` (result / error shape, tool log) |
+| `supabase/functions/mcp/toolAccess.ts` | `MCP_ROLES`, `toolsForRole` (no imports, unit-tested) |
+| `supabase/functions/lib/authorize.ts` | The guard's decision: token, account, role, initiative; `findInitiative` (no imports, unit-tested) |
+| `supabase/functions/lib/authorizeCaller.ts` | `authorize(req, { roles, customer })`: loads the caller (user, role, initiatives) and runs the decision |
+| `supabase/functions/mcp/handlers/list-my-initiatives.ts`, `schemas/list-my-initiatives.*` | `list_my_initiatives` |
+| `tests/unit/authorize.spec.ts` | The guard (anon key, wrong customer, wrong role, valid customer / stakeholder, not set up) and the tool list per role |
 | `supabase/functions/mcp/handlers/whoami.ts` | `whoami` |
 | `supabase/functions/mcp/schemas/whoami.input.ts` / `whoami.output.ts` | Its input (none) and output |
 | `supabase/functions/mcp/diagrams/mcp-service.mmd` | Request flow |
