@@ -74,6 +74,7 @@ Shown only to **customers and stakeholders** (developers and admins would only b
 | Body isn't JSON | HTTP 400, JSON-RPC error `-32700` |
 | Crash outside a tool | HTTP 500, JSON-RPC error `-32603` |
 | Arguments don't match the tool's Zod schema | The SDK's invalid-arguments error |
+| Over the rate limit | Tool result with `isError`, code `rate_limited` and when to try again (see below) |
 | Handler throws `ToolError(code, message)` | Tool result with `isError`, `{ "error": { "code": …, "message": … } }` (`forbidden`, `not_found`, `invalid_input`) |
 | Handler throws anything else | Logged; same shape with `internal` and a generic message |
 
@@ -81,13 +82,48 @@ A successful tool answers its result as JSON, both as text (for clients that onl
 
 **Logs:** one `[mcp]` line per request (JSON-RPC method and tool, caller id, status, time) and one `[mcp tool]` line per tool call (tool, caller id, outcome, time). Tokens and arguments aren't logged.
 
+## Rate limits (SPA-623)
+
+An agent can call tools quickly, and tools reach Linear, OpenAI and Stripe. So every tool call counts against **per-user** limits, across all their apps: **30 a minute and 300 an hour** (`RATE_LIMITS`, `tools.ts`). Fixed windows on Upstash Redis (`lib/rateLimit.ts`, keys `ratelimit:mcp:<user id>:minute|hour:<window>`), checked in `registerTool` before the handler runs, so a new tool gets it without doing anything. `tools/list` and `initialize` aren't counted.
+
+Over a limit, the tool answers `isError` with code **`rate_limited`**: "Too many tool calls: the limit is 30 per minute. Try again in a minute." Claude shows it and can wait.
+
+If Redis can't be reached, calls go through (logged as `[rateLimit] Redis unavailable`), so an Upstash outage doesn't take the tools down. The Upstash client retries first, which makes each call several seconds slower while it lasts.
+
+## Audit log (SPA-623)
+
+Every `tools/call`, success or failure, writes **one row** to **`portal.mcp_tool_calls`** (migration `20261208120000_mcp_tool_calls.sql`), so we can tell a client who did what through Claude:
+
+| Column | What |
+|---|---|
+| `user_id` | The portal user (`portal.users`) |
+| `customer_id` | The initiative the tool worked on (what `initiativeFor` resolved); null for tools that don't work on one (`whoami`, `list_my_initiatives`) or that failed before |
+| `client_id` | The OAuth app (`auth.oauth_clients`, from the token's `client_id` claim); null for a pasted portal session token |
+| `tool` | The tool name as called (also unknown ones) |
+| `input_hash` | SHA-256 (hex) of the arguments as canonical JSON (keys sorted). **The arguments themselves are never stored**: the hash only tells whether two calls had the same arguments, or checks arguments we're shown |
+| `outcome` | `ok`, or `rate_limited`, `forbidden`, `not_found`, `invalid_input` (also when the SDK refused the arguments), `unknown_tool`, `internal`, `error` |
+| `duration_ms` | The tool's own time (the request's when the tool never ran) |
+| `called_at` | When |
+
+Written in `index.ts` after the answer is ready (`audit.ts`; the hash and outcome in `auditRecord.ts`, no imports, unit-tested). A row that can't be written is logged (`[mcp audit]`) and never fails the call. Requests refused before there's a caller (401, 403) don't write rows; they're in the `[mcp]` log. RLS on with no policies: only the service role reads it.
+
+Who did what, e.g. for one client:
+
+```sql
+select c.called_at, u.email, c.tool, c.outcome, c.client_id
+from portal.mcp_tool_calls c
+left join portal.users u on u.id = c.user_id
+where c.customer_id = '<customer id>'
+order by c.called_at desc;
+```
+
 ## Adding a tool
 
 1. `schemas/<tool>.input.ts`: its arguments as a Zod object (`.strict()` to refuse unknown ones). If it works on an initiative, an optional `initiative: z.string().optional()`. An output schema next to it if useful.
-2. `handlers/<tool>.ts`: a `ToolDefinition` (`tools.ts`): name, title, description, **`roles`** (who may use it: `["customer", "stakeholder"]`, or one of them), input schema, handler. The handler gets the parsed input and `{ caller }` (already authorized: role, initiatives, default), resolves its initiative with `initiativeFor`, scopes everything it reads or changes to it, and throws `ToolError` to fail with a code.
+2. `handlers/<tool>.ts`: a `ToolDefinition` (`tools.ts`): name, title, description, **`roles`** (who may use it: `["customer", "stakeholder"]`, or one of them), input schema, handler. The handler gets the parsed input and `{ caller }` (already authorized: role, initiatives, default), resolves its initiative with `initiativeFor` (which also records it in the audit row), scopes everything it reads or changes to it, and throws `ToolError` to fail with a code.
 3. List it in `TOOLS` in `index.ts` (and export it there).
 
-Nothing in `tools.ts` or the transport changes.
+Nothing in `tools.ts` or the transport changes: the rate limit and the audit row come with `registerTool`.
 
 ## Docker (local)
 
@@ -158,7 +194,10 @@ Not done yet; whoever deploys it:
 | `components/connected-apps.tsx` | Sidebar **Connected apps**: connector URL, connected apps, Revoke |
 | `lib/mcp.ts` | `mcpEnabled`, `showConnectedApps`, `mcpServerUrl` (no imports, unit-tested) |
 | `docker/supabase/docker-compose.portal.yml`, `docker/supabase/portal/envoy/` | Local OAuth server and its open gateway routes |
-| `supabase/functions/mcp/tools.ts` | `ToolDefinition` (with `roles`), `ToolError`, `initiativeFor`, `registerTool` (result / error shape, tool log) |
+| `supabase/functions/mcp/tools.ts` | `ToolDefinition` (with `roles`), `ToolError`, `initiativeFor`, `RATE_LIMITS`, `registerTool` (rate limit, result / error shape, tool log, notes for the audit) |
+| `supabase/functions/mcp/audit.ts` | `writeAudit`: one `portal.mcp_tool_calls` row per `tools/call` |
+| `supabase/functions/mcp/auditRecord.ts` | `hashInput`, `outcomeOf`, `oauthClientId` (no imports, unit-tested in `tests/unit/mcp-audit.spec.ts`) |
+| `supabase/migrations/20261208120000_mcp_tool_calls.sql` | The audit table |
 | `supabase/functions/mcp/toolAccess.ts` | `MCP_ROLES`, `toolsForRole` (no imports, unit-tested) |
 | `supabase/functions/lib/authorize.ts` | The guard's decision: token, account, role, initiative; `findInitiative` (no imports, unit-tested) |
 | `supabase/functions/lib/authorizeCaller.ts` | `authorize(req, { roles, customer })`: loads the caller (user, role, initiatives) and runs the decision |
