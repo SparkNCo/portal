@@ -18,7 +18,7 @@ import GroupChat from "./GroupChat";
 import DirectChat from "./DirectChat";
 import CreateChatModal, { type ChatIssueOption } from "./CreateChatModal";
 import { useCometChat } from "./useCometChat";
-import { findTopicGroup, getOrCreateIssueGroup, openTopicGroup } from "./getOrCreateIssueGroup";
+import { getOrCreateIssueGroup, openTopicGroup } from "./getOrCreateIssueGroup";
 import { type ChatTopic, existingChatMessage } from "./chatTopics";
 
 type Group = ReturnType<typeof useCometChat>["groups"][number];
@@ -314,16 +314,13 @@ export default function ChatLayout({
   // A chat about a topic (SPA-647): its chat if there's one — joining it if
   // they aren't in it, and saying so — else a new one. Either way it opens,
   // and comes back to their list if they had removed it.
-  const topicPlace = (initiativeId?: string) => ({
-    slug: (initiativeId && initiativeOptions.find((o) => o.id === initiativeId)?.label) || projectSlug,
+  const openTopicChat = async (topic: ChatTopic, initiativeId?: string) => {
+    const slug = (initiativeId && initiativeOptions.find((o) => o.id === initiativeId)?.label) || projectSlug;
     // The customer it's for: the initiative picked (developers/admins), the
     // one being viewed, or their own (customers/stakeholders).
-    customerId: initiativeId ?? (isCustomer || isStakeholder ? viewedCustomerId : customerId),
-  });
-
-  const openTopicChat = async (topic: ChatTopic, initiativeId?: string) => {
+    const topicCustomerId = initiativeId ?? (isCustomer || isStakeholder ? viewedCustomerId : customerId);
     try {
-      const { group, outcome } = await openTopicGroup(topic, profile, topicPlace(initiativeId));
+      const { group, outcome } = await openTopicGroup(topic, profile, { customerId: topicCustomerId, slug });
       if (outcome !== "created") {
         toast.info(existingChatMessage(outcome, group.getName()));
       }
@@ -336,16 +333,7 @@ export default function ChatLayout({
     }
   };
 
-  // A General chat whose name is already taken is never made twice: the
-  // modal says it exists, and they open it (`openExisting`) or pick another
-  // name.
-  const handleCreate = async (
-    title: string,
-    initiativeId?: string,
-    issue?: ChatIssueOption,
-    topic?: ChatTopic,
-    openExisting?: boolean,
-  ) => {
+  const handleCreate = async (title: string, initiativeId?: string, issue?: ChatIssueOption, topic?: ChatTopic) => {
     // The picked initiative can use a different provider than this one —
     // hand off to ChatProvider instead of creating it here under the wrong
     // system. Harmless/never true for developer/customer, whose initiative
@@ -374,13 +362,6 @@ export default function ChatLayout({
       const issueSlug = initiativeId
         ? initiativeOptions.find((o) => o.id === initiativeId)?.label
         : undefined;
-      if (topic?.type === "general" && !openExisting) {
-        const existing = await findTopicGroup(topic, profile, topicPlace(initiativeId)).catch(() => null);
-        if (existing) {
-          setExistingGeneral(existing.getName());
-          return;
-        }
-      }
       let created;
       if (topic) {
         created = await openTopicChat(topic, initiativeId);
