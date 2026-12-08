@@ -8,20 +8,26 @@
 // for this function (verify_jwt = false): its own 401 doesn't tell the
 // client where to sign in. The token is checked here instead.
 //
+// Only customers and stakeholders, each limited to their own initiatives
+// (SPA-621, lib/authorize.ts); everyone else gets a readable 403. Each sees
+// only the tools their role may use (toolAccess.ts).
+//
 // Tried locally on the Docker Supabase. See docs/MCP_FLOWS.md.
 import { McpServer } from "npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js";
-import { resolveCaller } from "../users/resolveCaller.ts";
+import { AuthorizeError, authorize } from "../lib/authorizeCaller.ts";
 import { registerTool, type ToolContext, type ToolDefinition } from "./tools.ts";
+import { MCP_ROLES, toolsForRole } from "./toolAccess.ts";
 import { METADATA_PATH, protectedResourceMetadata, wwwAuthenticate } from "./oauth.ts";
 import { whoami } from "./handlers/whoami.ts";
+import { listMyInitiatives } from "./handlers/list-my-initiatives.ts";
 
-export { whoami };
-export { ToolError } from "./tools.ts";
+export { listMyInitiatives, whoami };
+export { initiativeFor, ToolError } from "./tools.ts";
 
-// Every tool the server offers. A new tool: its handler in handlers/, its
-// input schema in schemas/, and a line here.
-export const TOOLS: ToolDefinition[] = [whoami];
+// Every tool the server offers. A new tool: its handler in handlers/ (with
+// the roles that may use it), its input schema in schemas/, and a line here.
+export const TOOLS: ToolDefinition[] = [whoami, listMyInitiatives];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,7 +53,7 @@ const withCors = (res: Response) => {
 
 function createServer(context: ToolContext) {
   const server = new McpServer({ name: "spark-portal", version: "0.1.0" });
-  for (const tool of TOOLS) registerTool(server, tool, context);
+  for (const tool of toolsForRole(TOOLS, context.caller.role)) registerTool(server, tool, context);
   return server;
 }
 
@@ -78,15 +84,22 @@ Deno.serve(async (req) => {
 
   const started = Date.now();
   try {
-    const caller = await resolveCaller(req, "portal");
-    // No portal user behind the token (none, expired, or e.g. only the anon
-    // key): 401, which tells the client where to sign in.
-    if (!caller) {
-      const tokenSent = /^Bearer\s+\S/i.test(req.headers.get("Authorization") ?? "");
-      console.log("[mcp]", { request: describe(body), caller: null, status: 401, ms: Date.now() - started });
+    let caller: ToolContext["caller"];
+    try {
+      ({ caller } = await authorize(req, { roles: MCP_ROLES }));
+    } catch (err) {
+      if (!(err instanceof AuthorizeError)) throw err;
+      console.log("[mcp]", { request: describe(body), caller: null, status: err.status, denied: err.code, ms: Date.now() - started });
+      // No portal user behind the token (none, expired, or only the anon
+      // key): 401, which tells the client where to sign in. Signed in but not
+      // allowed (a developer or admin, an account not set up): 403 with the
+      // reason, which the client shows; signing in again wouldn't help.
+      const headers = err.status === 401
+        ? { ...corsHeaders, "WWW-Authenticate": wwwAuthenticate(err.tokenSent) }
+        : corsHeaders;
       return Response.json(
-        { jsonrpc: "2.0", error: { code: -32001, message: "Sign in to the portal to use its tools" }, id: null },
-        { status: 401, headers: { ...corsHeaders, "WWW-Authenticate": wwwAuthenticate(tokenSent) } },
+        { jsonrpc: "2.0", error: { code: err.status === 401 ? -32001 : -32003, message: err.message }, id: null },
+        { status: err.status, headers },
       );
     }
     const server = createServer({ caller });
@@ -100,7 +113,7 @@ Deno.serve(async (req) => {
     const res = await transport.handleRequest(req, { parsedBody: body });
     console.log("[mcp]", {
       request: describe(body),
-      caller: caller?.id ?? null,
+      caller: caller.id,
       status: res.status,
       ms: Date.now() - started,
     });

@@ -13,9 +13,7 @@ export type Role = "admin" | "developer" | "customer" | "stakeholder";
 // is its id in the ticket system, what tickets, documents and search are
 // scoped by. They can't be derived from each other (PORTAL_DOCS.md →
 // "clientName vs linear_slug"). Null `linearSlug`: no ticket system yet.
-// `mcpEnabled`: customers.mcp_enabled, whether the client may use the MCP
-// server (SPA-626, mcp/toolAccess.ts).
-export type Initiative = { customerId: string; name: string; linearSlug: string | null; mcpEnabled: boolean };
+export type Initiative = { customerId: string; name: string; linearSlug: string | null };
 
 // The caller as loaded: null profile when the sign-in has no portal.users row.
 // `initiatives` in the portal's own order: a customer's own; a stakeholder's
@@ -132,8 +130,7 @@ export function decideAccess(
   }
 
   const initiatives = loaded.profile.initiatives;
-  const [first] = initiatives;
-  if (!first) {
+  if (initiatives.length === 0) {
     throw new AuthorizeError(
       "not_set_up",
       403,
@@ -148,7 +145,7 @@ export function decideAccess(
     email: loaded.email,
     role: role as AllowedRole,
     initiatives,
-    defaultInitiative: first,
+    defaultInitiative: initiatives[0],
   };
 
   if (options.customer == null || options.customer.trim() === "") {
