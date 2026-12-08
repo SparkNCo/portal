@@ -16,25 +16,11 @@
 // SUPABASE_URL already is; the local Docker stack's SUPABASE_URL is the
 // gateway's name inside Docker, so it sets SUPABASE_PUBLIC_URL.
 const publicBaseUrl = () =>
-  trimTrailingSlashes(Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL") || "");
-
-// "https://x.co//" → "https://x.co". A loop rather than /\/+$/, which
-// backtracks (quadratic time) on long runs of slashes that aren't at the end.
-function trimTrailingSlashes(url: string): string {
-  let end = url.length;
-  while (end > 0 && url[end - 1] === "/") end--;
-  return url.slice(0, end);
-}
+  (Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
 
 export const METADATA_PATH = "/.well-known/oauth-protected-resource";
 
-// The URL clients connect to: the portal's <portal>/mcp, which the portal
-// forwards here (next.config.js), set as MCP_PUBLIC_URL (cloud:
-// https://app.buildwithspark.co/mcp). It must be the URL the client was
-// given: MCP clients refuse metadata whose `resource` is another URL. Unset,
-// this function's own URL, as before.
-export const resourceUrl = () =>
-  trimTrailingSlashes(Deno.env.get("MCP_PUBLIC_URL") || "") || `${publicBaseUrl()}/functions/v1/mcp`;
+export const resourceUrl = () => `${publicBaseUrl()}/functions/v1/mcp`;
 const metadataUrl = () => `${resourceUrl()}${METADATA_PATH}`;
 // Supabase Auth's issuer: its own metadata is at
 // /.well-known/oauth-authorization-server/auth/v1 (and /auth/v1/.well-known/…).
