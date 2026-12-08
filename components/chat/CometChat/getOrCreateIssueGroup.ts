@@ -1,6 +1,7 @@
 import { CometChat } from "@cometchat/chat-sdk-javascript";
 import { COMETCHAT_CONSTANTS } from "./constants";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
+import { type ChatTopic, topicChatName, topicGuid } from "./chatTopics";
 
 const groupCreationInFlight = new Map<string, Promise<CometChat.Group>>();
 
@@ -82,15 +83,31 @@ async function buildIssueGroup(
     return await CometChat.getGroup(deterministicGuid);
   } catch {}
 
+  return createGroupWithPeople({
+    guid: deterministicGuid,
+    name: await resolveGroupName(issueTitle),
+    // issueId: lets the Chat page link the group to its ticket (ChatTicketLink).
+    metadata: { issueId },
+    profile,
+    slug,
+  });
+}
+
+// Who goes in a new chat, and the customer it's tagged with (so
+// admins/developers viewing that customer's chats find it — same metadata
+// shape as useCometChat.ts's createSupportGroup): the creator, the staff
+// account, the customer and everyone assigned to them. Best-effort: a failed
+// lookup leaves those people out.
+async function peopleOf(
+  profile: any,
+  customerId?: string,
+  slug?: string,
+): Promise<{ memberUids: Set<string>; resolvedCustomerId?: string }> {
   const memberUids = new Set<string>();
   if (profile?.id) memberUids.add(profile.id);
   if (SUPPORT_OWNER_UID) memberUids.add(SUPPORT_OWNER_UID);
-
-  // Tagged on the group so admins/developers viewing a specific customer's
-  // dashboard (ChatLayout's customerId-scoped fetch) can find this chat —
-  // same metadata shape as useCometChat.ts's createSupportGroup.
-  let resolvedCustomerId: string | undefined =
-    profile?.role === "customer" ? profile.id : undefined;
+  const assignmentsUrl = (id: string, onlyDev = false) =>
+    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?customer_id=${id}${onlyDev ? "&onlyDev=true" : ""}`;
 
   try {
     if (profile?.role === "stakeholder") {
@@ -99,36 +116,55 @@ async function buildIssueGroup(
         { headers: API_JSON_HEADERS },
       );
       const stakeholderAssignments: any[] = await stakeholderRes.json();
-      const customerIds = stakeholderAssignments.map((a) => a.customer_id).filter(Boolean);
-
-      if (customerIds.length > 0) {
-        resolvedCustomerId = customerIds[0];
-        customerIds.forEach((id: string) => memberUids.add(id));
-        await fetchAssigneeUids(
-          `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?customer_id=${customerIds[0]}&onlyDev=true`,
-          memberUids,
-        );
+      const customerIds: string[] = stakeholderAssignments.map((a) => a.customer_id).filter(Boolean);
+      if (customerIds.length === 0) {
+        return { memberUids };
       }
-    } else if (profile?.role === "customer") {
-      await fetchAssigneeUids(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?customer_id=${profile.id}`,
-        memberUids,
-      );
-    } else if (slug) {
-      // Developer/admin sending the first message — resolve which customer
-      // this issue belongs to from the page's own slug instead of guessing
-      // off the creator's id (which isn't a customer_id at all here).
-      const customerId = await resolveCustomerIdBySlug(slug);
-      if (customerId) {
-        resolvedCustomerId = customerId;
-        memberUids.add(customerId);
-        await fetchAssigneeUids(
-          `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?customer_id=${customerId}`,
-          memberUids,
-        );
-      }
+      customerIds.forEach((id) => memberUids.add(id));
+      await fetchAssigneeUids(assignmentsUrl(customerIds[0]!, true), memberUids);
+      return { memberUids, resolvedCustomerId: customerIds[0] };
     }
-  } catch {}
+    if (profile?.role === "customer") {
+      await fetchAssigneeUids(assignmentsUrl(profile.id), memberUids);
+      return { memberUids, resolvedCustomerId: profile.id };
+    }
+    // Developer/admin: the customer picked (`customerId`), else the one the
+    // page's own slug belongs to — not the creator's id, which isn't a
+    // customer_id at all here.
+    const picked = customerId ?? (slug ? await resolveCustomerIdBySlug(slug) : null);
+    if (!picked) {
+      return { memberUids };
+    }
+    memberUids.add(picked);
+    await fetchAssigneeUids(assignmentsUrl(picked), memberUids);
+    return { memberUids, resolvedCustomerId: picked };
+  } catch {
+    return { memberUids, resolvedCustomerId: profile?.role === "customer" ? profile.id : undefined };
+  }
+}
+
+// Creates the group `guid` with the people of its customer as members: the
+// creator, the customer and everyone assigned to them (resolved from the
+// creator's role, or from `customerId` / the page's `slug`), then hands
+// ownership to the staff account so the creator can leave it later. Tagged
+// with the customer, so each customer's chat list finds it.
+async function createGroupWithPeople({
+  guid,
+  name,
+  metadata,
+  profile,
+  slug,
+  customerId,
+}: {
+  guid: string;
+  name: string;
+  metadata: Record<string, unknown>;
+  profile: any;
+  slug?: string;
+  customerId?: string;
+}): Promise<CometChat.Group> {
+  const deterministicGuid = guid;
+  const { memberUids, resolvedCustomerId } = await peopleOf(profile, customerId, slug);
 
   await Promise.all(
     Array.from(memberUids).map(async (uid) => {
@@ -144,10 +180,8 @@ async function buildIssueGroup(
     }),
   );
 
-  const groupName = await resolveGroupName(issueTitle);
-  const group = new CometChat.Group(deterministicGuid, groupName, CometChat.GROUP_TYPE.PUBLIC, "");
-  // issueId: lets the Chat page link the group to its ticket (ChatTicketLink).
-  group.setMetadata({ ...(resolvedCustomerId && { customerId: resolvedCustomerId }), issueId });
+  const group = new CometChat.Group(deterministicGuid, name, CometChat.GROUP_TYPE.PUBLIC, "");
+  group.setMetadata({ ...(resolvedCustomerId && { customerId: resolvedCustomerId }), ...metadata });
   const members = Array.from(memberUids).map(
     (uid) => new CometChat.GroupMember(uid, CometChat.GROUP_MEMBER_SCOPE.PARTICIPANT),
   );
@@ -165,6 +199,78 @@ async function buildIssueGroup(
   return (response as any).group ?? response;
 }
 
+// The customer a chat started by this person belongs to: the one picked
+// (developers/admins), the customer themself, a stakeholder's customer, or
+// the one the page's slug belongs to.
+async function customerOf(profile: any, customerId?: string, slug?: string): Promise<string | null> {
+  if (customerId) {
+    return customerId;
+  }
+  if (profile?.role === "customer") {
+    return profile.id;
+  }
+  if (profile?.role === "stakeholder") {
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?developer=${profile.id}`,
+        { headers: API_JSON_HEADERS },
+      );
+      const assignments: any[] = await res.json();
+      const id = assignments.map((a) => a.customer_id).find(Boolean);
+      if (id) {
+        return id;
+      }
+    } catch {}
+  }
+  return slug ? resolveCustomerIdBySlug(slug) : null;
+}
+
+export type TopicGroupOutcome = "created" | "joined" | "member";
+
+// "New Chat" about a topic (SPA-647): its chat if there's one already —
+// joining it when they aren't in it (any member can leave a chat, and
+// start it again later) — else a new one with the customer's people in it.
+export async function openTopicGroup(
+  topic: ChatTopic,
+  profile: any,
+  { customerId, slug }: { customerId?: string; slug?: string },
+): Promise<{ group: CometChat.Group; outcome: TopicGroupOutcome }> {
+  const customer = await customerOf(profile, customerId, slug);
+  if (!customer && topic.type !== "ticket") {
+    throw new Error("Couldn't tell which project this chat is for");
+  }
+  const guid = topicGuid(customer ?? "", topic);
+
+  let existing: CometChat.Group | null = null;
+  try {
+    existing = await CometChat.getGroup(guid);
+  } catch {}
+  if (existing) {
+    if (existing.getHasJoined()) {
+      return { group: existing, outcome: "member" };
+    }
+    await CometChat.joinGroup(guid, CometChat.GROUP_TYPE.PUBLIC as unknown as CometChat.GroupType, "");
+    return { group: await CometChat.getGroup(guid), outcome: "joined" };
+  }
+
+  const name = topic.type === "ticket" ? await resolveGroupName(topicChatName(topic)) : topicChatName(topic);
+  const group = await createGroupWithPeople({
+    guid,
+    name,
+    // issueId: a ticket's chat links to its ticket (ChatTicketLink). topic:
+    // what the chat is about, for anything that needs to tell later.
+    metadata: {
+      ...(topic.type === "ticket" && { issueId: topic.id }),
+      topic: { type: topic.type, id: topic.id },
+      ...(slug && { projectSlug: slug }),
+    },
+    profile,
+    slug,
+    customerId: customer ?? undefined,
+  });
+  return { group, outcome: "created" };
+}
+
 export function getOrCreateIssueGroup(
   issueId: string,
   issueTitle: string,
@@ -176,6 +282,7 @@ export function getOrCreateIssueGroup(
   }
   const promise = buildIssueGroup(issueId, issueTitle, profile, slug);
   groupCreationInFlight.set(issueId, promise);
-  promise.finally(() => groupCreationInFlight.delete(issueId));
+  // The caller gets `promise` itself (and its failure); this one only cleans up.
+  promise.finally(() => groupCreationInFlight.delete(issueId)).catch(() => {});
   return promise;
 }

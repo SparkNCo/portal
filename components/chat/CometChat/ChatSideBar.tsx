@@ -91,12 +91,15 @@ function GroupItem({ group, isSelected, onSelect, onClose, canLeave }: GroupItem
         {isUnread && <UnreadDot mention={isMentioned} />}
       </button>
       {canLeave && (
+        // Removes it from their list (SPA-647): see ChatLayout's handleLeaveGroup.
         <button
+          type="button"
           onClick={onClose}
-          className="opacity-0 group-hover/item:opacity-100 transition-opacity text-muted-foreground hover:text-destructive flex-shrink-0"
-          title="Leave chat"
+          className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground hover:text-destructive flex-shrink-0"
+          title="Remove chat"
+          aria-label={`Remove ${group.getName()} from your chats`}
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       )}
     </div>

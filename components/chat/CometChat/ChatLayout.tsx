@@ -10,13 +10,16 @@ import { pickDeveloperProject } from "@/lib/developer-routes";
 import { usePinnedPanelsOwnerId } from "@/hooks/use-pinned-panels";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
 import { ChevronLeft } from "lucide-react";
+import { toast } from "sonner";
+import { useHiddenChats } from "@/hooks/use-user-layout";
 import ChatSideBar from "./ChatSideBar";
 import { useMarkOpenChatRead, useUnreadChats } from "../unread-chats";
 import GroupChat from "./GroupChat";
 import DirectChat from "./DirectChat";
 import CreateChatModal, { type ChatIssueOption } from "./CreateChatModal";
 import { useCometChat } from "./useCometChat";
-import { getOrCreateIssueGroup } from "./getOrCreateIssueGroup";
+import { getOrCreateIssueGroup, openTopicGroup } from "./getOrCreateIssueGroup";
+import { type ChatTopic, existingChatMessage } from "./chatTopics";
 
 type Group = ReturnType<typeof useCometChat>["groups"][number];
 
@@ -112,6 +115,10 @@ export default function ChatLayout({
   }, [customerOptions, selectedCustomerId]);
 
   const isDeveloper = profile?.role === "developer";
+  const isStakeholder = profile?.role === "stakeholder";
+  const isCustomer = profile?.role === "customer";
+  // Chats this user removed from their list (admins: see handleLeaveGroup).
+  const hiddenChats = useHiddenChats();
 
   // Developer-only: which project is selected in the sidebar dropdown (see
   // components/sidebar.tsx), defaulting to the first assignment the same
@@ -210,7 +217,29 @@ export default function ChatLayout({
   // set for admins by app/[slug]/(portal)/layout.tsx), else the URL's slug.
   const projectSlug = customerSlug ?? fallbackProjectSlug ?? undefined;
 
-  const handleCreate = async (title: string, initiativeId?: string, issue?: ChatIssueOption) => {
+  // A chat about a topic (SPA-647): its chat if there's one — joining it if
+  // they aren't in it, and saying so — else a new one. Either way it opens,
+  // and comes back to their list if they had removed it.
+  const openTopicChat = async (topic: ChatTopic, initiativeId?: string) => {
+    const slug = (initiativeId && initiativeOptions.find((o) => o.id === initiativeId)?.label) || projectSlug;
+    // The customer it's for: the initiative picked (developers/admins), the
+    // one being viewed, or their own (customers/stakeholders).
+    const topicCustomerId = initiativeId ?? (isCustomer || isStakeholder ? viewedCustomerId : customerId);
+    try {
+      const { group, outcome } = await openTopicGroup(topic, profile, { customerId: topicCustomerId, slug });
+      if (outcome !== "created") {
+        toast.info(existingChatMessage(outcome, group.getName()));
+      }
+      hiddenChats.show(group.getGuid());
+      return group;
+    } catch (err) {
+      console.error("Create topic chat error:", err);
+      toast.error("Couldn't start the chat. Please try again.");
+      return null;
+    }
+  };
+
+  const handleCreate = async (title: string, initiativeId?: string, issue?: ChatIssueOption, topic?: ChatTopic) => {
     // The picked initiative can use a different provider than this one —
     // hand off to ChatProvider instead of creating it here under the wrong
     // system. Harmless/never true for developer/customer, whose initiative
@@ -220,6 +249,7 @@ export default function ChatLayout({
       const targetProvider = customerSystemsById.get(initiativeId) ?? "cometchat";
       if (targetProvider !== OWN_PROVIDER) {
         setShowCreateModal(false);
+        // That provider has no topics: a ticket goes as its ticket, the rest by title.
         onCrossProviderCreate?.(title, initiativeId, issue);
         return;
       }
@@ -238,14 +268,19 @@ export default function ChatLayout({
       const issueSlug = initiativeId
         ? initiativeOptions.find((o) => o.id === initiativeId)?.label
         : undefined;
-      const created = issue
-        ? await getOrCreateIssueGroup(issue.id, issue.title, profile, issueSlug ?? projectSlug).catch(
+      let created;
+      if (topic) {
+        created = await openTopicChat(topic, initiativeId);
+      } else if (issue) {
+        created = await getOrCreateIssueGroup(issue.id, issue.title, profile, issueSlug ?? projectSlug).catch(
             (err) => {
               console.error("Create issue chat error:", err);
               return null;
             },
-          )
-        : await createSupportGroup(title, initiativeId ?? customerId, projectSlug);
+          );
+      } else {
+        created = await createSupportGroup(title, initiativeId ?? customerId, projectSlug);
+      }
       if (created) {
         const list = await refreshGroups();
         setSelectedGroup(list.find((g) => g.getGuid() === created.getGuid()) ?? created);
@@ -271,31 +306,42 @@ export default function ChatLayout({
     );
   }
 
-  const isCustomer = profile?.role === "customer";
-  // Admins shouldn't remove themselves from a group — chats need to stay
-  // readable by admins. Customers/developers/stakeholders can actually
-  // leave, dropping the chat off their own list (the group and its
-  // history are untouched for everyone else, including admins, who list
-  // all public groups regardless of membership).
-  const canLeaveChats = profile?.role !== "admin";
+  // Anyone can remove a chat from their list (SPA-647). Customers,
+  // developers and stakeholders leave it (the chat shows they left; the
+  // group and its history stay for everyone else). Admins list every public
+  // group whether they're in it or not, and chats must stay readable by
+  // them, so theirs is only hidden (useHiddenChats).
+  const canLeaveChats = true;
   const groupCustomerFilter = isAdmin
     ? selectedCustomerId
     : isDeveloper
       ? selectedProjectCustomerId
       : null;
-  const visibleGroups = groupCustomerFilter
-    ? groups.filter((g) => {
-        const groupCustomerId = (g.getMetadata() as { customerId?: string } | undefined)?.customerId;
-        return groupCustomerId === groupCustomerFilter;
-      })
-    : groups;
+  const hidden = new Set(hiddenChats.hidden);
+  const visibleGroups = groups.filter((g) => {
+    if (hidden.has(g.getGuid())) {
+      return false;
+    }
+    const groupCustomerId = (g.getMetadata() as { customerId?: string } | undefined)?.customerId;
+    return !groupCustomerFilter || groupCustomerId === groupCustomerFilter;
+  });
   const hasNoChats = visibleGroups.length === 0 && directChats.length === 0;
 
   const hasActiveChat = selectedGroup !== null || selectedDirect !== null;
 
   const handleLeaveGroup = async (g: Group) => {
-    const left = await leaveGroup(g.getGuid());
-    if (left && selectedGroup?.getGuid() === g.getGuid()) setSelectedGroup(null);
+    let removed = true;
+    if (isAdmin) {
+      hiddenChats.hide(g.getGuid());
+    } else {
+      removed = await leaveGroup(g.getGuid());
+      if (!removed) {
+        toast.error("Couldn't remove the chat. Please try again.");
+      }
+    }
+    if (removed && selectedGroup?.getGuid() === g.getGuid()) {
+      setSelectedGroup(null);
+    }
   };
 
   return (
@@ -359,11 +405,14 @@ export default function ChatLayout({
           onCreate={handleCreate}
           onClose={() => setShowCreateModal(false)}
           requireInitiative={isAdmin || isDeveloper || isCustomer}
+          topics
+          documentsOwnerId={isAdmin || isDeveloper ? undefined : viewedCustomerId}
+          viewerId={profile?.id}
           initiativeOptions={initiativeOptions}
           lockedInitiativeId={
             isDeveloper ? (selectedProjectCustomerId ?? undefined) : isAdmin && customerSlug ? customerId : undefined
           }
-          fixedSlug={isCustomer ? projectSlug : undefined}
+          fixedSlug={isCustomer || isStakeholder ? projectSlug : undefined}
         />
       )}
     </div>
