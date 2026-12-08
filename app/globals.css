@@ -4,10 +4,10 @@
 
 @layer base {
   :root {
-    /* Brand palette (buildwithspark.co) — single theme, no light/dark split.
-       ThemeProvider in app/layout.tsx forces the "dark" class site-wide, but
-       these values are defined only once on :root (no .dark overrides) so
-       the app renders identically regardless of that class.
+    /* Brand palette (buildwithspark.co). These :root values are the dark
+       look, the default (ThemeProvider in app/layout.tsx, defaultTheme
+       "dark"); there are no .dark overrides. Light mode overrides them in
+       html.light below (SPA-615).
        Hex sources: background #111111, foreground/secondary/card #f7f4f0,
        primary #f78035, donut #b5b5b5. */
     /* 6.7% = exactly #111111. */
