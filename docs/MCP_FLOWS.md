@@ -53,6 +53,15 @@ A client the user already approved isn't asked again: the page sends them straig
 
 **Scope `email`, not `openid`.** The 401 and the metadata tell clients to ask for `email` (`SCOPE` in `mcp/oauth.ts`); left to themselves they ask for everything Auth lists, `openid` included. With `openid` Auth also issues an OpenID ID token, which it only signs with an asymmetric key (RS256/ES256): a project still signing with the HS256 JWT secret (the local Docker stack; check the cloud's under Settings → JWT Keys) fails the token exchange with a 500, "HS256 is not supported for ID token signing", after the browser has already said "Authentication successful". The MCP server only needs the access token.
 
+### Connected apps panel (SPA-622)
+
+Where users find the URL to connect Claude, and cut off an app (a lost device, a change of mind). **Connected apps** in the sidebar, under the email (`components/connected-apps.tsx`; stakeholders can't open Settings), opens a dialog with:
+
+- **Connect Claude:** the connector URL (`<NEXT_PUBLIC_SUPABASE_URL>/functions/v1/mcp`, `mcpServerUrl` in `lib/mcp.ts`) with a copy button, and how to add it in Claude (web/desktop: Settings → Connectors → Add custom connector) and Claude Code.
+- **Connected apps:** the apps the user approved (`supabase.auth.oauth.listGrants()`): name, logo, site, date; **Revoke** on each, after a confirm (`revokeGrant({ clientId })`). Auth ends the app's sessions at once: its next tool call gets **401** and its refresh token stops working. Using it again means connecting it again (consent page).
+
+Shown only to **customers and stakeholders** (developers and admins would only be turned away), and only where the deployment offers MCP: **`NEXT_PUBLIC_MCP_ENABLED=true`** at build time (`showConnectedApps`, `lib/mcp.ts`, unit-tested in `tests/unit/mcp-connected-apps.spec.ts`). It's off by default, and the `Dockerfile` doesn't pass it, so containerized deployments never show a connector URL that wouldn't work.
+
 **Why `verify_jwt = false`** (both `supabase/config.toml`, which the CLI deploys with, and `supabase/functions/config.toml`): the gateway's own 401 doesn't carry `WWW-Authenticate`, so a client would never learn where to sign in. The function checks the token itself (step 1).
 
 ## Answers and errors
@@ -136,7 +145,7 @@ Claude.ai, and Claude Desktop's **Add custom connector**, connect from Anthropic
 Not done yet; whoever deploys it:
 
 1. **Authentication → OAuth Server** in the Supabase dashboard: enable it, allow **dynamic client registration**, and set the authorization path to **`/oauth/consent`**. The **Site URL** (Authentication → URL Configuration) must be the portal's, since consent is that + the path.
-2. Deploy the portal (the consent page) and the function: `supabase functions deploy mcp` (reads `verify_jwt = false` from `supabase/config.toml`).
+2. Deploy the portal (the consent page) with **`NEXT_PUBLIC_MCP_ENABLED=true`** in its build environment (shows **Connected apps**), and the function: `supabase functions deploy mcp` (reads `verify_jwt = false` from `supabase/config.toml`).
 3. Connect from claude.ai: Settings → Connectors → **Add custom connector**, URL `https://<project>.supabase.co/functions/v1/mcp`. The same from Claude Desktop and Claude Code (`claude mcp add --transport http portal <that URL>`).
 
 ## File map
@@ -146,6 +155,8 @@ Not done yet; whoever deploys it:
 | `supabase/functions/mcp/index.ts` | `Deno.serve`: protected resource metadata, method and JSON checks, caller (401 without one), a new server + stateless transport per request, request log, `TOOLS` |
 | `supabase/functions/mcp/oauth.ts` | Public URLs, the protected resource metadata, the `WWW-Authenticate` header |
 | `app/oauth/consent/page.tsx` | Consent page: the app, the user, what it can do; Approve / Deny |
+| `components/connected-apps.tsx` | Sidebar **Connected apps**: connector URL, connected apps, Revoke |
+| `lib/mcp.ts` | `mcpEnabled`, `showConnectedApps`, `mcpServerUrl` (no imports, unit-tested) |
 | `docker/supabase/docker-compose.portal.yml`, `docker/supabase/portal/envoy/` | Local OAuth server and its open gateway routes |
 | `supabase/functions/mcp/tools.ts` | `ToolDefinition` (with `roles`), `ToolError`, `initiativeFor`, `registerTool` (result / error shape, tool log) |
 | `supabase/functions/mcp/toolAccess.ts` | `MCP_ROLES`, `toolsForRole` (no imports, unit-tested) |

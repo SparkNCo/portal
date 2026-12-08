@@ -68,7 +68,7 @@ The Dashboard's panels have an expand button (full width ↔ half), saved in `pi
 - Like on the Dashboard, the button only shows from the `md` breakpoint up, where the grid has two columns.
 - Optimistic like the menu order; a failed save goes back with a "Couldn't save the panel size" toast.
 
-The bottom of the sidebar always shows the user's email, a **Light mode / Dark mode** toggle (see "Light mode" below), and a **Logout** button that calls `supabase.auth.signOut()` and redirects to `/`.
+The bottom of the sidebar always shows the user's email, **Connected apps** for customers and stakeholders where MCP is on (connect Claude, revoke connected apps; `MCP_FLOWS.md` → "Connected apps panel"), a **Light mode / Dark mode** toggle (see "Light mode" below), and a **Logout** button that calls `supabase.auth.signOut()` and redirects to `/`.
 
 ### Light mode (SPA-615)
 
