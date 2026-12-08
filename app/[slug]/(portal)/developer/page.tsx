@@ -5,7 +5,6 @@ import { QuickLinks } from "@/components/developer/quick-links";
 import { ToolShortcuts } from "@/components/developer/tool-shortcuts";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import { PriorityTasks } from "@/components/client/priority-tasks";
-import { MarkAllSeenButton } from "@/components/client/mark-all-seen-button";
 import { PolicyApprovalModal } from "@/components/ui/PolicyApprovalModal";
 import { LogHoursModal } from "@/components/developer/log-hours-modal";
 import { MyHoursModal } from "@/components/developer/my-hours-modal";
