@@ -1,5 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { buildReleases, releaseNumber, todayIso, unnumberedMilestones, type ReleaseMilestone } from '../../lib/releases';
+import {
+  buildReleases,
+  byMilestoneTargetDate,
+  releaseNumber,
+  todayIso,
+  unnumberedMilestones,
+  type ReleaseMilestone,
+} from '../../lib/releases';
 import { countReleaseTickets, mayBeRelease } from '../../supabase/functions/lib/tickets/releases';
 
 // Monitor's release cards — no network, no browser.
@@ -113,4 +120,38 @@ test('ticket counts: canceled ones are left out, Approved and Done are finished'
     ['a', 2, 3],
     ['b', 0, 0],
   ]);
+});
+
+test.describe('roadmap milestone rows (SPA-753)', () => {
+  const names = (rows: { name: string; targetDate: string | null }[]) =>
+    [...rows].sort(byMilestoneTargetDate).map((m) => m.name);
+
+  test('soonest target date at the top', () => {
+    expect(
+      names([
+        { name: '2.3: Billing', targetDate: '2027-02-01' },
+        { name: '2.1: MCP Auth', targetDate: '2026-12-15' },
+        { name: '2.2: Admin Dashboard', targetDate: '2027-01-10' },
+      ]),
+    ).toEqual(['2.1: MCP Auth', '2.2: Admin Dashboard', '2.3: Billing']);
+  });
+
+  test('undated ones last, whatever their name', () => {
+    expect(
+      names([
+        { name: '1.0: Kickoff', targetDate: null },
+        { name: '2.0: Launch', targetDate: '2027-01-01' },
+        { name: '0.9: Spike', targetDate: '' as unknown as null },
+      ]),
+    ).toEqual(['2.0: Launch', '0.9: Spike', '1.0: Kickoff']);
+  });
+
+  test('the same date by name, numbers in order', () => {
+    expect(
+      names([
+        { name: '2.10', targetDate: '2027-01-01' },
+        { name: '2.9', targetDate: '2027-01-01' },
+      ]),
+    ).toEqual(['2.9', '2.10']);
+  });
 });
