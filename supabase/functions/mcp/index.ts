@@ -10,7 +10,8 @@
 //
 // Only customers and stakeholders, each limited to their own initiatives
 // (SPA-621, lib/authorize.ts); everyone else gets a readable 403. Each sees
-// only the tools their role may use (toolAccess.ts).
+// only the tools their role may use (toolAccess.ts). And only clients with
+// the MCP switched on (customers.mcp_enabled, SPA-626); the rest get a 403.
 //
 // Tool calls are rate limited per user (tools.ts) and each one, success or
 // failure, writes an audit row without its arguments (SPA-623, audit.ts).
@@ -21,7 +22,7 @@ import { WebStandardStreamableHTTPServerTransport } from "npm:@modelcontextproto
 import { AuthorizeError, authorize } from "../lib/authorizeCaller.ts";
 import { type CallNote, registerTool, type ServerContext, type ToolDefinition } from "./tools.ts";
 import { toolCalls, writeAudit } from "./audit.ts";
-import { MCP_ROLES, toolsForRole } from "./toolAccess.ts";
+import { MCP_NOT_ENABLED_MESSAGE, MCP_ROLES, toolsForRole, withMcpEnabledInitiatives } from "./toolAccess.ts";
 import { METADATA_PATH, protectedResourceMetadata, wwwAuthenticate } from "./oauth.ts";
 import { whoami } from "./handlers/whoami.ts";
 import { listMyInitiatives } from "./handlers/list-my-initiatives.ts";
@@ -106,6 +107,18 @@ Deno.serve(async (req) => {
         { status: err.status, headers },
       );
     }
+    // Per customer (SPA-626): only clients with customers.mcp_enabled, and
+    // only their initiatives. A signed-in user whose client hasn't got it
+    // gets a readable 403, like the ones above.
+    const enabled = withMcpEnabledInitiatives(caller);
+    if (!enabled) {
+      console.log("[mcp]", { request: describe(body), caller: caller.id, status: 403, denied: "not_enabled", ms: Date.now() - started });
+      return Response.json(
+        { jsonrpc: "2.0", error: { code: -32003, message: MCP_NOT_ENABLED_MESSAGE }, id: null },
+        { status: 403, headers: corsHeaders },
+      );
+    }
+    caller = enabled;
     const notes = new Map<string | number, CallNote>();
     const server = createServer({ caller, notes });
     const transport = new WebStandardStreamableHTTPServerTransport({
