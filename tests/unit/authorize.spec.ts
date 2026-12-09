@@ -5,13 +5,19 @@ import {
   type AuthorizeOptions,
   type LoadedCaller,
 } from '../../supabase/functions/lib/authorize';
-import { MCP_ROLES, toolsForRole, type McpRole } from '../../supabase/functions/mcp/toolAccess';
+import {
+  MCP_NOT_ENABLED_MESSAGE,
+  MCP_ROLES,
+  toolsForRole,
+  withMcpEnabledInitiatives,
+  type McpRole,
+} from '../../supabase/functions/mcp/toolAccess';
 
 // The caller guard (SPA-621) and the MCP's per-role tool list — no network,
 // no database: the caller is loaded by a stub.
 
-const ACME = { customerId: '11111111-1111-1111-1111-111111111111', name: 'Acme', linearSlug: 'f12c1e4fa44b' };
-const GLOBEX = { customerId: '22222222-2222-2222-2222-222222222222', name: 'Globex', linearSlug: 'GLX' };
+const ACME = { customerId: '11111111-1111-1111-1111-111111111111', name: 'Acme', linearSlug: 'f12c1e4fa44b', mcpEnabled: true };
+const GLOBEX = { customerId: '22222222-2222-2222-2222-222222222222', name: 'Globex', linearSlug: 'GLX', mcpEnabled: false };
 
 const customer: LoadedCaller = { id: 'u-cust', email: 'ana@acme.com', profile: { role: 'customer', initiatives: [ACME] } };
 const stakeholder: LoadedCaller = {
@@ -153,5 +159,39 @@ test.describe('MCP tool list per role', () => {
 
   test('billing tools are hidden from stakeholders', () => {
     expect(names('stakeholder')).not.toContain('get_billing');
+  });
+});
+
+test.describe('MCP per-customer switch (SPA-626)', () => {
+  const INITECH = { customerId: '33333333-3333-3333-3333-333333333333', name: 'Initech', linearSlug: null, mcpEnabled: false };
+  const authorized = async (loaded: LoadedCaller) =>
+    (await authorizeWith(request(USER_TOKEN), MCP, loadAs(loaded))).caller;
+
+  test('a customer whose client has it on keeps their initiative', async () => {
+    const caller = withMcpEnabledInitiatives(await authorized(customer));
+    expect(caller?.initiatives).toEqual([ACME]);
+    expect(caller?.defaultInitiative).toEqual(ACME);
+  });
+
+  test('a customer whose client has it off is turned away', async () => {
+    const off: LoadedCaller = { ...customer, profile: { role: 'customer', initiatives: [INITECH] } };
+    expect(withMcpEnabledInitiatives(await authorized(off))).toBeNull();
+  });
+
+  test('a stakeholder of a client without it is turned away', async () => {
+    const off: LoadedCaller = { ...stakeholder, profile: { role: 'stakeholder', initiatives: [GLOBEX] } };
+    expect(withMcpEnabledInitiatives(await authorized(off))).toBeNull();
+  });
+
+  test("only the enabled clients' initiatives stay, and the default moves to one of them", async () => {
+    // GLOBEX (off) is this stakeholder's default; ACME (on) is the only one left.
+    const caller = withMcpEnabledInitiatives(await authorized(stakeholder));
+    expect(caller?.initiatives).toEqual([ACME]);
+    expect(caller?.defaultInitiative).toEqual(ACME);
+  });
+
+  test('the refusal tells the person what to do', () => {
+    expect(MCP_NOT_ENABLED_MESSAGE).toMatch(/isn't enabled for your account/);
+    expect(MCP_NOT_ENABLED_MESSAGE).toMatch(/Spark & Co contact/);
   });
 });
