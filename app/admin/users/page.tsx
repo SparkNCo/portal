@@ -550,7 +550,7 @@ export default function AdminUsersPage() {
                           <div
                             // External developers look the same as Spark & Co's;
                             // the "External developers" heading above sets them apart.
-                            className="rounded-lg border border-border bg-card/90 hover:bg-card text-card-foreground transition-all group dark:border-transparent dark:bg-surface dark:hover:bg-surface-raised dark:[--card-foreground:var(--foreground)]"
+                            className="rounded-lg border border-surface-line bg-surface hover:bg-surface-raised text-foreground transition-all group dark:border-transparent"
                           >
                             <div className="flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-center sm:justify-between">
                               <div className="flex items-center gap-3 min-w-0">
@@ -560,7 +560,7 @@ export default function AdminUsersPage() {
                                 <div className="min-w-0 flex items-center gap-2">
                                   <p
                                     title={u.email}
-                                    className="text-sm md:smalltext font-medium text-card-foreground truncate"
+                                    className="text-sm md:smalltext font-medium text-foreground truncate"
                                   >
                                     {u.email}
                                   </p>
@@ -577,10 +577,10 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setViewingProfileUser(u)}
                                     >
-                                      <Eye className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <Eye className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                       <span className="hidden sm:inline">Profile</span>
                                     </Button>
                                   )}
@@ -588,12 +588,12 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setViewingHoursUser(u)}
                                       title="Submitted hours"
                                       aria-label={`Submitted hours of ${u.userName || u.email}`}
                                     >
-                                      <Clock className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <Clock className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                       <span className="hidden sm:inline">Hours</span>
                                     </Button>
                                   )}
@@ -601,10 +601,10 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setEditingClientUser(u)}
                                     >
-                                      <Eye className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <Eye className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                       <span className="hidden sm:inline">Profile</span>
                                     </Button>
                                   )}
@@ -612,10 +612,10 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setViewingStakeholderUser(u)}
                                     >
-                                      <Eye className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <Eye className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                       <span className="hidden sm:inline">Profile</span>
                                     </Button>
                                   )}
@@ -624,10 +624,10 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
+                                      className="h-8 w-9 sm:w-auto gap-1 px-2 sm:px-3 text-xs group/icon hover:bg-foreground/5 hover:text-primary"
                                       onClick={() => setAssigningUser(u)}
                                     >
-                                      <UserCheck className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <UserCheck className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                       <span className="hidden sm:inline">Assign</span>
                                     </Button>
                                   )}
@@ -642,7 +642,7 @@ export default function AdminUsersPage() {
                                     <Button
                                       variant="ghost"
                                       size="icon"
-                                      className="h-8 w-9 sm:w-8 group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary focus-visible:ring-0 focus-visible:ring-offset-0"
+                                      className="h-8 w-9 sm:w-8 group/icon hover:bg-foreground/5 hover:text-primary focus-visible:ring-0 focus-visible:ring-offset-0"
                                       title="Resend account email"
                                       aria-label="Resend account email"
                                       disabled={
@@ -652,7 +652,7 @@ export default function AdminUsersPage() {
                                       onClick={(e) => e.stopPropagation()}
                                     >
                                       <Mail
-                                        className={`h-4 w-4 text-card-foreground group-hover/icon:text-primary ${resendPending && resendingVariables?.user.id === u.id ? "animate-pulse" : ""}`}
+                                        className={`h-4 w-4 text-foreground group-hover/icon:text-primary ${resendPending && resendingVariables?.user.id === u.id ? "animate-pulse" : ""}`}
                                       />
                                       <span className="sr-only">Resend account email</span>
                                     </Button>
@@ -692,7 +692,7 @@ export default function AdminUsersPage() {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-9 sm:w-8 group/icon hover:bg-background dark:hover:bg-foreground/5 hover:text-primary"
+                                    className="h-8 w-9 sm:w-8 group/icon hover:bg-foreground/5 hover:text-primary"
                                     title={isExpanded ? "Hide assignments" : "Show assignments"}
                                     aria-label={isExpanded ? "Hide assignments" : "Show assignments"}
                                     onClick={() =>
@@ -700,9 +700,9 @@ export default function AdminUsersPage() {
                                     }
                                   >
                                     {isExpanded ? (
-                                      <ChevronUp className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <ChevronUp className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                     ) : (
-                                      <ChevronDown className="h-4 w-4 text-card-foreground group-hover/icon:text-primary" />
+                                      <ChevronDown className="h-4 w-4 text-foreground group-hover/icon:text-primary" />
                                     )}
                                   </Button>
                                 )}
@@ -737,7 +737,7 @@ export default function AdminUsersPage() {
                                       <div className="min-w-0">
                                         <p
                                           title={a.email}
-                                          className="font-medium text-card-foreground truncate max-w-[15ch] md:smalltext"
+                                          className="font-medium text-foreground truncate max-w-[15ch] md:smalltext"
                                         >
                                           {a.email}
                                         </p>
@@ -766,7 +766,7 @@ export default function AdminUsersPage() {
                               : userAssignments.map((a: any) => (
                                   <div
                                     key={a.id}
-                                    className="flex items-center justify-between rounded-lg border border-border bg-card/90 hover:bg-card transition-colors cursor-pointer px-3 py-2 text-sm dark:border-transparent dark:bg-surface dark:hover:bg-surface-raised dark:[--card-foreground:var(--foreground)]"
+                                    className="flex items-center justify-between rounded-lg border border-surface-line bg-surface hover:bg-surface-raised transition-colors cursor-pointer px-3 py-2 text-sm dark:border-transparent"
                                   >
                                     <div className="flex items-center gap-3 min-w-0">
                                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-primary">
@@ -777,16 +777,16 @@ export default function AdminUsersPage() {
                                       <div className="min-w-0">
                                         <p
                                           title={a.customer_email}
-                                          className="font-medium text-card-foreground truncate max-w-[15ch] md:smalltext"
+                                          className="font-medium text-foreground truncate max-w-[15ch] md:smalltext"
                                         >
                                           {a.customer_email}
                                         </p>
-                                        <p className="text-xs md:smalltext text-card-foreground/60 capitalize">
+                                        <p className="text-xs md:smalltext text-foreground/60 capitalize">
                                           Customer
                                         </p>
                                       </div>
                                     </div>
-                                    <div className="flex items-center gap-4 text-xs md:smalltext text-card-foreground/60">
+                                    <div className="flex items-center gap-4 text-xs md:smalltext text-foreground/60">
                                       {a.joined && (
                                         <span>
                                           Joined{" "}
@@ -795,7 +795,7 @@ export default function AdminUsersPage() {
                                           ).toLocaleDateString()}
                                         </span>
                                       )}
-                                      <span className="font-medium text-card-foreground">
+                                      <span className="font-medium text-foreground">
                                         {a.allocation}h/week
                                       </span>
                                     </div>
@@ -863,7 +863,7 @@ export default function AdminUsersPage() {
                   return (
                     <div
                       key={customer.id}
-                      className="rounded-lg border border-border bg-card/90 hover:bg-card transition-colors cursor-pointer"
+                      className="rounded-lg border border-surface-line bg-surface hover:bg-surface-raised transition-colors cursor-pointer dark:border-transparent"
                     >
                       {/* Initiative header */}
                       <div className="flex items-center gap-3 p-3 border-b border-border">
@@ -873,11 +873,11 @@ export default function AdminUsersPage() {
                         <div className="flex-1 min-w-0">
                           <p
                             title={initiativeName}
-                            className="text-sm md:body font-semibold text-card-foreground truncate"
+                            className="text-sm md:body font-semibold text-foreground truncate"
                           >
                             {initiativeName}
                           </p>
-                          <p className="text-xs md:smalltext text-card-foreground/60">
+                          <p className="text-xs md:smalltext text-foreground/60">
                             {developers.length === 0
                               ? "No assignees"
                               : `${developers.length} assignee${developers.length > 1 ? "s" : ""}`}
@@ -931,16 +931,16 @@ export default function AdminUsersPage() {
                                   <div className="min-w-0">
                                     <p
                                       title={m.email}
-                                      className="font-medium text-card-foreground truncate md:smalltext"
+                                      className="font-medium text-foreground truncate md:smalltext"
                                     >
                                       {m.email}
                                     </p>
-                                    <p className="text-xs md:smalltext text-card-foreground/60 capitalize">
+                                    <p className="text-xs md:smalltext text-foreground/60 capitalize">
                                       {m.role}
                                     </p>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-4 text-xs md:smalltext text-card-foreground/60">
+                                <div className="flex items-center gap-4 text-xs md:smalltext text-foreground/60">
                                   {m.joined && (
                                     <span>
                                       Joined{" "}
@@ -948,7 +948,7 @@ export default function AdminUsersPage() {
                                     </span>
                                   )}
                                   {m.role === "developer" && m.allocation && (
-                                    <span className="font-medium text-card-foreground">
+                                    <span className="font-medium text-foreground">
                                       {m.allocation}h/week
                                     </span>
                                   )}
