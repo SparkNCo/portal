@@ -596,7 +596,7 @@ export function Sidebar() {
         </div>
 
         {/* SPA-622: customers and stakeholders, where MCP is offered. */}
-        {showConnectedApps(profile?.role) && <ConnectedAppsButton />}
+        {showConnectedApps(profile) && <ConnectedAppsButton />}
 
         <ThemeToggle />
 

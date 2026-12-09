@@ -20,6 +20,7 @@ type Assignment = {
   joined?: string;
   clientName?: string | null;
   linear_slug?: string | null;
+  mcp_enabled?: boolean;
 };
 
 type Profile = {
@@ -35,6 +36,7 @@ type Profile = {
   clientName?: string | null;
   stripe_customer_id?: string | null;
   developerType?: "spark_fde" | "internal";
+  mcp_enabled?: boolean;
 };
 
 // Stakeholders have no client of their own — they land on the dashboard of

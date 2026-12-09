@@ -13,7 +13,9 @@ export type Role = "admin" | "developer" | "customer" | "stakeholder";
 // is its id in the ticket system, what tickets, documents and search are
 // scoped by. They can't be derived from each other (PORTAL_DOCS.md →
 // "clientName vs linear_slug"). Null `linearSlug`: no ticket system yet.
-export type Initiative = { customerId: string; name: string; linearSlug: string | null };
+// `mcpEnabled`: customers.mcp_enabled, whether the client may use the MCP
+// server (SPA-626, mcp/toolAccess.ts).
+export type Initiative = { customerId: string; name: string; linearSlug: string | null; mcpEnabled: boolean };
 
 // The caller as loaded: null profile when the sign-in has no portal.users row.
 // `initiatives` in the portal's own order: a customer's own; a stakeholder's

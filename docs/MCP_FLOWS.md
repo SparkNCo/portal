@@ -60,7 +60,7 @@ Where users find the URL to connect Claude, and cut off an app (a lost device, a
 - **Connect Claude:** the connector URL (`<NEXT_PUBLIC_SUPABASE_URL>/functions/v1/mcp`, `mcpServerUrl` in `lib/mcp.ts`) with a copy button, and how to add it in Claude (web/desktop: Settings → Connectors → Add custom connector) and Claude Code.
 - **Connected apps:** the apps the user approved (`supabase.auth.oauth.listGrants()`): name, logo, site, date; **Revoke** on each, after a confirm (`revokeGrant({ clientId })`). Auth ends the app's sessions at once: its next tool call gets **401** and its refresh token stops working. Using it again means connecting it again (consent page).
 
-Shown only to **customers and stakeholders** (developers and admins would only be turned away), and only where the deployment offers MCP: **`NEXT_PUBLIC_MCP_ENABLED=true`** at build time (`showConnectedApps`, `lib/mcp.ts`, unit-tested in `tests/unit/mcp-connected-apps.spec.ts`). It's off by default, and the `Dockerfile` doesn't pass it, so containerized deployments never show a connector URL that wouldn't work.
+Shown only to **customers and stakeholders** (developers and admins would only be turned away), only where the deployment offers MCP, and only when their client has it on (`showConnectedApps`, `lib/mcp.ts`, unit-tested in `tests/unit/mcp-connected-apps.spec.ts`). The deployment: on by default; the `Dockerfile` sets **`NEXT_PUBLIC_MCP_DISABLED=true`**, so containerized deployments never show a connector URL that wouldn't work. Vercel needs nothing. The client: **`customers.mcp_enabled`** (SPA-626), off by default, which the `users` function returns on the profile (a customer's own client) and on each assignment (a stakeholder's).
 
 **Why `verify_jwt = false`** (both `supabase/config.toml`, which the CLI deploys with, and `supabase/functions/config.toml`): the gateway's own 401 doesn't carry `WWW-Authenticate`, so a client would never learn where to sign in. The function checks the token itself (step 1).
 
@@ -181,7 +181,8 @@ Claude.ai, and Claude Desktop's **Add custom connector**, connect from Anthropic
 Not done yet; whoever deploys it:
 
 1. **Authentication → OAuth Server** in the Supabase dashboard: enable it, allow **dynamic client registration**, and set the authorization path to **`/oauth/consent`**. The **Site URL** (Authentication → URL Configuration) must be the portal's, since consent is that + the path.
-2. Deploy the portal (the consent page) with **`NEXT_PUBLIC_MCP_ENABLED=true`** in its build environment (shows **Connected apps**), and the function: `supabase functions deploy mcp` (reads `verify_jwt = false` from `supabase/config.toml`).
+2. Run the MCP migrations in the SQL Editor (`20261208120000_mcp_tool_calls.sql`, `20261209120000_customers_mcp_enabled.sql`), then deploy the functions: `supabase functions deploy mcp users` (`mcp` reads `verify_jwt = false` from `supabase/config.toml`; `users` returns `mcp_enabled`), and the portal (the consent page). No environment variable needed.
+   Then turn it on per client (SPA-626): `update portal.customers set mcp_enabled = true where ...`. Clients without it get a 403 ("isn't enabled for your account yet") and no **Connected apps** panel; setting it back to `false` cuts them off on their next request, no deploy.
 3. Connect from claude.ai: Settings → Connectors → **Add custom connector**, URL `https://<project>.supabase.co/functions/v1/mcp`. The same from Claude Desktop and Claude Code (`claude mcp add --transport http portal <that URL>`).
 
 ## File map
