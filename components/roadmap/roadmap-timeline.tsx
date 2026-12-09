@@ -10,6 +10,7 @@ import type { CycleSelection } from "./ProjectRow";
 import { PriorityTasks } from "@/components/client/priority-tasks";
 import { useProjectCycles } from "@/hooks/use-project-cycles";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
+import { byMilestoneTargetDate } from "@/lib/releases";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import type { FilterState, IssueViewMode } from "@/components/client/issues.types";
@@ -309,9 +310,12 @@ export function RoadmapTimeline({
           ([projectName, milestones]) =>
             [
               projectName,
-              milestones.filter(
-                (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
-              ),
+              milestones
+                .filter(
+                  (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
+                )
+                // Its rows top to bottom by target date (SPA-753).
+                .sort(byMilestoneTargetDate),
             ] as [string, Milestone[]],
         )
         // Soonest deadline first among projects that actually have milestones

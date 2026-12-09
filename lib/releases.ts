@@ -62,6 +62,21 @@ function byDate(a: { number: string; targetDate: string | null }, b: { number: s
   return a.number.localeCompare(b.number, undefined, { numeric: true });
 }
 
+// The roadmap's milestone rows within a project (SPA-753): soonest target
+// date at the top, undated last, the same date by name ("2.9" before "2.10").
+export function byMilestoneTargetDate(
+  a: { name?: string | null; targetDate?: string | null },
+  b: { name?: string | null; targetDate?: string | null },
+): number {
+  const dateA = a.targetDate || null;
+  const dateB = b.targetDate || null;
+  if (dateA !== dateB) {
+    if (!dateA || !dateB) return dateA ? -1 : 1;
+    return dateA.localeCompare(dateB);
+  }
+  return (a.name ?? "").localeCompare(b.name ?? "", undefined, { numeric: true });
+}
+
 // The ones to give a number to, by project. Not those of projects that are over.
 export function unnumberedMilestones(milestones: UnnumberedMilestone[]): UnnumberedMilestone[] {
   return milestones
