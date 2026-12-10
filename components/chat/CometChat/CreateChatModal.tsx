@@ -29,6 +29,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   MessageSquarePlus,
+  AlertTriangle,
   FolderKanban,
   Pencil,
   Ticket,
@@ -46,8 +47,21 @@ export type ChatIssueOption = { id: string; code: string; title: string };
 type Props = {
   readonly creating: boolean;
   readonly initialTitle?: string;
-  // `topic`: what the chat is about, when `topics` is on.
-  readonly onCreate: (title: string, initiativeId?: string, issue?: ChatIssueOption, topic?: ChatTopic) => void;
+  // `topic`: what the chat is about, when `topics` is on. `openExisting`:
+  // told the General chat already exists, they chose to open it.
+  readonly onCreate: (
+    title: string,
+    initiativeId?: string,
+    issue?: ChatIssueOption,
+    topic?: ChatTopic,
+    openExisting?: boolean,
+  ) => void;
+  // The name of the General chat asked for, when it already exists: the
+  // modal says so and offers to open it. A second chat with the same name
+  // can't be made; another name can.
+  readonly existingGeneral?: string | null;
+  // The topic changed after that: the question no longer applies.
+  readonly onTopicEdited?: () => void;
   readonly onClose: () => void;
   // True for developers/admins, who have no single home initiative and must
   // pick one — everyone assigned to it gets added as a member. False (or
@@ -83,6 +97,8 @@ export default function CreateChatModal({
   creating,
   initialTitle,
   onCreate,
+  existingGeneral,
+  onTopicEdited,
   onClose,
   requireInitiative,
   initiativeOptions = [],
@@ -128,6 +144,7 @@ export default function CreateChatModal({
   useEffect(() => {
     setIssue(null);
     setTopic(null);
+    onTopicEdited?.();
   }, [initiativeId]);
 
   // requireInitiative flow has no Title field of its own — the picked
@@ -140,12 +157,12 @@ export default function CreateChatModal({
     canSubmit = (!!fixedSlug || !!initiativeId) && !!topic;
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = (openExisting?: boolean) => {
     if (!canSubmit) return;
     if (topics && topic) {
       // A ticket also goes as `issue`, for a provider without topics.
       const ticket = topic.type === "ticket" ? issueOptions.find((o) => o.id === topic.id) : undefined;
-      onCreate(topicChatName(topic), fixedSlug ? undefined : initiativeId, ticket ?? undefined, topic);
+      onCreate(topicChatName(topic), fixedSlug ? undefined : initiativeId, ticket ?? undefined, topic, openExisting);
       return;
     }
     const chatTitle = requireInitiative ? issue!.title.trim() : title.trim();
@@ -228,7 +245,10 @@ export default function CreateChatModal({
               slug={selectedSlug}
               documentsOwnerId={fixedSlug ? documentsOwnerId : initiativeId || documentsOwnerId}
               viewerId={viewerId}
-              onChange={setTopic}
+              onChange={(next) => {
+                setTopic(next);
+                onTopicEdited?.();
+              }}
             />
           )}
 
@@ -311,7 +331,16 @@ export default function CreateChatModal({
             </div>
           )}
 
-          <div className="flex justify-end gap-2">
+          {existingGeneral && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 smalltext">
+              <AlertTriangle className="mt-[3px] h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+              <p className="min-w-0 text-foreground">
+                There&apos;s already a chat called &ldquo;{existingGeneral}&rdquo;. Open it, or give this one another name.
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               variant="ghost"
               size="sm"
@@ -321,14 +350,25 @@ export default function CreateChatModal({
             >
               Cancel
             </Button>
-            <Button
-              size="sm"
-              className="smalltext"
-              onClick={handleSubmit}
-              disabled={creating || !canSubmit}
-            >
-              {creating ? "Creating..." : "Create"}
-            </Button>
+            {existingGeneral ? (
+              <Button
+                size="sm"
+                className="smalltext"
+                onClick={() => handleSubmit(true)}
+                disabled={creating || !canSubmit}
+              >
+                {creating ? "Opening..." : "Open it"}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                className="smalltext"
+                onClick={() => handleSubmit()}
+                disabled={creating || !canSubmit}
+              >
+                {creating ? "Creating..." : "Create"}
+              </Button>
+            )}
           </div>
         </div>
       </DialogContent>

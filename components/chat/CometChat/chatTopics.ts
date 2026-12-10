@@ -9,7 +9,8 @@ export type ChatTopicType = "ticket" | "release" | "project" | "document" | "gen
 export type ChatTopic = {
   type: ChatTopicType;
   // The ticket's or project's id, the release's number ("2.0"), the
-  // document's id. Empty for "general".
+  // document's id. For "general", the name typed for it: empty for the
+  // customer's one General chat.
   id: string;
   // How the topic reads: the ticket's title, "Release 2.0", the project's or
   // the document's name.
@@ -28,15 +29,24 @@ export const CHAT_TOPIC_TYPES: { type: ChatTopicType; label: string }[] = [
 // CometChat group ids: letters, digits and underscores only.
 const safe = (value: string) => value.replaceAll(/[^a-zA-Z0-9]/g, "_").toLowerCase();
 
+// A General chat's name: the one typed, else "General".
+const generalName = (name: string) => name.trim() || "General";
+
 // A ticket's chat keeps the id its Chat tab has always used (issue_<id>, see
 // getOrCreateIssueGroup.ts), so both find the same chat. The rest are per
 // customer: "release_<customer>_2_0", "general_<customer>".
+// A named General chat is its own, by name ("general_<customer>_standup"):
+// the same name finds it again. Unnamed or "General" is the customer's one
+// General chat, as before names.
 export function topicGuid(customerId: string, topic: Pick<ChatTopic, "type" | "id">): string {
   if (topic.type === "ticket") {
     return `issue_${safe(topic.id)}`;
   }
   if (topic.type === "general") {
-    return `general_${safe(customerId)}`;
+    const name = generalName(topic.id);
+    return name.toLowerCase() === "general"
+      ? `general_${safe(customerId)}`
+      : `general_${safe(customerId)}_${safe(name)}`;
   }
   return `${topic.type}_${safe(customerId)}_${safe(topic.id)}`;
 }
@@ -44,7 +54,7 @@ export function topicGuid(customerId: string, topic: Pick<ChatTopic, "type" | "i
 // The chat's name in the list.
 export function topicChatName(topic: ChatTopic): string {
   if (topic.type === "general") {
-    return "General";
+    return generalName(topic.id);
   }
   if (topic.type === "release") {
     return `Release ${topic.id}`;

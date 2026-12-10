@@ -31,13 +31,23 @@ test.describe('chat topics', () => {
     expect(topicGuid(customer, { type: 'document', id: '42' })).toBe(`document_${customer.replaceAll('-', '_')}_42`);
   });
 
-  test('General is one chat per customer', () => {
-    expect(topicGuid(customer, { type: 'general', id: '' })).toBe(`general_${customer.replaceAll('-', '_')}`);
-    expect(topicGuid(customer, { type: 'general', id: 'ignored' })).toBe(topicGuid(customer, { type: 'general', id: '' }));
+  test('General unnamed is one chat per customer', () => {
+    const general = `general_${customer.replaceAll('-', '_')}`;
+    expect(topicGuid(customer, { type: 'general', id: '' })).toBe(general);
+    expect(topicGuid(customer, { type: 'general', id: '  ' })).toBe(general);
+    expect(topicGuid(customer, { type: 'general', id: 'general' })).toBe(general);
+  });
+
+  test('a named General chat is its own, found again by its name', () => {
+    const standup = topicGuid(customer, { type: 'general', id: 'Weekly standup' });
+    expect(standup).toBe(`general_${customer.replaceAll('-', '_')}_weekly_standup`);
+    expect(topicGuid(customer, { type: 'general', id: ' weekly STANDUP ' })).toBe(standup);
+    expect(topicGuid('another', { type: 'general', id: 'Weekly standup' })).not.toBe(standup);
   });
 
   test('chat names', () => {
     expect(topicChatName({ type: 'general', id: '', label: 'General' })).toBe('General');
+    expect(topicChatName({ type: 'general', id: ' Weekly standup ', label: '' })).toBe('Weekly standup');
     expect(topicChatName({ type: 'release', id: '2.0', label: 'Release 2.0' })).toBe('Release 2.0');
     expect(topicChatName({ type: 'project', id: 'p', label: ' Admin Dashboard ' })).toBe('Admin Dashboard');
     expect(topicChatName({ type: 'document', id: '1', label: '' })).toBe('Chat');
