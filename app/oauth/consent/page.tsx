@@ -44,6 +44,23 @@ const hostOf = (url: string | undefined) => {
   }
 };
 
+// One request for an authorization's details, shared by every load of the
+// page for it. Fetching them can use the authorization up (Auth approves an
+// app the user approved before right then), so a second fetch for the same
+// id fails, "authorization request cannot be processed". React runs the
+// effect twice in development (Strict Mode), and the first answer, the good
+// one, was being dropped for the second.
+type DetailsRequest = ReturnType<typeof supabase.auth.oauth.getAuthorizationDetails>;
+const detailsRequests = new Map<string, DetailsRequest>();
+function authorizationDetails(authorizationId: string): DetailsRequest {
+  let request = detailsRequests.get(authorizationId);
+  if (!request) {
+    request = supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+    detailsRequests.set(authorizationId, request);
+  }
+  return request;
+}
+
 function Consent() {
   const authorizationId = useSearchParams().get("authorization_id");
   const { user, profile } = useUser();
@@ -56,7 +73,7 @@ function Consent() {
       return;
     }
     let cancelled = false;
-    supabase.auth.oauth.getAuthorizationDetails(authorizationId).then(({ data, error }) => {
+    authorizationDetails(authorizationId).then(({ data, error }) => {
       if (cancelled) return;
       if (error || !data) {
         setState({
@@ -65,9 +82,10 @@ function Consent() {
         });
         return;
       }
-      // Approved before: Auth already has where to send them back.
+      // Approved before: Auth already has where to send them back. That answer
+      // carries only `redirect_url`, no `client`.
       if (data.redirect_url) {
-        setState({ kind: "returning", appName: data.client.name || "the app", approved: true });
+        setState({ kind: "returning", appName: data.client?.name || "the app", approved: true });
         globalThis.location.assign(data.redirect_url);
         return;
       }
