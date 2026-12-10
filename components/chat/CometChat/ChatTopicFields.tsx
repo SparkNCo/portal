@@ -2,8 +2,9 @@
 
 import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronsUpDown, Compass, Loader2, Target } from "lucide-react";
+import { ChevronsUpDown, Compass, Loader2, Pencil, Target } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -84,8 +85,12 @@ function useTopicOptions(type: ChatTopicType | "", slug: string | undefined, doc
   }, [type, tickets.data, tickets.isLoading, releases, releasesQuery.isLoading, projects.data, projects.isLoading, documents.data, documents.isLoading]);
 }
 
+// A General chat, by the name typed for it (see topicGuid).
+const generalTopic = (name: string): ChatTopic => ({ type: "general", id: name.trim(), label: name.trim() || "General" });
+
 // "What is this chat for?" and, for anything but General, which one (SPA-647).
 // Both required: `onChange` gets the topic once it's complete, else null.
+// General takes an optional name instead.
 export function ChatTopicFields({
   slug,
   documentsOwnerId,
@@ -104,13 +109,21 @@ export function ChatTopicFields({
   const [type, setType] = useState<ChatTopicType | "">("");
   const [picked, setPicked] = useState<TopicOption | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const nameId = useId();
+  // A General chat's name; empty is the customer's one General chat.
+  const [generalName, setGeneralName] = useState("");
   const { options, loading } = useTopicOptions(type, slug, documentsOwnerId, viewerId);
   const typeLabel = CHAT_TOPIC_TYPES.find((t) => t.type === type)?.label ?? "";
 
   function pickType(next: ChatTopicType) {
     setType(next);
     setPicked(null);
-    onChange(next === "general" ? { type: "general", id: "", label: "General" } : null);
+    onChange(next === "general" ? generalTopic(generalName) : null);
+  }
+
+  function nameGeneral(name: string) {
+    setGeneralName(name);
+    onChange(generalTopic(name));
   }
 
   function pickOption(option: TopicOption) {
@@ -146,6 +159,28 @@ export function ChatTopicFields({
           </SelectContent>
         </Select>
       </div>
+
+      {type === "general" && (
+        <div className="space-y-1.5">
+          <Label htmlFor={nameId} className="flex items-center gap-1.5 smalltext font-medium text-foreground">
+            <Pencil className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            Name
+          </Label>
+          <Input
+            id={nameId}
+            autoFocus
+            maxLength={80}
+            className="smalltext bg-secondary border-0"
+            placeholder="General"
+            value={generalName}
+            onChange={(e) => nameGeneral(e.target.value)}
+            aria-describedby={`${nameId}-hint`}
+          />
+          <p id={`${nameId}-hint`} className="text-xs text-muted-foreground">
+            Optional: empty, it&apos;s called General.
+          </p>
+        </div>
+      )}
 
       {type && type !== "general" && (
         <div className="space-y-1.5">
