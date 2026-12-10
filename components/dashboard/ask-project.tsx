@@ -437,8 +437,18 @@ export function AskProject({
             )}
           </span>
           <div className="flex shrink-0 items-center gap-2">
+            {/* New conversation sets its own text color: outline only sets
+                the background, and the box's text-secondary-foreground is
+                dark, unreadable on dark mode's near-black button. */}
             {inConversation && (
-              <Button type="button" size="sm" variant="outline" onClick={newConversation} disabled={locked} className="smalltext">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={newConversation}
+                disabled={locked}
+                className="smalltext text-foreground"
+              >
                 <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 New conversation
               </Button>

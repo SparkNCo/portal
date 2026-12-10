@@ -63,9 +63,12 @@ export function issueCodesIn(question: string): string[] {
   return ticketCodesIn(question).slice(0, MAX_SOURCES);
 }
 
-// Every ticket code in a text, uppercased, no repeats, in order.
+// Every ticket code in a text, uppercased, no repeats, in order. The AI
+// sometimes writes "SPA‑651" with a non-breaking hyphen (U+2011) or a dash:
+// read as "SPA-651".
 export function ticketCodesIn(text: string): string[] {
-  return [...new Set((text.match(ISSUE_CODE) ?? []).map((code) => code.toUpperCase()))];
+  const plain = text.replace(/[\u2010-\u2015\u2212]/g, "-");
+  return [...new Set((plain.match(ISSUE_CODE) ?? []).map((code) => code.toUpperCase()))];
 }
 
 // Tickets named by their code come first (they're exactly what was asked
@@ -116,6 +119,27 @@ export type TicketRow = {
   // The milestone it's in; a release when its name starts with a number.
   milestone?: { name: string; targetDate: string | null } | null;
 };
+
+// Issues the live ticket list also has (SPA-651): the list is current, the
+// search index isn't (synced daily), so an indexed issue could say
+// "Development" when it's in QA by now. Their status becomes the live one.
+// For questions about statuses ("which of those are in QA?") they're left out
+// of the numbered information altogether: the answer, and the cards under
+// it, then come from the live list alone. A follow-up looks up every ticket
+// the last answer named by code, so otherwise all of them came back as
+// numbered sources and their cards showed again, stale statuses included.
+export function withLiveTickets<S extends Pick<Source, "type" | "ref" | "status">>(
+  sources: S[],
+  tickets: Pick<TicketRow, "code" | "status">[],
+  aboutStatus: boolean,
+): S[] {
+  const live = new Map(tickets.map((t) => [t.code.toUpperCase(), t]));
+  return sources.flatMap((source) => {
+    const row = source.type === "issue" ? live.get(source.ref.toUpperCase()) : undefined;
+    if (!row) return [source];
+    return aboutStatus ? [] : [{ ...source, status: row.status }];
+  });
+}
 
 // A release card: its number and date, as Monitor shows them.
 export type ReleaseInfo = { number: string; targetDate: string | null; total: number; closed: number };
@@ -392,6 +416,50 @@ const projectLabel = (name?: string | null) => (name ?? "").replace(/["\r\n]+/g,
 // of those are in QA?"); newest last.
 export type AskTurn = { question: string; answer: string };
 
+// The tickets the last answer named, by code.
+export function lastAnswerCodes(history: AskTurn[]): string[] {
+  const last = history.at(-1)?.answer;
+  return last ? ticketCodesIn(last) : [];
+}
+
+// A follow-up that narrows down the last answer (SPA-651) sees only the
+// tickets that answer named, so the AI can't add others that also match
+// (another release's QA tickets): telling it so in the prompt wasn't enough.
+// Null when none of them is in the list.
+export function narrowToCodes<T extends { code: string }>(tickets: T[], codes: string[]): T[] | null {
+  const wanted = new Set(codes.map((c) => c.toUpperCase()));
+  const narrowed = tickets.filter((t) => wanted.has(t.code.toUpperCase()));
+  return narrowed.length > 0 ? narrowed : null;
+}
+
+// Whether a follow-up is about the tickets the last answer named: decided by
+// the AI (a short call of its own), not by the words used, since "and in
+// QA?", "how many are done?" or "which of those…" all mean it, and a new
+// topic ("who works on billing?") doesn't.
+export const SCOPE_SCHEMA = {
+  type: "object",
+  properties: { narrows: { type: "boolean" } },
+  required: ["narrows"],
+  additionalProperties: false,
+};
+
+export function buildScopePrompt(question: string, history: AskTurn[], codes: string[]): string {
+  const last = history.at(-1);
+  return `Someone is asking an assistant about a software project's tickets, in a conversation.
+
+Their previous question: ${last?.question ?? ""}
+The previous answer named these tickets: ${codes.join(", ")}
+
+Their new question: ${question}
+
+Is the new question about those same tickets, or some of them (for example filtering, counting or describing the ones just listed: "and in QA?", "how many are done?", "which of them are bugs?")? Then narrows is true.
+If it asks about a different or wider set (other tickets, all tickets, a new topic), narrows is false. The question can be in any language.`;
+}
+
+// Heads the ticket list when it's been narrowed.
+export const NARROWED_LIST_NOTE =
+  "This list has only the tickets the last answer named, which the question is about; answer from these alone.";
+
 export function buildAskPrompt(
   question: string,
   sources: Source[],
@@ -429,9 +497,15 @@ Earlier in this conversation (oldest first), for context only:
 
 ${history.map((turn) => `Question: ${turn.question}\nAnswer: ${turn.answer}`).join("\n\n")}`
     : "";
+  // The tickets the last answer named: what "those" means in a follow-up.
+  const lastAnswer = history.at(-1)?.answer;
+  const lastCodes = lastAnswer ? ticketCodesIn(lastAnswer) : [];
+  const thoseRule = lastCodes.length
+    ? ` When it narrows down what was discussed ("which of those…", "and of them…", "those in QA"), consider only the tickets the last answer named (${lastCodes.join(", ")}) and leave out any other ticket, even one that would also match.`
+    : "";
   const followUpRule = history.length
     ? `
-- The question may follow up on the earlier conversation above: read it in that context ("it", "those", "the other one", "and in QA?" refer to what was discussed). Answer only the new question, from the information above, not by repeating an earlier answer; if the information has changed since, the information wins.`
+- The question may follow up on the earlier conversation above: read it in that context ("it", "those", "the other one", "and in QA?" refer to what was discussed). Answer only the new question, from the information above, not by repeating an earlier answer; if the information has changed since, the information wins.${thoseRule}`
     : "";
 
   return `You answer questions about ${projectIntro} for the people working on it, using ONLY the project information below.
