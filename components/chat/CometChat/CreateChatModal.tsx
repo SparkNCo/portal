@@ -47,8 +47,21 @@ export type ChatIssueOption = { id: string; code: string; title: string };
 type Props = {
   readonly creating: boolean;
   readonly initialTitle?: string;
-  // `topic`: what the chat is about, when `topics` is on.
-  readonly onCreate: (title: string, initiativeId?: string, issue?: ChatIssueOption, topic?: ChatTopic) => void;
+  // `topic`: what the chat is about, when `topics` is on. `openExisting`:
+  // told the General chat already exists, they chose to open it.
+  readonly onCreate: (
+    title: string,
+    initiativeId?: string,
+    issue?: ChatIssueOption,
+    topic?: ChatTopic,
+    openExisting?: boolean,
+  ) => void;
+  // The name of the General chat asked for, when it already exists: the
+  // modal says so and offers to open it. A second chat with the same name
+  // can't be made; another name can.
+  readonly existingGeneral?: string | null;
+  // The topic changed after that: the question no longer applies.
+  readonly onTopicEdited?: () => void;
   readonly onClose: () => void;
   // True for developers/admins, who have no single home initiative and must
   // pick one — everyone assigned to it gets added as a member. False (or
@@ -286,6 +299,7 @@ export default function CreateChatModal({
   useEffect(() => {
     setIssue(null);
     setTopic(null);
+    onTopicEdited?.();
   }, [initiativeId]);
 
   // requireInitiative flow has no Title field of its own — the picked
@@ -303,7 +317,7 @@ export default function CreateChatModal({
     if (topics && topic) {
       // A ticket also goes as `issue`, for a provider without topics.
       const ticket = topic.type === "ticket" ? issueOptions.find((o) => o.id === topic.id) : undefined;
-      onCreate(topicChatName(topic), fixedSlug ? undefined : initiativeId, ticket ?? undefined, topic);
+      onCreate(topicChatName(topic), fixedSlug ? undefined : initiativeId, ticket ?? undefined, topic, openExisting);
       return;
     }
     const chatTitle = requireInitiative ? issue!.title.trim() : title.trim();
@@ -381,7 +395,10 @@ export default function CreateChatModal({
               slug={selectedSlug}
               documentsOwnerId={fixedSlug ? documentsOwnerId : initiativeId || documentsOwnerId}
               viewerId={viewerId}
-              onChange={setTopic}
+              onChange={(next) => {
+                setTopic(next);
+                onTopicEdited?.();
+              }}
             />
           )}
 

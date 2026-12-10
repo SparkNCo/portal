@@ -227,24 +227,44 @@ async function customerOf(profile: any, customerId?: string, slug?: string): Pro
 
 export type TopicGroupOutcome = "created" | "joined" | "member";
 
-// "New Chat" about a topic (SPA-647): its chat if there's one already —
-// joining it when they aren't in it (any member can leave a chat, and
-// start it again later) — else a new one with the customer's people in it.
-export async function openTopicGroup(
-  topic: ChatTopic,
-  profile: any,
-  { customerId, slug }: { customerId?: string; slug?: string },
-): Promise<{ group: CometChat.Group; outcome: TopicGroupOutcome }> {
+type TopicPlace = { customerId?: string; slug?: string };
+
+async function topicGroupGuid(topic: ChatTopic, profile: any, { customerId, slug }: TopicPlace) {
   const customer = await customerOf(profile, customerId, slug);
   if (!customer && topic.type !== "ticket") {
     throw new Error("Couldn't tell which project this chat is for");
   }
-  const guid = topicGuid(customer ?? "", topic);
+  return { customer, guid: topicGuid(customer ?? "", topic) };
+}
 
-  let existing: CometChat.Group | null = null;
+async function groupOrNull(guid: string): Promise<CometChat.Group | null> {
   try {
-    existing = await CometChat.getGroup(guid);
-  } catch {}
+    return await CometChat.getGroup(guid);
+  } catch {
+    return null;
+  }
+}
+
+// The chat a topic already has, if any: so "New Chat" can say so before
+// opening it (General: "Open it", or pick another name).
+export async function findTopicGroup(topic: ChatTopic, profile: any, place: TopicPlace): Promise<CometChat.Group | null> {
+  const { guid } = await topicGroupGuid(topic, profile, place);
+  return groupOrNull(guid);
+}
+
+// "New Chat" about a topic (SPA-647): its chat if there's one already —
+// joining it when they aren't in it (any member can leave a chat, and
+// start it again later) — else a new one with the customer's people in it.
+// Never a second chat for the same topic: a General chat's name is its id,
+// so a name already taken opens that chat.
+export async function openTopicGroup(
+  topic: ChatTopic,
+  profile: any,
+  { customerId, slug }: TopicPlace,
+): Promise<{ group: CometChat.Group; outcome: TopicGroupOutcome }> {
+  const { customer, guid } = await topicGroupGuid(topic, profile, { customerId, slug });
+
+  const existing = await groupOrNull(guid);
   if (existing) {
     if (existing.getHasJoined()) {
       return { group: existing, outcome: "member" };
