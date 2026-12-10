@@ -33,6 +33,8 @@ export const clientMcpEnabled = (profile: McpProfile | null | undefined) =>
 export const showConnectedApps = (profile: McpProfile | null | undefined, enabled: boolean = mcpEnabled()) =>
   enabled && MCP_ROLES.has(profile?.role ?? "") && clientMcpEnabled(profile);
 
-// The connector URL: the MCP edge function of this deployment's Supabase.
-export const mcpServerUrl = (supabaseUrl: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL) =>
-  `${(supabaseUrl ?? "").replace(/\/+$/, "")}/functions/v1/mcp`;
+// The connector URL: the portal's own /mcp (e.g.
+// https://app.buildwithspark.co/mcp), which next.config.js forwards to the
+// MCP edge function of this deployment's Supabase.
+export const mcpServerUrl = (portalOrigin: string = globalThis.location?.origin ?? "") =>
+  `${portalOrigin.replace(/\/+$/, "")}/mcp`;

@@ -12,6 +12,18 @@ Another edge function, next to `users`, `issues` and the rest: same deploy, same
 - **SDK:** the official MCP TypeScript SDK (`npm:@modelcontextprotocol/sdk`, pinned in the imports), an approved exception to "no new tooling" in `docs/AI.md`. Imported with `npm:` specifiers, not through an import map.
 - **Transport:** Streamable HTTP, **stateless**. Every request is a `POST` that gets one JSON answer (no SSE stream); each builds its own server and transport, so nothing is kept between requests. `GET` and `DELETE` (stream and session close in stateful MCP) answer `405`.
 
+### The connector URL
+
+Clients connect to the **portal's own `/mcp`**: `https://app.buildwithspark.co/mcp`. MCP is only for the hosted portal, so there is one MCP host for every client; containerized deployments don't offer it (`NEXT_PUBLIC_MCP_DISABLED`, below). `next.config.js` (`mcpRewrites`) forwards to the `mcp` edge function of the portal's Supabase (`NEXT_PUBLIC_SUPABASE_URL`: the local stack under `npm run dev`, the cloud on Vercel):
+
+| Portal path | Goes to |
+|---|---|
+| `/mcp` | `<Supabase>/functions/v1/mcp` |
+| `/mcp/.well-known/oauth-protected-resource` | its protected resource metadata |
+| `/.well-known/oauth-protected-resource/mcp` | the same (RFC 9728's well-known form) |
+
+The function announces that URL as its `resource` (in the metadata and in `WWW-Authenticate`), from the **`MCP_PUBLIC_URL`** secret (`mcp/oauth.ts`). It must match the URL the client was given: MCP clients refuse metadata for another URL. Unset, it's the function's own URL, which still works when called directly. Sign-in stays on Supabase Auth; the user only sees the consent page, which is on the portal anyway.
+
 ## Who may call, and on what (SPA-621)
 
 Most edge functions trust any caller and leave permissions to the UI (`lib/route-access.ts`). The MCP server skips the UI, so it checks every request itself, with the shared guard **`authorize(req, { roles, customer })`** (`supabase/functions/lib/authorizeCaller.ts`; the decision is `lib/authorize.ts`, unit-tested in `tests/unit/authorize.spec.ts`). Only the MCP server uses it so far; any other function can, the same way.
@@ -40,7 +52,7 @@ A tool that works on an initiative takes an optional `initiative` argument (a na
 
 The user connects a client (Claude…) by signing in to the portal and approving it, instead of pasting a token. Supabase Auth's own **OAuth 2.1 server** does the OAuth part (client registration, codes with PKCE, tokens, refresh); the portal adds the consent page and tells clients where to go.
 
-1. The client calls the MCP URL without a token and gets **401** with `WWW-Authenticate: Bearer resource_metadata="…/functions/v1/mcp/.well-known/oauth-protected-resource"` (`mcp/oauth.ts`).
+1. The client calls the MCP URL without a token and gets **401** with `WWW-Authenticate: Bearer resource_metadata="…/mcp/.well-known/oauth-protected-resource"` (`mcp/oauth.ts`; the portal's `/mcp`, or the function's own URL without `MCP_PUBLIC_URL`).
 2. That metadata (served by the function, public) names the authorization server: Supabase Auth, `<project URL>/auth/v1`. Its own metadata is at `/.well-known/oauth-authorization-server/auth/v1`.
 3. The client **registers itself** (dynamic client registration) and sends the user's browser to Auth's authorize endpoint.
 4. Auth sends them to the portal's **consent page**, `<site URL>/oauth/consent?authorization_id=…` (`app/oauth/consent/page.tsx`). Signed out, `AuthGate` takes them through the normal login and back (`lib/login-redirect.ts`).
@@ -57,7 +69,7 @@ A client the user already approved isn't asked again: the page sends them straig
 
 Where users find the URL to connect Claude, and cut off an app (a lost device, a change of mind). **Connected apps** in the sidebar, under the email (`components/connected-apps.tsx`; stakeholders can't open Settings), opens a dialog with:
 
-- **Connect Claude:** the connector URL (`<NEXT_PUBLIC_SUPABASE_URL>/functions/v1/mcp`, `mcpServerUrl` in `lib/mcp.ts`) with a copy button, and how to add it in Claude (web/desktop: Settings → Connectors → Add custom connector) and Claude Code.
+- **Connect Claude:** the connector URL (the portal's `<origin>/mcp`, `mcpServerUrl` in `lib/mcp.ts`; see "The connector URL") with a copy button, and how to add it in Claude (web/desktop: Settings → Connectors → Add custom connector) and Claude Code.
 - **Connected apps:** the apps the user approved (`supabase.auth.oauth.listGrants()`): name, logo, site, date; **Revoke** on each, after a confirm (`revokeGrant({ clientId })`). Auth ends the app's sessions at once: its next tool call gets **401** and its refresh token stops working. Using it again means connecting it again (consent page).
 
 Shown only to **customers and stakeholders** (developers and admins would only be turned away), only where the deployment offers MCP, and only when their client has it on (`showConnectedApps`, `lib/mcp.ts`, unit-tested in `tests/unit/mcp-connected-apps.spec.ts`). The deployment: on by default; the `Dockerfile` sets **`NEXT_PUBLIC_MCP_DISABLED=true`**, so containerized deployments never show a connector URL that wouldn't work. Vercel needs nothing. The client: **`customers.mcp_enabled`** (SPA-626), off by default, which the `users` function returns on the profile (a customer's own client) and on each assignment (a stakeholder's).
@@ -131,7 +143,8 @@ The local Docker Supabase (`docker/supabase`, `LOCAL_SUPABASE.md`) is where it's
 
 - turns on Auth's OAuth server (`GOTRUE_OAUTH_SERVER_ENABLED`, `..._ALLOW_DYNAMIC_REGISTRATION`, `..._AUTHORIZATION_PATH=/oauth/consent`);
 - opens the gateway's `/auth/v1/oauth/authorize`, `/oauth/token` and `/oauth/clients/register`, which clients call without an apikey: `portal/envoy/entrypoint.sh` adds `portal/envoy/oauth-routes.yaml` to upstream's routes when the gateway starts;
-- lists `mcp` in the router's `FUNCTIONS_NO_VERIFY_JWT`, like `verify_jwt = false` in the cloud.
+- lists `mcp` in the router's `FUNCTIONS_NO_VERIFY_JWT`, like `verify_jwt = false` in the cloud;
+- sets `MCP_PUBLIC_URL=http://localhost:3000/mcp`, the portal's `/mcp` under `npm run dev`.
 
 After pulling these: `docker compose up -d` from `docker/supabase` recreates `auth`, `api-gw` and `functions`.
 
@@ -141,11 +154,11 @@ Auth sends users to its `SITE_URL` (`docker/supabase/.env`, `http://localhost:30
 
 ## Trying it locally
 
-The local Docker Supabase running; the endpoint is `http://localhost:8000/functions/v1/mcp`.
+The local Docker Supabase running and the portal on port 3000 (`npm run dev`); the endpoint is the portal's `http://localhost:3000/mcp`. With OAuth, use that one: the function announces it as its resource (`MCP_PUBLIC_URL`), so a client given `http://localhost:8000/functions/v1/mcp` refuses the metadata. With a pasted token either works.
 
 **With OAuth** (what users will do), a client on this machine:
 
-- **Claude Code:** `claude mcp add --transport http portal http://localhost:8000/functions/v1/mcp`, then `/mcp` → portal → **Authenticate**. The browser opens the consent page (after the login if needed); approve, and ask "who am I in the portal?".
+- **Claude Code:** `claude mcp add --transport http portal http://localhost:3000/mcp`, then `/mcp` → portal → **Authenticate**. The browser opens the consent page (after the login if needed); approve, and ask "who am I in the portal?".
 - **Claude Desktop:** in `claude_desktop_config.json` (Settings → Developer → Edit Config), the `mcp-remote` entry below **without** `--header` and `env`: `mcp-remote` does the OAuth itself and opens the browser. Quit Claude Desktop from the tray and open it again.
 
 Claude.ai, and Claude Desktop's **Add custom connector**, connect from Anthropic's servers, so they can't reach `localhost`: they're tried against the cloud (see "Turning it on in the cloud").
@@ -166,7 +179,7 @@ Claude.ai, and Claude Desktop's **Add custom connector**, connect from Anthropic
      "mcpServers": {
        "portal": {
          "command": "npx",
-         "args": ["-y", "mcp-remote", "http://localhost:8000/functions/v1/mcp", "--allow-http",
+         "args": ["-y", "mcp-remote", "http://localhost:3000/mcp", "--allow-http",
                   "--header", "Authorization:${AUTH_HEADER}"],
          "env": { "AUTH_HEADER": "Bearer <access_token>" }
        }
@@ -178,19 +191,21 @@ Claude.ai, and Claude Desktop's **Add custom connector**, connect from Anthropic
 
 ## Turning it on in the cloud
 
-Not done yet; whoever deploys it:
+For whoever deploys it:
 
 1. **Authentication → OAuth Server** in the Supabase dashboard: enable it, allow **dynamic client registration**, and set the authorization path to **`/oauth/consent`**. The **Site URL** (Authentication → URL Configuration) must be the portal's, since consent is that + the path.
-2. Run the MCP migrations in the SQL Editor (`20261208120000_mcp_tool_calls.sql`, `20261209120000_customers_mcp_enabled.sql`), then deploy the functions: `supabase functions deploy mcp users` (`mcp` reads `verify_jwt = false` from `supabase/config.toml`; `users` returns `mcp_enabled`), and the portal (the consent page). No environment variable needed.
+2. Run the MCP migrations in the SQL Editor (`20261208120000_mcp_tool_calls.sql`, `20261209120000_customers_mcp_enabled.sql`), then deploy the functions: `supabase functions deploy mcp users` (`mcp` reads `verify_jwt = false` from `supabase/config.toml`; `users` returns `mcp_enabled`), and the portal (the consent page and the `/mcp` rewrites). Nothing to set on Vercel: the rewrites use the `NEXT_PUBLIC_SUPABASE_URL` the portal already has.
+   Set the connector URL the function announces (see "The connector URL"): `supabase secrets set MCP_PUBLIC_URL=https://app.buildwithspark.co/mcp`, exactly the URL clients are given (`https`, no trailing `/`). Secrets apply without a redeploy. Until the portal with the rewrites is live, that URL doesn't answer, so OAuth works through neither it nor the function's own URL.
    Then turn it on per client (SPA-626): `update portal.customers set mcp_enabled = true where ...`. Clients without it get a 403 ("isn't enabled for your account yet") and no **Connected apps** panel; setting it back to `false` cuts them off on their next request, no deploy.
-3. Connect from claude.ai: Settings → Connectors → **Add custom connector**, URL `https://<project>.supabase.co/functions/v1/mcp`. The same from Claude Desktop and Claude Code (`claude mcp add --transport http portal <that URL>`).
+3. Connect from claude.ai: Settings → Connectors → **Add custom connector**, URL `https://app.buildwithspark.co/mcp`. The same from Claude Desktop and Claude Code (`claude mcp add --transport http portal <that URL>`).
 
 ## File map
 
 | File | What it does |
 |---|---|
 | `supabase/functions/mcp/index.ts` | `Deno.serve`: protected resource metadata, method and JSON checks, caller (401 without one), a new server + stateless transport per request, request log, `TOOLS` |
-| `supabase/functions/mcp/oauth.ts` | Public URLs, the protected resource metadata, the `WWW-Authenticate` header |
+| `next.config.js` | `mcpRewrites`: the portal's `/mcp` and its metadata, forwarded to the `mcp` function |
+| `supabase/functions/mcp/oauth.ts` | Public URLs (`MCP_PUBLIC_URL`), the protected resource metadata, the `WWW-Authenticate` header |
 | `app/oauth/consent/page.tsx` | Consent page: the app, the user, what it can do; Approve / Deny |
 | `components/connected-apps.tsx` | Sidebar **Connected apps**: connector URL, connected apps, Revoke |
 | `lib/mcp.ts` | `mcpEnabled`, `showConnectedApps`, `mcpServerUrl` (no imports, unit-tested) |
