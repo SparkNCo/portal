@@ -1,0 +1,260 @@
+"use client";
+
+// Admin → Insights → Leads (SPA-610): the people who came in through the
+// marketing site in the date range, how far each got (assessment, call,
+// proposal, signed, portal account) and when. Data and rules:
+// lib/admin-leads.ts. Not filtered by customer: a lead has no portal client
+// until it signs up.
+//
+// Where a lead came from (UTM tags, Meta ads) isn't recorded yet; "Via" says
+// only whether it took the assessment.
+import { Fragment, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, UserPlus, Users, X } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LoadingDataPanel } from "@/components/loader";
+import { CARD, CARD_TITLE, DARK_BUTTON, ROW_HOVER, Empty, Kpi, RangeError, ShareRow } from "@/components/admin/dashboard-parts";
+import { STEPS, buildLeads, fetchAdminLeads, funnel, type Lead, type StepId } from "@/lib/admin-leads";
+import { supabase } from "@/lib/supabase-client";
+import { cn } from "@/lib/utils";
+
+const LEADS_PAGE = 25;
+const STEP_COLOR = "hsl(var(--primary))";
+const STEP_LABEL = new Map(STEPS.map((s) => [s.id, s.label]));
+
+const day = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+// A timeline date: with the time when it's a timestamp; as saved otherwise
+// (a call's picked date and time are free text).
+const when = (at: string | null) => {
+  if (!at) return "No date";
+  const t = Date.parse(at);
+  return Number.isNaN(t)
+    ? at
+    : new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+};
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+
+export function LeadsPanel({ from, to, valid }: Readonly<{ from: string; to: string; valid: boolean }>) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["admin-leads", from, to],
+    queryFn: async () => {
+      const { data: auth } = await supabase.auth.getSession();
+      return fetchAdminLeads(from, to, auth.session?.access_token ?? "");
+    },
+    enabled: valid,
+  });
+
+  const leads = useMemo(() => (data ? buildLeads(data) : []), [data]);
+  const steps = useMemo(() => funnel(leads), [leads]);
+  // Picked from the funnel: only the leads that reached that step.
+  const [step, setStep] = useState<StepId | null>(null);
+  const shown = step ? leads.filter((l) => l.steps[step]) : leads;
+  const count = (id: StepId) => steps.find((s) => s.id === id)!;
+
+  if (!valid) return <RangeError />;
+  if (isLoading) return <LoadingDataPanel />;
+  if (error) return <p className="smalltext text-destructive px-4 sm:px-0">{(error as Error).message}</p>;
+
+  return (
+    <>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Kpi icon={Users} label="Leads" value={String(leads.length)} hint="Created in the range" />
+        <Kpi
+          icon={ClipboardCheck}
+          label="Took the assessment"
+          value={String(count("assessed").count)}
+          hint={`${pct(count("assessed").share)} of the leads`}
+        />
+        <Kpi
+          icon={Handshake}
+          label="Got a proposal"
+          value={String(count("proposal").count)}
+          hint={`${count("signed").count} signed`}
+        />
+        <Kpi
+          icon={UserPlus}
+          label="Became clients"
+          value={String(count("account").count)}
+          hint={`${pct(count("account").share)} of the leads`}
+        />
+      </div>
+
+      {data?.truncated && (
+        <p className="smalltext text-amber-400 px-4 sm:px-0">Only the most recent leads are shown: narrow the dates to see them all.</p>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className={CARD}>
+          <CardHeader>
+            <CardTitle className={CARD_TITLE}>
+              <Filter className="h-4 w-4 text-primary" />
+              Funnel
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {leads.length === 0 ? (
+              <Empty>No leads in this range</Empty>
+            ) : (
+              <>
+                {steps.map((s) => (
+                  <ShareRow
+                    key={s.id}
+                    color={STEP_COLOR}
+                    name={s.label}
+                    value={String(s.count)}
+                    share={s.share}
+                    active={step === s.id}
+                    onClick={s.id === "lead" ? undefined : () => setStep(step === s.id ? null : s.id)}
+                  />
+                ))}
+                <p className="pt-2 text-xs text-muted-foreground">
+                  Each step as a share of all the leads. Pick one to list only the leads that reached it. Where leads came
+                  from (UTM tags, Meta ads) isn&apos;t recorded yet.
+                </p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <LeadsCard leads={shown} step={step} onClearStep={() => setStep(null)} />
+      </div>
+    </>
+  );
+}
+
+function LeadsCard({
+  leads,
+  step,
+  onClearStep,
+}: Readonly<{ leads: Lead[]; step: StepId | null; onClearStep: () => void }>) {
+  const [shownCount, setShownCount] = useState(LEADS_PAGE);
+  const [open, setOpen] = useState<string | null>(null);
+
+  return (
+    <Card className={cn(CARD, "lg:col-span-2")}>
+      <CardHeader>
+        <CardTitle className={cn(CARD_TITLE, "flex-wrap")}>
+          <Users className="h-4 w-4 text-primary" />
+          Leads
+          <span className="smalltext font-normal text-muted-foreground">({leads.length})</span>
+          {step && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="smalltext h-7 font-normal text-muted-foreground hover:text-foreground"
+              onClick={onClearStep}
+            >
+              <X className="h-3.5 w-3.5 mr-1" /> {STEP_LABEL.get(step)}
+            </Button>
+          )}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {leads.length === 0 ? (
+          <Empty>No leads in this range</Empty>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-8" />
+                    <TableHead>Lead</TableHead>
+                    <TableHead>Company</TableHead>
+                    <TableHead>Via</TableHead>
+                    <TableHead>Budget</TableHead>
+                    <TableHead>Furthest step</TableHead>
+                    <TableHead>Created</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {leads.slice(0, shownCount).map((l) => {
+                    const isOpen = open === l.id;
+                    const toggle = () => setOpen(isOpen ? null : l.id);
+                    return (
+                      <Fragment key={l.id}>
+                        <TableRow
+                          className={cn("smalltext cursor-pointer", ROW_HOVER)}
+                          onClick={toggle}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggle();
+                            }
+                          }}
+                          tabIndex={0}
+                          aria-expanded={isOpen}
+                        >
+                          <TableCell className="text-muted-foreground">
+                            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          </TableCell>
+                          <TableCell className="max-w-[16rem]">
+                            <p className="truncate text-foreground">{l.name}</p>
+                            {l.email && l.email !== l.name && (
+                              <p className="truncate text-xs text-muted-foreground">{l.email}</p>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground max-w-[10rem] truncate">{l.company || "—"}</TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{l.via}</TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">{l.budget ?? "—"}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {STEP_LABEL.get(l.furthest)}
+                            {l.account && <span className="text-muted-foreground"> · {l.account}</span>}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{day(l.createdAt)}</TableCell>
+                        </TableRow>
+                        {isOpen && (
+                          <TableRow className="hover:bg-transparent">
+                            <TableCell />
+                            <TableCell colSpan={6}>
+                              <Timeline lead={l} />
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+            {leads.length > shownCount && (
+              <div className="flex justify-center mt-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cn("smalltext", DARK_BUTTON)}
+                  onClick={() => setShownCount((n) => n + LEADS_PAGE)}
+                >
+                  Show more
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// One lead's steps, oldest first.
+function Timeline({ lead }: Readonly<{ lead: Lead }>) {
+  return (
+    <ol className="relative ml-1 space-y-3 border-l border-surface-line py-1 pl-4">
+      {lead.events.map((e) => (
+        <li key={`${e.label}-${e.at ?? ""}`} className="smalltext">
+          <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" />
+          <p className="text-foreground">
+            {e.label}
+            {e.detail && <span className="text-muted-foreground"> · {e.detail}</span>}
+          </p>
+          <p className="text-xs text-muted-foreground">{when(e.at)}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
