@@ -550,7 +550,7 @@ export default function AdminUsersPage() {
                           <div
                             // External developers look the same as Spark & Co's;
                             // the "External developers" heading above sets them apart.
-                            className="rounded-lg border border-surface-line bg-surface hover:bg-surface-raised text-foreground transition-all group dark:border-transparent"
+                            className="rounded-lg border border-transparent bg-surface hover:bg-surface-raised text-foreground transition-all group"
                           >
                             <div className="flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-center sm:justify-between">
                               <div className="flex items-center gap-3 min-w-0">
@@ -766,7 +766,7 @@ export default function AdminUsersPage() {
                               : userAssignments.map((a: any) => (
                                   <div
                                     key={a.id}
-                                    className="flex items-center justify-between rounded-lg border border-surface-line bg-surface hover:bg-surface-raised transition-colors cursor-pointer px-3 py-2 text-sm dark:border-transparent"
+                                    className="flex items-center justify-between rounded-lg border border-transparent bg-surface hover:bg-surface-raised transition-colors cursor-pointer px-3 py-2 text-sm"
                                   >
                                     <div className="flex items-center gap-3 min-w-0">
                                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-primary">
@@ -863,7 +863,7 @@ export default function AdminUsersPage() {
                   return (
                     <div
                       key={customer.id}
-                      className="rounded-lg border border-surface-line bg-surface hover:bg-surface-raised transition-colors cursor-pointer dark:border-transparent"
+                      className="rounded-lg border border-transparent bg-surface hover:bg-surface-raised transition-colors cursor-pointer"
                     >
                       {/* Initiative header */}
                       <div className="flex items-center gap-3 p-3 border-b border-border">
