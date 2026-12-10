@@ -1,5 +1,27 @@
+// The MCP server's public URL is the portal's own, <portal>/mcp (e.g.
+// https://app.buildwithspark.co/mcp): one host for every client, whatever
+// Supabase is behind it. These rewrites forward it, and its OAuth protected
+// resource metadata, to the `mcp` edge function, which announces that URL as
+// its resource (MCP_PUBLIC_URL, supabase/functions/mcp/oauth.ts). The second
+// metadata path is RFC 9728's well-known form, for clients that look there.
+// See docs/MCP_FLOWS.md → "The connector URL".
+const MCP_METADATA = "/.well-known/oauth-protected-resource";
+function mcpRewrites(supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  const base = (supabaseUrl ?? "").replace(/\/+$/, "");
+  if (!base) return [];
+  const fn = `${base}/functions/v1/mcp`;
+  return [
+    { source: "/mcp", destination: fn },
+    { source: `/mcp${MCP_METADATA}`, destination: `${fn}${MCP_METADATA}` },
+    { source: `${MCP_METADATA}/mcp`, destination: `${fn}${MCP_METADATA}` },
+  ];
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async rewrites() {
+    return mcpRewrites();
+  },
   // Lets the dev server's HMR websocket (and hydration) work when hit from
   // a LAN IP instead of localhost — e.g. testing on a phone on the same
   // WiFi. Without this, requests from that origin get rejected and the app
@@ -11,3 +33,5 @@ const nextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
 };
 module.exports = nextConfig;
+// For tests/unit/mcp-connected-apps.spec.ts.
+module.exports.mcpRewrites = mcpRewrites;

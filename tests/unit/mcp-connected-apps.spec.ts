@@ -48,8 +48,20 @@ test.describe('Connected apps panel', () => {
     expect(dockerfile).toMatch(/^\s*NEXT_PUBLIC_MCP_DISABLED=true\b/m);
   });
 
-  test('the connector URL is the MCP function of this Supabase', () => {
-    expect(mcpServerUrl('https://abc.supabase.co')).toBe('https://abc.supabase.co/functions/v1/mcp');
-    expect(mcpServerUrl('http://localhost:8000/')).toBe('http://localhost:8000/functions/v1/mcp');
+  test("the connector URL is the portal's own /mcp", () => {
+    expect(mcpServerUrl('https://app.buildwithspark.co')).toBe('https://app.buildwithspark.co/mcp');
+    expect(mcpServerUrl('http://localhost:3000/')).toBe('http://localhost:3000/mcp');
+  });
+
+  test('the portal forwards /mcp and its metadata to the MCP function', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { mcpRewrites } = require('../../next.config.js');
+    const fn = 'https://abc.supabase.co/functions/v1/mcp';
+    expect(mcpRewrites('https://abc.supabase.co/')).toEqual([
+      { source: '/mcp', destination: fn },
+      { source: '/mcp/.well-known/oauth-protected-resource', destination: `${fn}/.well-known/oauth-protected-resource` },
+      { source: '/.well-known/oauth-protected-resource/mcp', destination: `${fn}/.well-known/oauth-protected-resource` },
+    ]);
+    expect(mcpRewrites('')).toEqual([]);
   });
 });

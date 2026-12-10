@@ -20,7 +20,13 @@ const publicBaseUrl = () =>
 
 export const METADATA_PATH = "/.well-known/oauth-protected-resource";
 
-export const resourceUrl = () => `${publicBaseUrl()}/functions/v1/mcp`;
+// The URL clients connect to: the portal's <portal>/mcp, which the portal
+// forwards here (next.config.js), set as MCP_PUBLIC_URL (cloud:
+// https://app.buildwithspark.co/mcp). It must be the URL the client was
+// given: MCP clients refuse metadata whose `resource` is another URL. Unset,
+// this function's own URL, as before.
+export const resourceUrl = () =>
+  (Deno.env.get("MCP_PUBLIC_URL") || "").replace(/\/+$/, "") || `${publicBaseUrl()}/functions/v1/mcp`;
 const metadataUrl = () => `${resourceUrl()}${METADATA_PATH}`;
 // Supabase Auth's issuer: its own metadata is at
 // /.well-known/oauth-authorization-server/auth/v1 (and /auth/v1/.well-known/…).

@@ -98,6 +98,9 @@ services:
       PROJECT_URL: http://supabase.localhost:8000
       SERVICE_SECRET_KEY: ${SERVICE_ROLE_KEY}
       APP_URL: http://localhost:3000
+      # The MCP server's URL: the portal's /mcp, forwarded here by
+      # next.config.js (supabase/functions/mcp/oauth.ts).
+      MCP_PUBLIC_URL: http://localhost:3000/mcp
 
   # Studio lists the repo's functions.
   studio:
