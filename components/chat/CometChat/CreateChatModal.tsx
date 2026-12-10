@@ -249,6 +249,9 @@ export default function CreateChatModal({
                 setTopic(next);
                 onTopicEdited?.();
               }}
+              // The main button's action: Create, or Open it once told the
+              // name is taken.
+              onSubmit={() => !creating && handleSubmit(existingGeneral ? true : undefined)}
             />
           )}
 
