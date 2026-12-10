@@ -1,13 +1,14 @@
 "use client";
 
-// Admin → Insights: the admin dashboards, one tab each (Hours, Billing).
+// Admin → Insights: the admin dashboards, one tab each (Hours, Billing,
+// Leads).
 // The date range and customer filters sit above the tabs and are kept here,
 // so they stay as they are when switching tabs. Each tab's data is cached by
 // React Query, so switching back doesn't load it again.
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, CreditCard, X, type LucideIcon } from "lucide-react";
+import { Clock, CreditCard, Users, X, type LucideIcon } from "lucide-react";
 import { Header } from "@/components/headerDashboard";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
@@ -15,13 +16,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CARD, DateRangeFilter, PRESETS, useDateRange } from "@/components/admin/dashboard-parts";
 import { HoursPanel } from "@/components/admin/insights/hours-panel";
 import { BillingPanel } from "@/components/admin/insights/billing-panel";
+import { LeadsPanel } from "@/components/admin/insights/leads-panel";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
 import { cn } from "@/lib/utils";
 
-type TabId = "hours" | "billing";
+type TabId = "hours" | "billing" | "leads";
 const TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
   { id: "hours", label: "Hours", Icon: Clock },
   { id: "billing", label: "Billing", Icon: CreditCard },
+  { id: "leads", label: "Leads", Icon: Users },
 ];
 
 const RANGE_PRESETS = [
@@ -91,7 +94,7 @@ export default function AdminInsightsPage() {
         <div
           role="tablist"
           aria-label="Insights"
-          className="grid w-full grid-cols-2 gap-1 rounded-lg border border-surface-line bg-background p-1 sm:w-auto sm:inline-grid"
+          className="grid w-full grid-cols-3 gap-1 rounded-lg border border-surface-line bg-background p-1 sm:w-auto sm:inline-grid"
         >
           {TABS.map(({ id, label, Icon }, index) => {
             const selected = tab === id;
@@ -124,24 +127,27 @@ export default function AdminInsightsPage() {
           })}
         </div>
 
-        {/* Shared by both tabs. */}
+        {/* Shared by the tabs. Leads has no customer filter: a lead has no
+            portal client until it signs up. */}
         <Card className={CARD}>
           <CardContent className="pt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:flex-wrap">
             <DateRangeFilter range={range} />
-            <Select value={customer || ALL} onValueChange={(v) => setCustomer(v === ALL ? "" : v)}>
-              <SelectTrigger className="w-full lg:w-56 smalltext" aria-label="Filter by customer">
-                <SelectValue placeholder="All customers" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All customers</SelectItem>
-                {customerOptions.map((c) => (
-                  <SelectItem key={c.slug} value={c.slug}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {customer && (
+            {tab !== "leads" && (
+              <Select value={customer || ALL} onValueChange={(v) => setCustomer(v === ALL ? "" : v)}>
+                <SelectTrigger className="w-full lg:w-56 smalltext" aria-label="Filter by customer">
+                  <SelectValue placeholder="All customers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All customers</SelectItem>
+                  {customerOptions.map((c) => (
+                    <SelectItem key={c.slug} value={c.slug}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {tab !== "leads" && customer && (
               <Button
                 type="button"
                 variant="ghost"
@@ -158,11 +164,11 @@ export default function AdminInsightsPage() {
         {/* Only the open tab is mounted, so Billing's Stripe calls run only
             when it's opened. */}
         <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} className="space-y-4">
-          {tab === "hours" ? (
+          {tab === "hours" && (
             <HoursPanel {...shared} developerId={developerId} onDeveloperChange={setDeveloperId} />
-          ) : (
-            <BillingPanel {...shared} />
           )}
+          {tab === "billing" && <BillingPanel {...shared} />}
+          {tab === "leads" && <LeadsPanel from={range.from} to={range.to} valid={range.valid} />}
         </div>
       </div>
     </div>
