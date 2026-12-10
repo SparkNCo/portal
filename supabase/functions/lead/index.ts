@@ -4,6 +4,7 @@ import { corsHeaders } from "../utils/headers.ts";
 import { handleCreateLead } from "./handleCreateLead.ts";
 import { handleGetLeads } from "./handleGetLeads.ts";
 import { handleUpdateLead } from "./handleUpdateLead.ts";
+import { adminLeadsOverviewRoute } from "./adminOverview.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -11,6 +12,12 @@ Deno.serve(async (req) => {
       status: 204,
       headers: corsHeaders,
     });
+  }
+
+  // Admin → Insights → Leads (SPA-610): admins only, checked inside. Every
+  // other request is the marketing site's, routed by method below.
+  if (req.method === "GET" && new URL(req.url).pathname === "/lead/admin-overview") {
+    return adminLeadsOverviewRoute(req);
   }
 
   try {
