@@ -37,6 +37,12 @@ import {
   ticketCodesIn,
   ticketList,
   withLastQuestion,
+  withLiveTickets,
+  narrowToCodes,
+  lastAnswerCodes,
+  buildScopePrompt,
+  SCOPE_SCHEMA,
+  NARROWED_LIST_NOTE,
   MAX_QUESTION_LENGTH,
   relevantSources,
   withExactMatches,
@@ -361,7 +367,8 @@ serveWithCors("ask API Error", async (req) => {
   const codesText = [question, ...history.slice(-1).map((t) => `${t.question}\n${t.answer}`)].join("\n");
   // Only these questions need the releases (an extra request).
   const aboutStatus = isTicketStatusQuestion(searchText);
-  const [exact, similar, tickets, releases] = await Promise.all([
+  const lastCodes = lastAnswerCodes(history);
+  const [exact, similar, tickets, releases, narrows] = await Promise.all([
     issuesByCode(client.linearSlug, codesText),
     searchProject(client.linearSlug, searchText),
     liveTickets(client.clientName),
@@ -388,7 +395,13 @@ serveWithCors("ask API Error", async (req) => {
   }
 
   const reply = await askAi(
-    buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases, searchText), client.clientName, history),
+    buildAskPrompt(
+      question,
+      sources,
+      [narrowed ? NARROWED_LIST_NOTE : "", ticketList(scoped, Date.now(), releases, searchText)].filter(Boolean).join("\n\n"),
+      client.clientName,
+      history,
+    ),
   );
   if (reply instanceof Response) {
     return reply;
