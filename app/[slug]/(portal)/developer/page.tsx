@@ -390,7 +390,15 @@ function DeveloperDashboardContent() {
               selectedNumber={roadmapFilter?.releaseNumber ?? null}
               onSelect={(release) =>
                 release
-                  ? pickOnRoadmap(selectedProject, releaseSelection(release.milestoneIds), `Release ${release.number}`, release.number)
+                  ? pickOnRoadmap(
+                      selectedProject,
+                      releaseSelection(release.milestoneIds),
+                      // One project's, when picked from the card's list.
+                      [`Release ${release.number}`, release.milestoneIds.length === 1 ? release.projectNames[0] : null]
+                        .filter(Boolean)
+                        .join(" · "),
+                      release.number,
+                    )
                   : pickOnRoadmap(selectedProject, null, "")
               }
             />

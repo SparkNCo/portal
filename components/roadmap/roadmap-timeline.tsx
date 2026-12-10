@@ -387,7 +387,9 @@ export function RoadmapTimeline({
     [release, selection],
   );
   const panelRef = useRef<HTMLDivElement>(null);
-  const releaseKey = release?.number ?? null;
+  // Its milestones too: one project's picked from the card's list is a new
+  // pick of the same release, and scrolls down again.
+  const releaseKey = release ? `${release.number}|${release.milestoneIds.join(",")}` : null;
   useEffect(() => {
     if (!releaseKey) return;
     setOwnSelection(null);

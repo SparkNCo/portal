@@ -19,7 +19,33 @@ const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
   released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
 };
 
-function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release; selected: boolean; onClick: () => void }>) {
+// The release narrowed to one of its milestones (one project's), picked from
+// the card's list: the pages filter by milestoneIds, so it lists only those
+// tickets, as a release row does on the roadmap.
+function onlyMilestone(release: Release, m: Release["milestones"][number]): Release {
+  return {
+    ...release,
+    milestoneIds: [m.id],
+    milestoneNames: [m.name],
+    projectNames: m.projectName ? [m.projectName] : [],
+    milestones: [m],
+  };
+}
+
+function ReleaseCard({
+  release,
+  selected,
+  pickedMilestoneId,
+  onClick,
+  onPickMilestone,
+}: Readonly<{
+  release: Release;
+  selected: boolean;
+  // The one milestone it's narrowed to, when one was picked from its list.
+  pickedMilestoneId: string | null;
+  onClick: () => void;
+  onPickMilestone: (m: Release["milestones"][number]) => void;
+}>) {
   const status = STATUS[release.status];
   return (
     <Tooltip>
@@ -68,7 +94,8 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
         </button>
       </TooltipTrigger>
       {/* Its milestones, and why the dates may not match: the project's own
-          colors, and 16px so it can be read. */}
+          colors, and 16px so it can be read. Picking one lists only its
+          tickets; picking it again, the whole release's. */}
       <TooltipContent
         side="bottom"
         align="start"
@@ -80,18 +107,32 @@ function ReleaseCard({ release, selected, onClick }: Readonly<{ release: Release
             Dates differ, latest shown
           </p>
         )}
-        <ul className="space-y-1">
-          {release.milestones.map((m) => (
-            <li key={m.id}>
-              <span className="font-medium">{m.name}</span>
-              <span className="text-muted-foreground">
-                {[m.projectName, m.targetDate ? formatDay(m.targetDate) : "No date"]
-                  .filter(Boolean)
-                  .map((part) => ` · ${part}`)
-                  .join("")}
-              </span>
-            </li>
-          ))}
+        <ul className="-mx-1.5 space-y-0.5">
+          {release.milestones.map((m) => {
+            const picked = selected && pickedMilestoneId === m.id;
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  onClick={() => onPickMilestone(m)}
+                  aria-pressed={picked}
+                  className={cn(
+                    "w-full rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-surface-hover",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    picked && "bg-primary/15 hover:bg-primary/20",
+                  )}
+                >
+                  <span className={cn("font-medium", picked && "text-primary")}>{m.name}</span>
+                  <span className="text-muted-foreground">
+                    {[m.projectName, m.targetDate ? formatDay(m.targetDate) : "No date"]
+                      .filter(Boolean)
+                      .map((part) => ` · ${part}`)
+                      .join("")}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </TooltipContent>
     </Tooltip>
@@ -156,6 +197,10 @@ export function ReleaseCards({
   const canRename =
     profile?.role === "admin" || (profile?.role === "developer" && profile.developerType !== "internal");
   const toNumber = canRename ? unnumbered : [];
+  // The milestone picked from a card's list. Only counts while that card is
+  // still the one picked: the page can clear it (closing the tickets).
+  const [pickedMilestone, setPickedMilestone] = useState<{ number: string; id: string } | null>(null);
+  const pickedMilestoneId = pickedMilestone?.number === selectedNumber ? pickedMilestone.id : null;
 
   // Scrolled once, when they've loaded, so the first card in view is the next
   // upcoming one (undated ones count as upcoming: they're last). Instant: it's
@@ -216,14 +261,33 @@ export function ReleaseCards({
           // Room around them for the focus and selection rings, and the hover lift.
           <TooltipProvider delayDuration={200}>
             <div ref={rowRef} className="-m-1 -mt-2 flex gap-3 overflow-x-auto p-1 pb-3 pt-2 custom-scrollbar">
-              {releases.map((release) => (
-                <ReleaseCard
-                  key={release.number}
-                  release={release}
-                  selected={release.number === selectedNumber}
-                  onClick={() => onSelect(release.number === selectedNumber ? null : release)}
-                />
-              ))}
+              {releases.map((release) => {
+                const selected = release.number === selectedNumber;
+                const narrowed = selected && pickedMilestoneId !== null;
+                return (
+                  <ReleaseCard
+                    key={release.number}
+                    release={release}
+                    selected={selected}
+                    pickedMilestoneId={pickedMilestoneId}
+                    // Narrowed to one milestone: back to the whole release.
+                    // Otherwise it toggles.
+                    onClick={() => {
+                      setPickedMilestone(null);
+                      onSelect(selected && !narrowed ? null : release);
+                    }}
+                    onPickMilestone={(m) => {
+                      if (narrowed && pickedMilestoneId === m.id) {
+                        setPickedMilestone(null);
+                        onSelect(release);
+                      } else {
+                        setPickedMilestone({ number: release.number, id: m.id });
+                        onSelect(onlyMilestone(release, m));
+                      }
+                    }}
+                  />
+                );
+              })}
             </div>
           </TooltipProvider>
         )}
