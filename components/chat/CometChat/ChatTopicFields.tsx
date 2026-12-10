@@ -96,6 +96,7 @@ export function ChatTopicFields({
   documentsOwnerId,
   viewerId,
   onChange,
+  onSubmit,
 }: Readonly<{
   // The initiative's slug; null until one is picked.
   slug?: string;
@@ -103,6 +104,8 @@ export function ChatTopicFields({
   documentsOwnerId?: string;
   viewerId?: string;
   onChange: (topic: ChatTopic | null) => void;
+  // Enter in the General chat's name: what the modal's main button does.
+  onSubmit?: () => void;
 }>) {
   const typeId = useId();
   const pickerId = useId();
@@ -174,6 +177,13 @@ export function ChatTopicFields({
             placeholder="General"
             value={generalName}
             onChange={(e) => nameGeneral(e.target.value)}
+            onKeyDown={(e) => {
+              // Not while an IME is still composing (the Enter picks a character).
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                onSubmit?.();
+              }
+            }}
             aria-describedby={`${nameId}-hint`}
           />
           <p id={`${nameId}-hint`} className="text-xs text-muted-foreground">
