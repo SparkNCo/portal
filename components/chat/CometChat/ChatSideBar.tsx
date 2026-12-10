@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Group } from "@cometchat/chat-sdk-javascript";
-import { Plus, MessageSquare, Bot, X, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, MessageSquare, Bot, X, ChevronDown, ChevronRight, Clock } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -13,10 +13,42 @@ import { UnreadChatsProvider, UnreadDot, UnreadFilterToggle, useIsChatMentioned,
 
 const NO_UNREAD: ReadonlySet<string> = new Set();
 
+// A chat with no message in this long is inactive: hidden from the list
+// until "Inactive" is on.
+const INACTIVE_AFTER_DAYS = 30;
+const INACTIVE_AFTER_MS = INACTIVE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+
+// Shows or hides the inactive chats; next to "Unread", in its style.
+function InactiveFilterToggle({
+  active,
+  count,
+  onToggle,
+}: Readonly<{ active: boolean; count: number; onToggle: () => void }>) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={active}
+      title={`${active ? "Hide" : "Show"} chats with no messages in the last ${INACTIVE_AFTER_DAYS} days`}
+      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs md:smalltext font-medium transition-colors ${
+        active
+          ? "border-primary bg-primary/15 text-primary"
+          : "border-border text-muted-foreground hover:text-foreground hover:bg-secondary/40"
+      }`}
+    >
+      <Clock className="h-3 w-3" aria-hidden="true" />
+      Inactive ({count})
+    </button>
+  );
+}
+
 type CustomerOption = { id: string; userName: string };
 
 type Props = Readonly<{
   groups: Group[];
+  // When a group chat last had a message (ms); the ones past
+  // INACTIVE_AFTER_DAYS are hidden until "Inactive" is on.
+  lastActivityOf?: (group: Group) => number;
   directChats: DirectChatEntry[];
   selectedGroup: Group | null;
   selectedDirect: DirectChatEntry | null;
@@ -164,6 +196,7 @@ function groupByProject(
 
 export default function ChatSideBar({
   groups,
+  lastActivityOf,
   directChats,
   selectedGroup,
   selectedDirect,
@@ -190,7 +223,23 @@ export default function ChatSideBar({
   // (direct chats with the assistant have no unread tracking).
   const [unreadOnly, setUnreadOnly] = useState(false);
   const unreadCount = groups.filter((g) => unreadChatIds.has(g.getGuid())).length;
-  const visibleGroups = unreadOnly ? groups.filter((g) => unreadChatIds.has(g.getGuid())) : groups;
+  // "Inactive": chats with no message in INACTIVE_AFTER_DAYS, hidden until
+  // it's on. The chat on screen and unread ones always show; one with no
+  // known time is not judged.
+  const [showInactive, setShowInactive] = useState(false);
+  const inactiveSince = Date.now() - INACTIVE_AFTER_MS;
+  const isInactive = (g: Group) => {
+    const last = lastActivityOf?.(g) ?? 0;
+    return (
+      last > 0 &&
+      last < inactiveSince &&
+      g.getGuid() !== selectedGroup?.getGuid() &&
+      !unreadChatIds.has(g.getGuid())
+    );
+  };
+  const inactiveCount = groups.filter(isInactive).length;
+  const activeGroups = showInactive ? groups : groups.filter((g) => !isInactive(g));
+  const visibleGroups = unreadOnly ? activeGroups.filter((g) => unreadChatIds.has(g.getGuid())) : activeGroups;
   const groupedBySlug = groupByProject(visibleGroups, customerNameById);
   const showGrouped = groupedBySlug.size > 1;
 
@@ -218,8 +267,11 @@ export default function ChatSideBar({
       )}
 
       {groups.length > 0 && (
-        <div className="px-3 py-2 border-b">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b">
           <UnreadFilterToggle active={unreadOnly} count={unreadCount} onToggle={() => setUnreadOnly((v) => !v)} />
+          {inactiveCount > 0 && (
+            <InactiveFilterToggle active={showInactive} count={inactiveCount} onToggle={() => setShowInactive((v) => !v)} />
+          )}
         </div>
       )}
 
@@ -239,6 +291,11 @@ export default function ChatSideBar({
           <>
             {unreadOnly && visibleGroups.length === 0 && (
               <p className="px-4 py-8 text-center text-sm md:smalltext text-muted-foreground">No unread chats.</p>
+            )}
+            {!unreadOnly && visibleGroups.length === 0 && directChats.length === 0 && inactiveCount > 0 && (
+              <p className="px-4 py-8 text-center text-sm md:smalltext text-muted-foreground">
+                No messages in the last {INACTIVE_AFTER_DAYS} days. &ldquo;Inactive&rdquo; shows the older chats.
+              </p>
             )}
             {showGrouped
               ? Array.from(groupedBySlug.entries()).map(([slug, bucket]) => (

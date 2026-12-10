@@ -74,7 +74,7 @@ export default function ChatLayout({
   // actually being viewed.
   const viewedCustomerId = usePinnedPanelsOwnerId();
   const customerId = customerSlug ? viewedCustomerId : undefined;
-  const { user, groups, ready, error, profileLoading, refreshGroups, createSupportGroup, leaveGroup, bumpGroup } =
+  const { user, groups, ready, error, profileLoading, refreshGroups, createSupportGroup, leaveGroup, bumpGroup, activityOf } =
     useCometChat(customerId);
 
   const isAdmin = profile?.role === "admin";
@@ -374,6 +374,7 @@ export default function ChatLayout({
           unreadChatIds={unreadChatIds}
           mentionChatIds={mentionChatIds}
           groups={visibleGroups}
+          lastActivityOf={activityOf}
           directChats={directChats}
           selectedGroup={selectedGroup}
           selectedDirect={selectedDirect}
