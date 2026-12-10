@@ -37,6 +37,12 @@ import {
   ticketCodesIn,
   ticketList,
   withLastQuestion,
+  withLiveTickets,
+  narrowToCodes,
+  lastAnswerCodes,
+  buildScopePrompt,
+  SCOPE_SCHEMA,
+  NARROWED_LIST_NOTE,
   MAX_QUESTION_LENGTH,
   relevantSources,
   withExactMatches,
@@ -273,6 +279,23 @@ async function askAi(prompt: string): Promise<AskReply | Response> {
   }
 }
 
+// Whether a follow-up is about the tickets the last answer named (prompt.ts
+// buildScopePrompt). Runs alongside the searches, so it adds no wait; if it
+// fails (the AI busy…), the question just sees the whole list, as before.
+async function followUpNarrows(question: string, history: AskTurn[], codes: string[]): Promise<boolean> {
+  if (!aiEnabled()) return false;
+  try {
+    const reply = await requestJson<{ narrows: boolean }>(buildScopePrompt(question, history, codes), {
+      name: "follow_up_scope",
+      schema: SCOPE_SCHEMA,
+    });
+    return reply?.narrows === true;
+  } catch (err) {
+    console.warn("[ask] follow-up scope check failed, using the whole list", err);
+    return false;
+  }
+}
+
 // What the page gets: the answer with its [n] numbered as the page lists the
 // sources, and those sources.
 function answerFor(
@@ -344,14 +367,23 @@ serveWithCors("ask API Error", async (req) => {
   const codesText = [question, ...history.slice(-1).map((t) => `${t.question}\n${t.answer}`)].join("\n");
   // Only these questions need the releases (an extra request).
   const aboutStatus = isTicketStatusQuestion(searchText);
-  const [exact, similar, tickets, releases] = await Promise.all([
+  const lastCodes = lastAnswerCodes(history);
+  const [exact, similar, tickets, releases, narrows] = await Promise.all([
     issuesByCode(client.linearSlug, codesText),
     searchProject(client.linearSlug, searchText),
     liveTickets(client.clientName),
     aboutStatus ? liveReleases(client.clientName) : undefined,
+    lastCodes.length > 0 ? followUpNarrows(question, history, lastCodes) : false,
   ]);
   const matches = withExactMatches(exact, relevantSources(similar), matchKey);
-  const sources = await withDetails(matches);
+  // A follow-up about what the last answer listed ("and in QA?"): only the
+  // tickets it named (prompt.ts narrowToCodes). About their statuses, the
+  // list alone answers it, so no numbered information either (it brought
+  // documents' cards along).
+  const narrowed = narrows ? narrowToCodes(tickets, lastCodes) : null;
+  const scoped = narrowed ?? tickets;
+  // The live ticket list wins over the index (prompt.ts withLiveTickets).
+  const sources = narrowed && aboutStatus ? [] : withLiveTickets(await withDetails(matches), tickets, aboutStatus);
   if (sources.length === 0 && tickets.length === 0) {
     // No AI call: answers are always in English, and with an empty answer the
     // panel shows its own "nothing covers that" sentence.
@@ -363,10 +395,16 @@ serveWithCors("ask API Error", async (req) => {
   }
 
   const reply = await askAi(
-    buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases, searchText), client.clientName, history),
+    buildAskPrompt(
+      question,
+      sources,
+      [narrowed ? NARROWED_LIST_NOTE : "", ticketList(scoped, Date.now(), releases, searchText)].filter(Boolean).join("\n\n"),
+      client.clientName,
+      history,
+    ),
   );
   if (reply instanceof Response) {
     return reply;
   }
-  return Response.json(answerFor(question, reply, sources, tickets, aboutStatus));
+  return Response.json(answerFor(question, reply, sources, scoped, aboutStatus));
 });
