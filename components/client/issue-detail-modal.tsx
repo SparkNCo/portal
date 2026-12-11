@@ -2364,9 +2364,10 @@ export function IssueDetailModal({
                   {currentStateName}
                 </Badge>
               )}
-              {/* Cycle and release, next to status (SPA-758). */}
+              {/* Cycle and release, next to status (SPA-758). The release is
+                  anyone's to change, like priority (SPA-756). */}
               <IssueCyclePicker issue={issue} canEdit={canEditStatus} save={saveField} />
-              <IssueMilestonePicker issue={issue} canEdit={canEditStatus} save={saveField} />
+              <IssueMilestonePicker issue={issue} canEdit={canEditPriority} save={saveField} />
             </div>
             {/* Hidden only visually on the phone's Chat tab: screen readers
                 still announce the dialog by its title. Click it to edit it. */}

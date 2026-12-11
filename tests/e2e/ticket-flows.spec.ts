@@ -318,8 +318,15 @@ test.describe('Creating tickets', () => {
     await form.getByLabel('Project').click();
     await page.getByRole('option', { name: 'E2E With releases' }).click();
     await expect(release).toBeEnabled();
+    await expect(release).toContainText('No release');
     await release.click();
-    await expect(page.getByRole('option', { name: 'E2E Release' })).toBeVisible();
+    await page.getByRole('option', { name: 'E2E Release' }).click();
+    await expect(release).toContainText('E2E Release');
+
+    // A ticket doesn't need a release: back to none (SPA-756).
+    await release.click();
+    await page.getByRole('option', { name: 'No release', exact: true }).click();
+    await expect(release).toContainText('No release');
   });
 
   for (const kind of ['Request a Feature', 'Report a Bug'] as const) {

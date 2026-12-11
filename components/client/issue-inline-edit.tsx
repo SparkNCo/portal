@@ -369,8 +369,8 @@ function sameMilestone(ticketMilestoneId: string | undefined, optionId: string) 
 }
 
 // Release badge (a Linear milestone of the ticket's project, or a Jira fix
-// version): a picker for developers and admins, like the cycle; plain text
-// for everyone else. A ticket without a project has no releases to pick from.
+// version): a picker for every role (SPA-756), with "No release" to take it
+// out of one. A ticket without a project has no releases to pick from.
 export function IssueMilestonePicker({
   issue,
   canEdit,

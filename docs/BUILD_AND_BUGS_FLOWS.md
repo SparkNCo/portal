@@ -84,7 +84,8 @@ There's no edit modal (SPA-758): a ticket is edited in `IssueDetailModal` itself
 | Title, description | ✅ while the ticket is open (not Done, Approved or Canceled) | ✅ same | ✅ | ✅ |
 | Priority | ✅ | ✅ | ✅ | ✅ |
 | Status (free picker) | — read-only badge; they move tickets through the guided Business Review / UAT buttons | — same | ✅ | ✅ |
-| Cycle, release | — read-only badge (when set) | — same | ✅ | ✅ |
+| Release (or "No release", SPA-756) | ✅ | ✅ | ✅ | ✅ |
+| Cycle | — read-only badge (when set) | — same | ✅ | ✅ |
 
 Front-end only, like the rest of the role rules: `issues/edit` doesn't check who calls it.
 
