@@ -37,4 +37,12 @@ export const showConnectedApps = (profile: McpProfile | null | undefined, enable
 // https://app.buildwithspark.co/mcp), which next.config.js forwards to the
 // MCP edge function of this deployment's Supabase.
 export const mcpServerUrl = (portalOrigin: string = globalThis.location?.origin ?? "") =>
-  `${portalOrigin.replace(/\/+$/, "")}/mcp`;
+  `${trimTrailingSlashes(portalOrigin)}/mcp`;
+
+// "https://x.co//" → "https://x.co". A loop rather than /\/+$/, which
+// backtracks (quadratic time) on long runs of slashes that aren't at the end.
+export function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
+}

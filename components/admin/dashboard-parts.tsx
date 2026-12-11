@@ -162,7 +162,7 @@ export function DateInput({
   );
 }
 
-export function RangeError() {
+export function InvalidRangeMessage() {
   return (
     <p className="smalltext text-destructive px-4 sm:px-0">
       Pick a start date on or before the end date, at most {MAX_RANGE_DAYS} days apart.

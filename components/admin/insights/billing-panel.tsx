@@ -41,7 +41,7 @@ import {
   GRID_STROKE,
   Kpi,
   OTHER_COLOR,
-  RangeError,
+  InvalidRangeMessage,
   ShareRow,
   TOOLTIP_PROPS,
 } from "@/components/admin/dashboard-parts";
@@ -168,7 +168,7 @@ export function BillingPanel({
   };
 
   let body: React.ReactNode;
-  if (!valid) body = <RangeError />;
+  if (!valid) body = <InvalidRangeMessage />;
   else if (isLoading) body = <LoadingDataPanel />;
   else if (error) body = <p className="smalltext text-destructive px-4 sm:px-0">{(error as Error).message}</p>;
   else
