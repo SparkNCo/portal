@@ -830,6 +830,10 @@ User lands on /{slug}/developer
 
 `customer`, `stakeholder`, and `admin` (when previewing a customer). Not in the developer sidebar.
 
+### Layout
+
+Top to bottom: **Project Stats & SDLC Metrics** (one heading, minimized until opened; open or closed is kept per user in `portal.user_layout` as `monitor:stats`; SDLC Metrics only fetches once it's open, SPA-759), Releases, Projects Timeline, Metrics.
+
 ### 7.1 Data loaded on mount
 
 Three independent fetches: `GET /issues?slug=` (feeds `ProgressPieChart`/"Project Stats", same as the Client Dashboard — not merged with the data below), `GET /roadmap/?slug={slug}` (initiative + projects + milestones, **plus the initiative's team-wide cycle list**), and `GET /issueMetrics/?slug=` (7.4). A fourth, `GET /roadmap?cycleId=`, fires on demand when a cycle cell is clicked (7.3), not on mount.
