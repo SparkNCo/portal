@@ -6,8 +6,15 @@
 // metadata path is RFC 9728's well-known form, for clients that look there.
 // See docs/MCP_FLOWS.md → "The connector URL".
 const MCP_METADATA = "/.well-known/oauth-protected-resource";
+// "https://x.co//" → "https://x.co". A loop rather than /\/+$/, which
+// backtracks (quadratic time) on long runs of slashes that aren't at the end.
+function trimTrailingSlashes(url) {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
+}
 function mcpRewrites(supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL) {
-  const base = (supabaseUrl ?? "").replace(/\/+$/, "");
+  const base = trimTrailingSlashes(supabaseUrl ?? "");
   if (!base) return [];
   const fn = `${base}/functions/v1/mcp`;
   return [

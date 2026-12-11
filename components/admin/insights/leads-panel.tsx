@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LoadingDataPanel } from "@/components/loader";
-import { CARD, CARD_TITLE, DARK_BUTTON, ROW_HOVER, Empty, Kpi, RangeError, ShareRow } from "@/components/admin/dashboard-parts";
+import { CARD, CARD_TITLE, DARK_BUTTON, ROW_HOVER, Empty, Kpi, InvalidRangeMessage, ShareRow } from "@/components/admin/dashboard-parts";
 import { STEPS, buildLeads, fetchAdminLeads, funnel, type Lead, type StepId } from "@/lib/admin-leads";
 import { supabase } from "@/lib/supabase-client";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,7 @@ export function LeadsPanel({ from, to, valid }: Readonly<{ from: string; to: str
   const shown = step ? leads.filter((l) => l.steps[step]) : leads;
   const count = (id: StepId) => steps.find((s) => s.id === id)!;
 
-  if (!valid) return <RangeError />;
+  if (!valid) return <InvalidRangeMessage />;
   if (isLoading) return <LoadingDataPanel />;
   if (error) return <p className="smalltext text-destructive px-4 sm:px-0">{(error as Error).message}</p>;
 
