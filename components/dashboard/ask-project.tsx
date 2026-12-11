@@ -145,23 +145,7 @@ function SourceItem({
   }
   return (
     <li id={`${idPrefix}-source-${n}`} className="min-w-0 scroll-mt-24 rounded-md target:ring-1 target:ring-primary/60">
-      {source.type === "issue" ? (
-        <button
-          type="button"
-          onClick={() => onOpenIssue(source)}
-          disabled={opening}
-          aria-busy={opening || undefined}
-          className={`${box} w-full text-left hover:border-primary/40 hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70`}
-        >
-          {label}
-        </button>
-      ) : href ? (
-        <Link href={href} className={`${box} hover:border-primary/40 hover:bg-surface-hover`}>
-          {label}
-        </Link>
-      ) : (
-        <span className={box}>{label}</span>
-      )}
+      {content}
     </li>
   );
 }
