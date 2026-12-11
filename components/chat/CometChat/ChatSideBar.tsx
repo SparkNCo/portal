@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Group } from "@cometchat/chat-sdk-javascript";
-import { Plus, MessageSquare, Bot, X, ChevronDown, ChevronRight, Clock } from "lucide-react";
+import { Plus, MessageSquare, Bot, X, Clock } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -171,8 +171,6 @@ export default function ChatSideBar({
   const inactiveCount = groups.filter(isInactive).length;
   const activeGroups = showInactive ? groups : groups.filter((g) => !isInactive(g));
   const visibleGroups = unreadOnly ? activeGroups.filter((g) => unreadChatIds.has(g.getGuid())) : activeGroups;
-  const groupedBySlug = groupByProject(visibleGroups, customerNameById);
-  const showGrouped = groupedBySlug.size > 1;
 
   return (
     <UnreadChatsProvider unreadChatIds={unreadChatIds} mentionChatIds={mentionChatIds}>
@@ -228,28 +226,16 @@ export default function ChatSideBar({
                 No messages in the last {INACTIVE_AFTER_DAYS} days. &ldquo;Inactive&rdquo; shows the older chats.
               </p>
             )}
-            {showGrouped
-              ? Array.from(groupedBySlug.entries()).map(([slug, bucket]) => (
-                  <GroupSection
-                    key={slug}
-                    slug={slug}
-                    bucket={bucket}
-                    selectedGroup={selectedGroup}
-                    onSelectGroup={onSelectGroup}
-                    onCloseGroup={onCloseGroup}
-                    canLeaveChats={canLeaveChats}
-                  />
-                ))
-              : visibleGroups.map((group) => (
-                  <GroupItem
-                    key={group.getGuid()}
-                    group={group}
-                    isSelected={selectedGroup?.getGuid() === group.getGuid()}
-                    onSelect={() => onSelectGroup(group)}
-                    onClose={() => onCloseGroup(group)}
-                    canLeave={canLeaveChats}
-                  />
-                ))}
+            {visibleGroups.map((group) => (
+              <GroupItem
+                key={group.getGuid()}
+                group={group}
+                isSelected={selectedGroup?.getGuid() === group.getGuid()}
+                onSelect={() => onSelectGroup(group)}
+                onClose={() => onCloseGroup(group)}
+                canLeave={canLeaveChats}
+              />
+            ))}
 
             {!unreadOnly && directChats.map((entry) => {
               const isSelected = selectedDirect?.uid === entry.uid && selectedDirect?.title === entry.title;
