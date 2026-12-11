@@ -276,7 +276,7 @@ export function LogHoursModal({
                 max={todayISODate()}
                 onChange={(e) => setWorkedOn(e.target.value)}
                 // Dark color scheme: the browser's calendar icon shows light.
-                className={cn(fieldClass, "[color-scheme:dark]")}
+                className={cn(fieldClass)}
               />
             </div>
           </div>

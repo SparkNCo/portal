@@ -1160,7 +1160,7 @@ function TestUatSection({
   return (
     <div className="flex flex-col gap-1.5">
       <textarea
-        className="w-full rounded-lg border border-border bg-card smalltext p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring text-black placeholder:text-black/40"
+        className="w-full rounded-lg border border-border bg-secondary smalltext p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring text-secondary-foreground placeholder:text-secondary-foreground/40"
         rows={2}
         placeholder="Describe what actually happened…"
         value={uatForm.result}
@@ -1710,7 +1710,7 @@ function TestsTab({
                         <span className="w-4 shrink-0 smalltext text-muted-foreground">
                           {s.order}.
                         </span>
-                        <p className="flex-1 rounded-lg border border-border bg-card/90 px-2.5 py-1.5 smalltext text-black">
+                        <p className="flex-1 rounded-lg border border-border bg-card/90 px-2.5 py-1.5 smalltext text-card-foreground">
                           {s.description}
                         </p>
                       </div>
@@ -1895,7 +1895,7 @@ function TestsTab({
                         <span className="w-4 shrink-0 smalltext text-muted-foreground">
                           {s.order}.
                         </span>
-                        <p className="flex-1 rounded-lg border-0 bg-card/90 px-2.5 py-1.5 smalltext text-black">
+                        <p className="flex-1 rounded-lg border-0 bg-card/90 px-2.5 py-1.5 smalltext text-card-foreground">
                           {s.description}
                         </p>
                       </div>

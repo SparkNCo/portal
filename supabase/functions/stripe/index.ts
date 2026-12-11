@@ -8,6 +8,7 @@ import { createCustomerPortal } from "./createCustomerPortal.ts";
 import { renewSubscription } from "./renewSubscription.ts";
 import { cancelSubscription } from "./cancelSubscription.ts";
 import { corsHeaders } from "../utils/headers.ts";
+import { adminBillingOverviewRoute } from "./adminOverview.ts";
 
 serve(async (req) => {
   const url = new URL(req.url);
@@ -23,6 +24,11 @@ serve(async (req) => {
 
   if (req.method === "GET" && url.pathname === "/stripe/client") {
     return getClientData(req);
+  }
+
+  // Admin → Billing (admins only, checked inside).
+  if (req.method === "GET" && url.pathname === "/stripe/admin-overview") {
+    return adminBillingOverviewRoute(req);
   }
 
   // if (

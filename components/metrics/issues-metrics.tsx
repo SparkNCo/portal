@@ -55,18 +55,18 @@ function StatusTooltip({
   return (
     <div
       style={{
-        backgroundColor: "oklch(0.13 0 0)",
-        border: "1px solid oklch(0.22 0 0)",
+        backgroundColor: "var(--chart-tooltip-bg)",
+        border: "1px solid var(--chart-tooltip-border)",
         borderRadius: "6px",
         fontSize: "12px",
         padding: "8px 12px",
       }}
     >
-      <p style={{ color: "oklch(0.95 0 0)", marginBottom: 4, fontWeight: 500 }}>{label}</p>
+      <p style={{ color: "var(--chart-tooltip-label)", marginBottom: 4, fontWeight: 500 }}>{label}</p>
       {sorted.map((entry) => (
         <div
           key={entry.dataKey}
-          style={{ display: "flex", alignItems: "center", gap: 6, color: "oklch(0.85 0 0)" }}
+          style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--chart-tooltip-text)" }}
         >
           <span
             style={{
@@ -221,12 +221,12 @@ export function IssueMetricsView({
                 <AreaChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fontSize: 11, fill: "oklch(0.6 0 0)" }}
+                    tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: "oklch(0.6 0 0)" }}
+                    tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
                     axisLine={false}
                     tickLine={false}
                     width={30}

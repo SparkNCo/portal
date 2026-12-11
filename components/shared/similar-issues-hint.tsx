@@ -33,13 +33,14 @@ const SEARCH_TIMEOUT_MS = 10_000;
 // never filters anything today.
 const SIMILARITY_THRESHOLD = 0.7;
 
-async function fetchSimilarIssues(
-  slug: string,
-  query: string,
-  kind: "bug" | "feature",
-  signal: AbortSignal,
-): Promise<SimilarIssueMatch[]> {
-  const params = new URLSearchParams({ slug, q: query, kind });
+// The tag on each match: on a bug report a feature can show up, and the other way round.
+const KIND_LABEL = { bug: "Bug", feature: "Feature" } as const;
+
+// Bugs and features alike, whichever is being created (SPA-644): a client's
+// "bug" is often a feature that doesn't exist yet, and their "feature" one
+// that should already work.
+async function fetchSimilarIssues(slug: string, query: string, signal: AbortSignal): Promise<SimilarIssueMatch[]> {
+  const params = new URLSearchParams({ slug, q: query });
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/similar?${params.toString()}`,
     { headers: API_HEADERS, signal },
@@ -92,7 +93,7 @@ const DETAILS_TIMEOUT_MS = 3_000;
 // creating a ticket.
 export async function findSimilarTickets(
   slug: string,
-  draft: { key: string; title: string; text: string; kind: "bug" | "feature" },
+  draft: { key: string; title: string; text: string },
 ): Promise<SimilarTickets | null> {
   const query = plainSearchText(draft.title, draft.text);
   if (query.length < MIN_QUERY_LENGTH) {
@@ -101,7 +102,7 @@ export async function findSimilarTickets(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
   try {
-    const results = await fetchSimilarIssues(slug, query, draft.kind, controller.signal);
+    const results = await fetchSimilarIssues(slug, query, controller.signal);
     const matches = results.filter((m) => m.score >= SIMILARITY_THRESHOLD).slice(0, MAX_MATCHES);
     if (matches.length === 0) {
       return null;
@@ -137,19 +138,15 @@ export async function findSimilarTickets(
 // matches so it doesn't push the form around. A match opens the ticket
 // itself (the regular detail modal); its edit button (top right, open
 // tickets only, same rule as the panels) leads to Edit Ticket.
+// Bugs and features both show up, on either form, each tagged as which it is.
 export function SimilarIssuesHint({
   slug,
   query,
-  kind,
   onSearchingChange,
 }: {
   readonly slug: string;
   // Title and description together, as plain text (see plainSearchText).
   readonly query: string;
-  // Scopes matches to the panel this hint is rendered on — a bug report never
-  // suggests a feature request as its "similar ticket" or vice versa. Tickets
-  // with neither label (no Bug/Feature label in Linear) show up on both.
-  readonly kind: "bug" | "feature";
   // For a page that shows the search itself (a loader in the title's input):
   // true from when they type until the results are in. The hint then shows
   // no loader of its own.
@@ -195,7 +192,7 @@ export function SimilarIssuesHint({
       setSearching(true);
       timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
       try {
-        const results = await fetchSimilarIssues(slug, text, kind, controller.signal);
+        const results = await fetchSimilarIssues(slug, text, controller.signal);
         if (cancelled) return;
         setMatches(results.filter((m) => m.score >= SIMILARITY_THRESHOLD).slice(0, MAX_MATCHES));
         setFailed(false);
@@ -219,7 +216,7 @@ export function SimilarIssuesHint({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [slug, query, kind, attempt]);
+  }, [slug, query, attempt]);
 
   // Nothing to announce once they've dismissed the hint.
   const announced = pending && !dismissed;
@@ -313,6 +310,9 @@ export function SimilarIssuesHint({
                       <span className="shrink-0 font-mono text-muted-foreground">{getIssueCode(issue.branchName)}</span>
                     )}
                     <span className="min-w-0 flex-1 truncate font-medium text-foreground">{title}</span>
+                    {m.metadata?.kind && (
+                      <span className="shrink-0 text-muted-foreground">{KIND_LABEL[m.metadata.kind]}</span>
+                    )}
                     {issue?.state?.name && (
                       <span className="shrink-0 text-muted-foreground">{issue.state.name}</span>
                     )}

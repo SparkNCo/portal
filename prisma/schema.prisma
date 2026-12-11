@@ -48,6 +48,9 @@ model customers {
   // SPA-513: per-project 3rd-party system selection, e.g. {"chat":"cometchat","tickets":"jira"}.
   // See 20260921120000_add_systems_config_and_chat_tables.sql and 20261105120000_pgvector_only.sql.
   systems                Json   @default("{\"chat\": \"cometchat\"}")
+  // SPA-626: whether this client (and its stakeholders) may use the MCP server.
+  // See 20261209120000_customers_mcp_enabled.sql.
+  mcp_enabled            Boolean @default(false)
 }
 
 model cycle_metrics {

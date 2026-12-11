@@ -8,12 +8,13 @@ import { expandedPanelKey, setPanelExpanded, showAllPanelKey } from "@/lib/user-
 
 // The signed-in user's own screen layout (portal.user_layout, one row per
 // user; RLS lets each user read and write only their own): the sidebar's menu
-// order (SPA-581) and the panels they widened on pages other than the
-// Dashboard. See lib/user-layout.ts for how each is applied.
+// order (SPA-581), the panels they widened on pages other than the
+// Dashboard, and the chats they removed from their list (SPA-647, admins).
+// See lib/user-layout.ts for how each is applied.
 
-type UserLayout = { nav_order: string[]; expanded_panels: string[] };
+type UserLayout = { nav_order: string[]; expanded_panels: string[]; hidden_chats: string[] };
 
-const EMPTY: UserLayout = { nav_order: [], expanded_panels: [] };
+const EMPTY: UserLayout = { nav_order: [], expanded_panels: [], hidden_chats: [] };
 const userLayoutTable = () => supabase.schema("portal").from("user_layout");
 const queryKey = (userId: string | undefined) => ["user-layout", userId];
 
@@ -23,12 +24,11 @@ export function useUserLayout() {
   return useQuery({
     queryKey: queryKey(userId),
     queryFn: async (): Promise<UserLayout> => {
-      const { data, error } = await userLayoutTable()
-        .select("nav_order, expanded_panels")
-        .eq("user_id", userId)
-        .maybeSingle();
+      // Every column: one added later (hidden_chats) can be missing until
+      // its migration runs, and naming it would fail the whole layout.
+      const { data, error } = await userLayoutTable().select("*").eq("user_id", userId).maybeSingle();
       if (error) throw error;
-      return data ?? EMPTY;
+      return { ...EMPTY, ...data };
     },
     enabled: !!userId,
     // Only this user changes it, from this browser tab.
@@ -94,6 +94,23 @@ function useLayoutFlag(key: string, errorMessage: string) {
     toggle: () => save.mutate(setPanelExpanded(keys, key, !expanded)),
     set: (value: boolean) => {
       if (value !== expanded) save.mutate(setPanelExpanded(keys, key, value));
+    },
+  };
+}
+
+// The chats this user removed from their list (group ids), and how to hide
+// one or show it again.
+export function useHiddenChats() {
+  const { data } = useUserLayout();
+  const save = useSaveLayout("hidden_chats", "Couldn't remove the chat. Please try again.");
+  const hidden = data?.hidden_chats ?? [];
+  return {
+    hidden,
+    hide: (chatId: string) => {
+      if (!hidden.includes(chatId)) save.mutate([...hidden, chatId]);
+    },
+    show: (chatId: string) => {
+      if (hidden.includes(chatId)) save.mutate(hidden.filter((id) => id !== chatId));
     },
   };
 }

@@ -5,7 +5,6 @@ import { QuickLinks } from "@/components/developer/quick-links";
 import { ToolShortcuts } from "@/components/developer/tool-shortcuts";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import { PriorityTasks } from "@/components/client/priority-tasks";
-import { MarkAllSeenButton } from "@/components/client/mark-all-seen-button";
 import { PolicyApprovalModal } from "@/components/ui/PolicyApprovalModal";
 import { LogHoursModal } from "@/components/developer/log-hours-modal";
 import { MyHoursModal } from "@/components/developer/my-hours-modal";
@@ -356,7 +355,6 @@ function DeveloperDashboardContent() {
         subtitleClassName="smalltext"
         actions={
           <>
-            <MarkAllSeenButton issues={allIssues} />
             <Button
               size="sm"
               variant="outline"
@@ -392,7 +390,15 @@ function DeveloperDashboardContent() {
               selectedNumber={roadmapFilter?.releaseNumber ?? null}
               onSelect={(release) =>
                 release
-                  ? pickOnRoadmap(selectedProject, releaseSelection(release.milestoneIds), `Release ${release.number}`, release.number)
+                  ? pickOnRoadmap(
+                      selectedProject,
+                      releaseSelection(release.milestoneIds),
+                      // One project's, when picked from the card's list.
+                      [`Release ${release.number}`, release.milestoneIds.length === 1 ? release.projectNames[0] : null]
+                        .filter(Boolean)
+                        .join(" · "),
+                      release.number,
+                    )
                   : pickOnRoadmap(selectedProject, null, "")
               }
             />

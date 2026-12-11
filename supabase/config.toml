@@ -8,3 +8,10 @@ project_id = "ozybsusoollnomaaxkcy"
 # no "updated" flags, no AI replies.
 [functions.cometchat]
 verify_jwt = false
+
+# MCP clients (Claude…) call this first without a token, and must get the
+# function's own 401, whose WWW-Authenticate header tells them where to sign in
+# (OAuth, SPA-620); the gateway's 401 doesn't. The function checks the token
+# itself (supabase/functions/mcp/index.ts), so nothing gets in without one.
+[functions.mcp]
+verify_jwt = false

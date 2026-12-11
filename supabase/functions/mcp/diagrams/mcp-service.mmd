@@ -1,0 +1,41 @@
+%% The portal's MCP server (supabase/functions/mcp): one POST, one exchange.
+graph TD
+    A[MCP client calls /functions/v1/mcp] --> P{GET .well-known/oauth-protected-resource?}
+    P -->|Yes| P1[Protected resource metadata: where to sign in]
+    P -->|No| C{POST with a JSON body?}
+    C -->|Not POST| C1[405 JSON-RPC error]
+    C -->|Not JSON| C2[400 JSON-RPC parse error]
+    C -->|Yes| D{authorize: bearer token is a portal user?}
+    D -->|No| B1[401 + WWW-Authenticate: sign in with OAuth, see mcp-oauth.mmd]
+    D -->|Yes| R{Customer or stakeholder, set up, with an initiative?}
+    R -->|No| R1[403 with the reason: developer / admin / not set up]
+    R -->|Yes| E[New McpServer + stateless transport, the tools of the caller's role registered]
+    E --> F{JSON-RPC method}
+    F -->|initialize / tools/list| G[SDK answers: server info / the caller's tools and their input schemas]
+    F -->|tools/call| H{Arguments match the tool's Zod schema?}
+    H -->|No| H1[SDK answers an invalid-arguments error]
+    H -->|Yes| Q{Under the user's rate limits? 30/min, 300/hour, Upstash}
+    Q -->|No| Q1[isError: rate_limited, try again in ...]
+    Q -->|Yes, or Redis down| J[Handler runs, on the named initiative if it's the caller's, else their default]
+    J -->|Returns| K[Result as JSON text + structuredContent]
+    J -->|Throws ToolError| L[isError: its code and message, e.g. forbidden for someone else's initiative]
+    J -->|Throws anything else| M[Logged; isError: internal]
+    G --> N[JSON response, logged with method, caller, status, time]
+    H1 --> N
+    K --> N
+    L --> N
+    M --> N
+    Q1 --> N
+    N --> AU[Each tools/call: one portal.mcp_tool_calls row: user, initiative, app, tool, arguments hash, outcome, time]
+
+    style A fill:#e1f5ff
+    style N fill:#d4edda
+    style B1 fill:#f8d7da
+    style R1 fill:#f8d7da
+    style C1 fill:#f8d7da
+    style C2 fill:#f8d7da
+    style H1 fill:#f8d7da
+    style L fill:#f8d7da
+    style M fill:#f8d7da
+    style Q1 fill:#f8d7da
+    style AU fill:#fff3cd

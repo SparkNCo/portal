@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Global query (SPA-582): POST /ask { slug, question } — a plain-text answer
+// Global query (SPA-582): POST /ask { slug, question, history? } — a plain-text answer
 // to a question about one client's project, grounded in its stored
 // documents, test cases and issues, with the sources it came from.
 //
@@ -14,6 +14,8 @@
 // 4. Nothing relevant and no tickets: "not found", without calling the AI.
 // 5. Otherwise the AI answers from that only (prompt.ts), through the
 //    portal's AI client (AI_* secrets), and cites what it used.
+// `history`: the conversation so far ({ question, answer }[], newest last),
+// so a follow-up ("and which of those are in QA?") is answered in context.
 import { serveWithCors } from "../utils/serve.ts";
 import { supabase } from "../client.ts";
 import { resolveCaller } from "../users/resolveCaller.ts";
@@ -24,6 +26,7 @@ import { roadmapForCustomer, ticketsForSlug } from "../lib/tickets/provider.ts";
 import { deriveIssueKind } from "../lib/vector.ts";
 import {
   buildAskPrompt,
+  cleanHistory,
   citedNumbers,
   citedTickets,
   highlightValues,
@@ -31,12 +34,21 @@ import {
   releasesOf,
   numberCitations,
   issueCodesIn,
+  ticketCodesIn,
   ticketList,
+  withLastQuestion,
+  withLiveTickets,
+  narrowToCodes,
+  lastAnswerCodes,
+  buildScopePrompt,
+  SCOPE_SCHEMA,
+  NARROWED_LIST_NOTE,
   MAX_QUESTION_LENGTH,
   relevantSources,
   withExactMatches,
   withoutSourcesLine,
   type AskReply,
+  type AskTurn,
   type ReleaseInfo,
   type Source,
   type TicketRow,
@@ -222,8 +234,9 @@ const matchKey = (m: ProjectMatch) => `${m.source_type}:${m.document_id ?? m.tes
 const forPage = (sources: SourceOut[]) =>
   sources.map(({ type, id, ref, title, status, kind }) => ({ type, id, ref, title, status: status ?? null, kind: kind ?? null }));
 
-// The body's slug and question, trimmed, or the 400 that says what's wrong.
-async function readQuestion(req: Request): Promise<{ slug: string; question: string } | Response> {
+// The body's slug, question and conversation so far, or the 400 that says
+// what's wrong.
+async function readQuestion(req: Request): Promise<{ slug: string; question: string; history: AskTurn[] } | Response> {
   const body = await req.json().catch(() => null);
   const slug = typeof body?.slug === "string" ? body.slug.trim() : "";
   const question = typeof body?.question === "string" ? body.question.trim() : "";
@@ -236,7 +249,7 @@ async function readQuestion(req: Request): Promise<{ slug: string; question: str
   if (question.length > MAX_QUESTION_LENGTH) {
     return Response.json({ error: `Keep the question under ${MAX_QUESTION_LENGTH} characters` }, { status: 400 });
   }
-  return { slug, question };
+  return { slug, question, history: cleanHistory(body?.history) };
 }
 
 const ANSWER_SCHEMA = {
@@ -266,6 +279,23 @@ async function askAi(prompt: string): Promise<AskReply | Response> {
   }
 }
 
+// Whether a follow-up is about the tickets the last answer named (prompt.ts
+// buildScopePrompt). Runs alongside the searches, so it adds no wait; if it
+// fails (the AI busy…), the question just sees the whole list, as before.
+async function followUpNarrows(question: string, history: AskTurn[], codes: string[]): Promise<boolean> {
+  if (!aiEnabled()) return false;
+  try {
+    const reply = await requestJson<{ narrows: boolean }>(buildScopePrompt(question, history, codes), {
+      name: "follow_up_scope",
+      schema: SCOPE_SCHEMA,
+    });
+    return reply?.narrows === true;
+  } catch (err) {
+    console.warn("[ask] follow-up scope check failed, using the whole list", err);
+    return false;
+  }
+}
+
 // What the page gets: the answer with its [n] numbered as the page lists the
 // sources, and those sources.
 function answerFor(
@@ -280,8 +310,11 @@ function answerFor(
     return { question, found: false, title: "", answer: numberCitations(withoutSourcesLine(reply.answer ?? ""), [], []), sources: [] };
   }
   // Every numbered source the answer relies on, whether listed in `sources`
-  // or only cited as [n] in the text.
-  const citedNos = citedNumbers(reply, sources.length);
+  // or only cited as [n] in the text, then any numbered issue it names by
+  // code without citing it: a code shown in orange must have its card.
+  const named = new Set(ticketCodesIn(`${reply.title ?? ""}\n${reply.answer ?? ""}`));
+  const namedNos = sources.flatMap((s, i) => (s.type === "issue" && named.has(s.ref.toUpperCase()) ? [i + 1] : []));
+  const citedNos = [...new Set([...citedNumbers(reply, sources.length), ...namedNos])];
   const cited = forPage(citedNos.map((n) => sources[n - 1]!));
   // Tickets from the live list the answer is about, after the numbered
   // sources and without repeating one already there.
@@ -318,7 +351,7 @@ serveWithCors("ask API Error", async (req) => {
   if (input instanceof Response) {
     return input;
   }
-  const { slug, question } = input;
+  const { slug, question, history } = input;
 
   const client = await findClient(slug);
   // Same answer for "no such client" and "not yours": nothing about other
@@ -327,16 +360,30 @@ serveWithCors("ask API Error", async (req) => {
     return Response.json({ error: "You don't have access to this project" }, { status: 403 });
   }
 
+  // A follow-up is searched with the question before it ("and who has it?"
+  // is about what that one asked), and the tickets the last answer named are
+  // looked up exactly, after the ones the question itself names.
+  const searchText = withLastQuestion(question, history);
+  const codesText = [question, ...history.slice(-1).map((t) => `${t.question}\n${t.answer}`)].join("\n");
   // Only these questions need the releases (an extra request).
-  const aboutStatus = isTicketStatusQuestion(question);
-  const [exact, similar, tickets, releases] = await Promise.all([
-    issuesByCode(client.linearSlug, question),
-    searchProject(client.linearSlug, question),
+  const aboutStatus = isTicketStatusQuestion(searchText);
+  const lastCodes = lastAnswerCodes(history);
+  const [exact, similar, tickets, releases, narrows] = await Promise.all([
+    issuesByCode(client.linearSlug, codesText),
+    searchProject(client.linearSlug, searchText),
     liveTickets(client.clientName),
     aboutStatus ? liveReleases(client.clientName) : undefined,
+    lastCodes.length > 0 ? followUpNarrows(question, history, lastCodes) : false,
   ]);
   const matches = withExactMatches(exact, relevantSources(similar), matchKey);
-  const sources = await withDetails(matches);
+  // A follow-up about what the last answer listed ("and in QA?"): only the
+  // tickets it named (prompt.ts narrowToCodes). About their statuses, the
+  // list alone answers it, so no numbered information either (it brought
+  // documents' cards along).
+  const narrowed = narrows ? narrowToCodes(tickets, lastCodes) : null;
+  const scoped = narrowed ?? tickets;
+  // The live ticket list wins over the index (prompt.ts withLiveTickets).
+  const sources = narrowed && aboutStatus ? [] : withLiveTickets(await withDetails(matches), tickets, aboutStatus);
   if (sources.length === 0 && tickets.length === 0) {
     // No AI call: answers are always in English, and with an empty answer the
     // panel shows its own "nothing covers that" sentence.
@@ -347,9 +394,17 @@ serveWithCors("ask API Error", async (req) => {
     return Response.json({ error: "AI isn't configured for the portal (no AI_API_KEY)." }, { status: 503 });
   }
 
-  const reply = await askAi(buildAskPrompt(question, sources, ticketList(tickets, Date.now(), releases), client.clientName));
+  const reply = await askAi(
+    buildAskPrompt(
+      question,
+      sources,
+      [narrowed ? NARROWED_LIST_NOTE : "", ticketList(scoped, Date.now(), releases, searchText)].filter(Boolean).join("\n\n"),
+      client.clientName,
+      history,
+    ),
+  );
   if (reply instanceof Response) {
     return reply;
   }
-  return Response.json(answerFor(question, reply, sources, tickets, aboutStatus));
+  return Response.json(answerFor(question, reply, sources, scoped, aboutStatus));
 });

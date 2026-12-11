@@ -267,12 +267,13 @@ const fetchUser = async (email: string, schema: string) => {
     clientName?: string | null;
     linear_slug?: string | null;
     stripe_customer_id?: string | null;
+    mcp_enabled?: boolean | null;
   } | null = null;
   if (data.customer_id && UUID_RE.test(data.customer_id)) {
     const { data: clientRow } = await supabase
       .schema(schema)
       .from("customers")
-      .select("clientName, linear_slug, stripe_customer_id")
+      .select("clientName, linear_slug, stripe_customer_id, mcp_enabled")
       .eq("customer_id", data.customer_id)
       .maybeSingle();
     client = clientRow;
@@ -280,6 +281,8 @@ const fetchUser = async (email: string, schema: string) => {
   data.clientName = client?.clientName ?? null;
   data.linear_slug = client?.linear_slug ?? null;
   data.stripe_customer_id = client?.stripe_customer_id ?? null;
+  // SPA-626: whether the client may use the MCP server (shows "Connected apps").
+  data.mcp_enabled = client?.mcp_enabled === true;
 
   if (data.role === "developer") {
     const { data: developerRow } = await supabase
@@ -313,6 +316,7 @@ const fetchUser = async (email: string, schema: string) => {
         let client: {
           clientName?: string | null;
           linear_slug?: string | null;
+          mcp_enabled?: boolean | null;
         } | null = null;
         if (
           customerUser?.customer_id &&
@@ -321,7 +325,7 @@ const fetchUser = async (email: string, schema: string) => {
           const { data: clientRow } = await supabase
             .schema(schema)
             .from("customers")
-            .select("clientName, linear_slug")
+            .select("clientName, linear_slug, mcp_enabled")
             .eq("customer_id", customerUser.customer_id)
             .maybeSingle();
           client = clientRow;
@@ -331,6 +335,7 @@ const fetchUser = async (email: string, schema: string) => {
           ...assignment,
           clientName: client?.clientName ?? null,
           linear_slug: client?.linear_slug ?? null,
+          mcp_enabled: client?.mcp_enabled === true,
         };
       }),
     );

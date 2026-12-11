@@ -282,11 +282,13 @@ function ProjectHeader({
             aria-hidden="true"
           />
           <h3 className="min-w-0 truncate smalltext font-semibold text-card-foreground">{projectName}</h3>
+          {/* The arrow in the title's own color in light mode (the title
+              is on the dark card there); the dark look keeps it grey. */}
           {isExpandable &&
             (expanded ? (
-              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-card-foreground dark:text-muted-foreground" aria-hidden="true" />
             ) : (
-              <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-card-foreground dark:text-muted-foreground" aria-hidden="true" />
             ))}
         </span>
       </button>

@@ -51,10 +51,13 @@ export default function RootLayout({
           src="https://unpkg.com/@cometchat/chat-sdk-javascript/CometChat.js"
         ></script>
 
+        {/* Dark by default; light picked from the sidebar (SPA-615) and kept
+            in localStorage. The OS preference isn't followed. */}
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
-          forcedTheme="dark"
+          themes={["dark", "light"]}
+          enableSystem={false}
           disableTransitionOnChange
         >
           <Providers>
