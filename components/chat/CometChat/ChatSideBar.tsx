@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { Group } from "@cometchat/chat-sdk-javascript";
-import { Plus, MessageSquare, Bot, X, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, MessageSquare, Bot, X, Clock } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -13,10 +13,42 @@ import { UnreadChatsProvider, UnreadDot, UnreadFilterToggle, useIsChatMentioned,
 
 const NO_UNREAD: ReadonlySet<string> = new Set();
 
+// A chat with no message in this long is inactive: hidden from the list
+// until "Inactive" is on.
+const INACTIVE_AFTER_DAYS = 30;
+const INACTIVE_AFTER_MS = INACTIVE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+
+// Shows or hides the inactive chats; next to "Unread", in its style.
+function InactiveFilterToggle({
+  active,
+  count,
+  onToggle,
+}: Readonly<{ active: boolean; count: number; onToggle: () => void }>) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={active}
+      title={`${active ? "Hide" : "Show"} chats with no messages in the last ${INACTIVE_AFTER_DAYS} days`}
+      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs md:smalltext font-medium transition-colors ${
+        active
+          ? "border-primary bg-primary/15 text-primary"
+          : "border-border text-muted-foreground hover:text-foreground hover:bg-secondary/40"
+      }`}
+    >
+      <Clock className="h-3 w-3" aria-hidden="true" />
+      Inactive ({count})
+    </button>
+  );
+}
+
 type CustomerOption = { id: string; userName: string };
 
 type Props = Readonly<{
   groups: Group[];
+  // When a group chat last had a message (ms); the ones past
+  // INACTIVE_AFTER_DAYS are hidden until "Inactive" is on.
+  lastActivityOf?: (group: Group) => number;
   directChats: DirectChatEntry[];
   selectedGroup: Group | null;
   selectedDirect: DirectChatEntry | null;
@@ -45,15 +77,6 @@ type GroupItemProps = Readonly<{
   onSelect: () => void;
   onClose: () => void;
   canLeave: boolean;
-}>;
-
-type GroupSectionProps = Readonly<{
-  slug: string;
-  bucket: Group[];
-  selectedGroup: Group | null;
-  onSelectGroup: (group: Group) => void;
-  onCloseGroup: (group: Group) => void;
-  canLeaveChats: boolean;
 }>;
 
 function GroupAvatar({ name }: Readonly<{ name: string }>) {
@@ -91,76 +114,24 @@ function GroupItem({ group, isSelected, onSelect, onClose, canLeave }: GroupItem
         {isUnread && <UnreadDot mention={isMentioned} />}
       </button>
       {canLeave && (
+        // Removes it from their list (SPA-647): see ChatLayout's handleLeaveGroup.
         <button
+          type="button"
           onClick={onClose}
-          className="opacity-0 group-hover/item:opacity-100 transition-opacity text-muted-foreground hover:text-destructive flex-shrink-0"
-          title="Leave chat"
+          className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground hover:text-destructive flex-shrink-0"
+          title="Remove chat"
+          aria-label={`Remove ${group.getName()} from your chats`}
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
   );
 }
 
-function GroupSection({ slug, bucket, selectedGroup, onSelectGroup, onCloseGroup, canLeaveChats }: GroupSectionProps) {
-  const [collapsed, setCollapsed] = useState(false);
-
-  return (
-    <div>
-      <button
-        onClick={() => setCollapsed((c) => !c)}
-        className="w-full flex items-center gap-1.5 px-3 py-1.5 text-xs md:smalltext font-semibold text-muted-foreground bg-secondary/30 border-b hover:bg-secondary/50 transition-colors"
-      >
-        {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-        {slug || "Other"}
-      </button>
-      {!collapsed && bucket.map((group) => (
-        <GroupItem
-          key={group.getGuid()}
-          group={group}
-          isSelected={selectedGroup?.getGuid() === group.getGuid()}
-          onSelect={() => onSelectGroup(group)}
-          onClose={() => onCloseGroup(group)}
-          canLeave={canLeaveChats}
-        />
-      ))}
-    </div>
-  );
-}
-
-// Buckets primarily by `projectSlug` metadata (lets a single customer's own
-// chats still split out by initiative when they have more than one). But a
-// group created from a flow with no project route in scope — e.g. any chat
-// started from /admin/chats, which has no customer slug to tag it with —
-// never gets a `projectSlug` at all, and used to fall into a catch-all
-// "Other" bucket even though its `customerId` metadata (the same field the
-// customer filter above matches on) makes perfectly clear which customer it
-// belongs to. Resolving that customerId to a name before giving up keeps
-// every chat under the customer it actually belongs to instead of a bucket
-// that shouldn't exist.
-function groupByProject(
-  groups: Group[],
-  customerNameById: Map<string, string>,
-): Map<string, Group[]> {
-  const map = new Map<string, Group[]>();
-  for (const g of groups) {
-    const metadata = g.getMetadata() as
-      | { customerId?: string; projectSlug?: string }
-      | undefined;
-    const key =
-      metadata?.projectSlug ||
-      (metadata?.customerId && customerNameById.get(metadata.customerId)) ||
-      "";
-    const bucket = map.get(key) ?? [];
-    bucket.push(g);
-    map.set(key, bucket);
-  }
-  return map;
-}
-
 export default function ChatSideBar({
   groups,
+  lastActivityOf,
   directChats,
   selectedGroup,
   selectedDirect,
@@ -179,17 +150,27 @@ export default function ChatSideBar({
   mentionChatIds = NO_UNREAD,
 }: Props) {
   const hasNoChats = groups.length === 0 && directChats.length === 0;
-  const customerNameById = useMemo(
-    () => new Map(customerOptions.map((c) => [c.id, c.userName])),
-    [customerOptions],
-  );
   // "Unread" filter: only group chats with messages the user hasn't seen
   // (direct chats with the assistant have no unread tracking).
   const [unreadOnly, setUnreadOnly] = useState(false);
   const unreadCount = groups.filter((g) => unreadChatIds.has(g.getGuid())).length;
-  const visibleGroups = unreadOnly ? groups.filter((g) => unreadChatIds.has(g.getGuid())) : groups;
-  const groupedBySlug = groupByProject(visibleGroups, customerNameById);
-  const showGrouped = groupedBySlug.size > 1;
+  // "Inactive": chats with no message in INACTIVE_AFTER_DAYS, hidden until
+  // it's on. The chat on screen and unread ones always show; one with no
+  // known time is not judged.
+  const [showInactive, setShowInactive] = useState(false);
+  const inactiveSince = Date.now() - INACTIVE_AFTER_MS;
+  const isInactive = (g: Group) => {
+    const last = lastActivityOf?.(g) ?? 0;
+    return (
+      last > 0 &&
+      last < inactiveSince &&
+      g.getGuid() !== selectedGroup?.getGuid() &&
+      !unreadChatIds.has(g.getGuid())
+    );
+  };
+  const inactiveCount = groups.filter(isInactive).length;
+  const activeGroups = showInactive ? groups : groups.filter((g) => !isInactive(g));
+  const visibleGroups = unreadOnly ? activeGroups.filter((g) => unreadChatIds.has(g.getGuid())) : activeGroups;
 
   return (
     <UnreadChatsProvider unreadChatIds={unreadChatIds} mentionChatIds={mentionChatIds}>
@@ -215,8 +196,11 @@ export default function ChatSideBar({
       )}
 
       {groups.length > 0 && (
-        <div className="px-3 py-2 border-b">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b">
           <UnreadFilterToggle active={unreadOnly} count={unreadCount} onToggle={() => setUnreadOnly((v) => !v)} />
+          {inactiveCount > 0 && (
+            <InactiveFilterToggle active={showInactive} count={inactiveCount} onToggle={() => setShowInactive((v) => !v)} />
+          )}
         </div>
       )}
 
@@ -237,28 +221,21 @@ export default function ChatSideBar({
             {unreadOnly && visibleGroups.length === 0 && (
               <p className="px-4 py-8 text-center text-sm md:smalltext text-muted-foreground">No unread chats.</p>
             )}
-            {showGrouped
-              ? Array.from(groupedBySlug.entries()).map(([slug, bucket]) => (
-                  <GroupSection
-                    key={slug}
-                    slug={slug}
-                    bucket={bucket}
-                    selectedGroup={selectedGroup}
-                    onSelectGroup={onSelectGroup}
-                    onCloseGroup={onCloseGroup}
-                    canLeaveChats={canLeaveChats}
-                  />
-                ))
-              : visibleGroups.map((group) => (
-                  <GroupItem
-                    key={group.getGuid()}
-                    group={group}
-                    isSelected={selectedGroup?.getGuid() === group.getGuid()}
-                    onSelect={() => onSelectGroup(group)}
-                    onClose={() => onCloseGroup(group)}
-                    canLeave={canLeaveChats}
-                  />
-                ))}
+            {!unreadOnly && visibleGroups.length === 0 && directChats.length === 0 && inactiveCount > 0 && (
+              <p className="px-4 py-8 text-center text-sm md:smalltext text-muted-foreground">
+                No messages in the last {INACTIVE_AFTER_DAYS} days. &ldquo;Inactive&rdquo; shows the older chats.
+              </p>
+            )}
+            {visibleGroups.map((group) => (
+              <GroupItem
+                key={group.getGuid()}
+                group={group}
+                isSelected={selectedGroup?.getGuid() === group.getGuid()}
+                onSelect={() => onSelectGroup(group)}
+                onClose={() => onCloseGroup(group)}
+                canLeave={canLeaveChats}
+              />
+            ))}
 
             {!unreadOnly && directChats.map((entry) => {
               const isSelected = selectedDirect?.uid === entry.uid && selectedDirect?.title === entry.title;

@@ -78,24 +78,24 @@ export function VelocityMetrics() {
               </defs>
               <XAxis
                 dataKey="week"
-                tick={{ fontSize: 10, fill: "oklch(0.6 0 0)" }}
+                tick={{ fontSize: 10, fill: "var(--chart-axis)" }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: "oklch(0.6 0 0)" }}
+                tick={{ fontSize: 10, fill: "var(--chart-axis)" }}
                 axisLine={false}
                 tickLine={false}
                 width={30}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "oklch(0.13 0 0)",
-                  border: "1px solid oklch(0.22 0 0)",
+                  backgroundColor: "var(--chart-tooltip-bg)",
+                  border: "1px solid var(--chart-tooltip-border)",
                   borderRadius: "6px",
                   fontSize: "12px",
                 }}
-                labelStyle={{ color: "oklch(0.95 0 0)" }}
+                labelStyle={{ color: "var(--chart-tooltip-label)" }}
               />
               <Area
                 type="monotone"
@@ -109,7 +109,7 @@ export function VelocityMetrics() {
               <Area
                 type="monotone"
                 dataKey="planned"
-                stroke="oklch(0.6 0 0)"
+                stroke="var(--chart-axis)"
                 strokeWidth={1}
                 strokeDasharray="4 4"
                 fillOpacity={0}

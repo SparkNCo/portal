@@ -1,17 +1,18 @@
 "use client";
 
-import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
-import { AlertCircle, FileText, FlaskConical, SearchX, Sparkles, Ticket } from "lucide-react";
+import { AlertCircle, FileText, FlaskConical, RotateCcw, SearchX, Sparkles, Ticket } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { routeSlugFor } from "@/lib/developer-routes";
-import { type AskAnswer, type AskSource, MAX_QUESTION_LENGTH, askProject } from "@/lib/ask-api";
+import { type AskAnswer, type AskSource, type AskTurn, MAX_HISTORY_TURNS, MAX_QUESTION_LENGTH, askProject } from "@/lib/ask-api";
 import { fetchIssueById } from "@/lib/issues-api";
 import { IssueDetailModal } from "@/components/client/issue-detail-modal";
 import type { Issue } from "@/components/client/issues.types";
@@ -82,11 +83,20 @@ function SourceItem({
   n,
   onOpenIssue,
   opening,
-}: Readonly<{ slug: string; source: AskSource; n: number; onOpenIssue: (source: AskSource) => void; opening: boolean }>) {
+  idPrefix,
+}: Readonly<{
+  slug: string;
+  source: AskSource;
+  n: number;
+  onOpenIssue: (source: AskSource) => void;
+  opening: boolean;
+  // Unique to its answer: a conversation shows several, each with a source 1.
+  idPrefix: string;
+}>) {
   const Icon = SOURCE_ICON[source.type];
   const href = documentHref(slug, source);
   const box =
-    "flex h-full min-w-0 flex-col gap-1.5 rounded-lg border border-surface-line bg-surface-raised px-3.5 py-3 transition-colors";
+    "flex h-full min-w-0 flex-col gap-1.5 rounded-lg border border-surface-line bg-background dark:bg-surface-raised px-3.5 py-3 transition-colors";
   const label = (
     <>
       <span className="flex min-w-0 items-center gap-2">
@@ -109,35 +119,44 @@ function SourceItem({
       <span className="smalltext line-clamp-2 font-medium text-foreground">{source.title}</span>
     </>
   );
+  // A ticket opens in the modal; a source with a page links to it; the rest
+  // are just shown.
+  let content: ReactNode;
+  if (source.type === "issue") {
+    content = (
+      <button
+        type="button"
+        onClick={() => onOpenIssue(source)}
+        disabled={opening}
+        aria-busy={opening || undefined}
+        className={`${box} w-full text-left hover:border-primary/40 hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70`}
+      >
+        {label}
+      </button>
+    );
+  } else if (href) {
+    content = (
+      <Link href={href} className={`${box} hover:border-primary/40 hover:bg-surface-hover`}>
+        {label}
+      </Link>
+    );
+  } else {
+    content = <span className={box}>{label}</span>;
+  }
   return (
-    <li id={`ask-source-${n}`} className="min-w-0 scroll-mt-24 rounded-md target:ring-1 target:ring-primary/60">
-      {source.type === "issue" ? (
-        <button
-          type="button"
-          onClick={() => onOpenIssue(source)}
-          disabled={opening}
-          aria-busy={opening || undefined}
-          className={`${box} w-full text-left hover:border-primary/40 hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70`}
-        >
-          {label}
-        </button>
-      ) : href ? (
-        <Link href={href} className={`${box} hover:border-primary/40 hover:bg-surface-hover`}>
-          {label}
-        </Link>
-      ) : (
-        <span className={box}>{label}</span>
-      )}
+    <li id={`${idPrefix}-source-${n}`} className="min-w-0 scroll-mt-24 rounded-md target:ring-1 target:ring-primary/60">
+      {content}
     </li>
   );
 }
 
-// The answer's own panel, below the question's: an orange "Answer" label,
+// The answer's own panel, below the question's (white in light mode, on the
+// beige page; the dark panel in dark mode): an orange "Answer" label,
 // then (while it's written) the loading steps, or the answer — its title,
 // its text or points (values in orange) and the sources. "Not found" is one quieter line.
 function AnswerPanel({ className, children }: Readonly<{ className?: string; children: ReactNode }>) {
   return (
-    <Card className={cn("bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl", className)}>
+    <Card className={cn("bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl", className)}>
       <CardHeader className="pb-3">
         <CardTitle level={2} className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-primary">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -161,13 +180,19 @@ function withCitationLinks(answer: string, sources: AskSource[]): string {
   });
 }
 
-function CitationLink({ href, children, node: _node, ...rest }: ComponentProps<"a"> & { node?: unknown }) {
+function CitationLink({
+  href,
+  children,
+  idPrefix,
+  node: _node,
+  ...rest
+}: ComponentProps<"a"> & { node?: unknown; idPrefix: string }) {
   if (href?.startsWith("#ask-code-")) {
     const n = href.slice("#ask-code-".length);
     return n === "0" ? (
       <span className="font-semibold text-primary">{children}</span>
     ) : (
-      <a href={`#ask-source-${n}`} className="font-semibold text-primary no-underline hover:underline">
+      <a href={`#${idPrefix}-source-${n}`} className="font-semibold text-primary no-underline hover:underline">
         {children}
       </a>
     );
@@ -185,6 +210,12 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
   // is fetched on click.
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [viewingIssue, setViewingIssue] = useState<Issue | null>(null);
+  // This answer's sources' ids, apart from the other answers' in the conversation.
+  const idPrefix = `ask${useId().replace(/[^\w-]/g, "")}`;
+  const markdownLinks = useMemo(
+    () => ({ a: (props: ComponentProps<"a"> & { node?: unknown }) => <CitationLink {...props} idPrefix={idPrefix} /> }),
+    [idPrefix],
+  );
 
   async function openIssue(source: AskSource) {
     setOpeningId(source.id);
@@ -227,7 +258,7 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
       {/* Styled by hand: there's no typography plugin, and Tailwind's reset
           drops list bullets. */}
       <div className="smalltext text-foreground [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_li]:marker:text-primary [&_p]:leading-relaxed [&_strong]:font-semibold [&_strong]:text-primary [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-        <ReactMarkdown remarkPlugins={[remarkBreaks]} components={{ a: CitationLink }}>
+        <ReactMarkdown remarkPlugins={[remarkBreaks]} components={markdownLinks}>
           {withCitationLinks(result.answer, result.sources)}
         </ReactMarkdown>
       </div>
@@ -236,7 +267,7 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
           {/* The flex gap spaces the label and the count. */}
           <p className="flex items-center gap-2 smalltext !font-semibold uppercase tracking-wide text-muted-foreground">
             <span>Sources</span>
-            <span className="rounded-full bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
+            <span className="rounded-full bg-background dark:bg-surface-raised px-2 py-1 font-mono smalltext !font-semibold normal-case !leading-none text-foreground">
               {result.sources.length}
             </span>
           </p>
@@ -250,6 +281,7 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
                 n={i + 1}
                 onOpenIssue={openIssue}
                 opening={openingId === source.id}
+                idPrefix={idPrefix}
               />
             ))}
           </ul>
@@ -258,6 +290,52 @@ function AnswerBlock({ slug, result }: Readonly<{ slug: string; result: AskAnswe
       {viewingIssue && (
         <IssueDetailModal issue={viewingIssue} slug={slug} onClose={() => setViewingIssue(null)} />
       )}
+    </div>
+  );
+}
+
+// What a follow-up sends of an earlier turn: the answer's title and text,
+// and the tickets it listed (so "which of those…" knows which ones).
+function historyTurn(turn: Turn): AskTurn {
+  const { result } = turn;
+  const tickets = result.sources.filter((s) => s.type === "issue").map((s) => s.ref);
+  const answer = [
+    result.title,
+    result.answer || (result.found ? "" : "Nothing in the project covers that."),
+    tickets.length ? `Tickets: ${tickets.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return { question: turn.question, answer };
+}
+
+type Turn = { id: number; question: string; result: AskAnswer };
+
+// One question and its answer (or the loading steps while it's written).
+function TurnPanel({
+  slug,
+  question,
+  result,
+  className,
+  panelRef,
+}: Readonly<{
+  slug: string;
+  question: string;
+  result?: AskAnswer;
+  className?: string;
+  panelRef?: Ref<HTMLDivElement>;
+}>) {
+  return (
+    <div ref={panelRef} className="scroll-mt-24">
+      <AnswerPanel className={className}>
+        <div className="space-y-3">
+          <p className="smalltext whitespace-pre-wrap break-words text-muted-foreground">
+            <span className="sr-only">Your question: </span>
+            {question}
+          </p>
+          {result ? <AnswerBlock slug={slug} result={result} /> : <AskLoading />}
+        </div>
+      </AnswerPanel>
     </div>
   );
 }
@@ -271,9 +349,22 @@ export function AskProject({
   hero?: boolean;
 }>) {
   const [question, setQuestion] = useState("");
-  // The question stays in the box once answered (and after a failure), so it
-  // can be tweaked and asked again; the answer shows the one it's for.
-  const ask = useMutation({ mutationFn: (q: string) => askProject(slug, q) });
+  // The conversation: each question with its answer, oldest first. A new
+  // question is a follow-up: the earlier turns go with it as context, until
+  // "New conversation" clears them.
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const nextTurnId = useRef(0);
+  const ask = useMutation({
+    mutationFn: ({ q, history }: { q: string; history: AskTurn[] }) => askProject(slug, q, history),
+    onSuccess: (result, { q }) => {
+      nextTurnId.current += 1;
+      const id = nextTurnId.current;
+      setTurns((prev) => [...prev, { id, question: q, result }]);
+      // Answered: the box is ready for the next question. After a failure the
+      // question stays, so it can be asked again.
+      setQuestion("");
+    },
+  });
 
   // Only while it's answered.
   const locked = ask.isPending;
@@ -282,17 +373,36 @@ export function AskProject({
   const canAsk = !!slug && trimmed.length > 0 && trimmed.length <= MAX_QUESTION_LENGTH && !locked;
 
   function submit() {
-    if (canAsk) ask.mutate(trimmed);
+    if (canAsk) {
+      ask.mutate({ q: trimmed, history: turns.slice(-MAX_HISTORY_TURNS).map(historyTurn) });
+    }
   }
+
+  function newConversation() {
+    setTurns([]);
+    ask.reset();
+  }
+
+  // The question being answered comes into view (the box sits below the
+  // conversation, so it'd be under the earlier answers otherwise).
+  const pendingRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ask.isPending && turns.length > 0 && pendingRef.current) {
+      return smoothScrollTo(pendingRef.current, 96);
+    }
+  }, [ask.isPending, turns.length]);
+
+  const inConversation = turns.length > 0;
 
   const form = (
     <div className="space-y-3">
       {/* One box: a multiline question with the Ask button inside it,
-          below the text. The box carries the focus ring for both. */}
+          below the text. The box carries the focus ring for both. Input
+          colors (--secondary): cream in dark mode, white in light. */}
       {/* While it's answered it only stops being editable (readOnly below),
           it isn't dimmed. */}
       <form
-        className="rounded-lg bg-card text-card-foreground focus-within:ring-2 focus-within:ring-ring"
+        className="rounded-lg bg-secondary text-secondary-foreground focus-within:ring-2 focus-within:ring-ring"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -313,14 +423,18 @@ export function AskProject({
               submit();
             }
           }}
-          placeholder="e.g. What's left before the login with SSO is done?"
+          placeholder={
+            inConversation
+              ? "Ask a follow-up, e.g. Which of those are still in QA?"
+              : "e.g. What's left before the login with SSO is done?"
+          }
           maxLength={MAX_QUESTION_LENGTH}
           rows={3}
           aria-describedby="ask-project-keys"
-          className="min-h-[88px] resize-none smalltext border-0 bg-transparent text-card-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          className="min-h-[88px] resize-none smalltext border-0 bg-transparent text-secondary-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
         />
         <div className="flex items-center justify-between gap-3 px-3 pb-3">
-          <span id="ask-project-keys" className="smalltext text-card-foreground/60">
+          <span id="ask-project-keys" className="smalltext text-secondary-foreground/60">
             {locked ? (
               <span className="hidden sm:inline">Looking for the answer…</span>
             ) : (
@@ -330,10 +444,28 @@ export function AskProject({
               </>
             )}
           </span>
-          <Button type="submit" size="sm" disabled={!canAsk} className="shrink-0 smalltext">
-            <Sparkles className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-            {locked ? "Asking…" : "Ask"}
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* New conversation sets its own text color: outline only sets
+                the background, and the box's text-secondary-foreground is
+                dark, unreadable on dark mode's near-black button. */}
+            {inConversation && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={newConversation}
+                disabled={locked}
+                className="smalltext text-foreground"
+              >
+                <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                New conversation
+              </Button>
+            )}
+            <Button type="submit" size="sm" disabled={!canAsk} className="smalltext">
+              <Sparkles className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              {locked ? "Asking…" : "Ask"}
+            </Button>
+          </div>
         </div>
       </form>
 
@@ -346,29 +478,27 @@ export function AskProject({
     </div>
   );
 
-  // The answer in a panel of its own, from the moment it's asked (the loading
-  // steps hold its place, so the page doesn't jump).
-  const asked = ask.isPending || ask.isSuccess;
-  const answer = asked && (
-      <AnswerPanel className={hero ? "rounded-xl border-surface-line" : undefined}>
-        {ask.isSuccess ? (
-          <div className="space-y-3">
-            <p className="smalltext whitespace-pre-wrap break-words text-muted-foreground">
-              <span className="sr-only">Your question: </span>
-              {ask.variables}
-            </p>
-            <AnswerBlock slug={slug} result={ask.data} />
-          </div>
-        ) : (
-          <AskLoading />
-        )}
-      </AnswerPanel>
+  // Each answer in a panel of its own, oldest first, and the one being
+  // written at the end from the moment it's asked (the loading steps hold its
+  // place, so the page doesn't jump).
+  const panelClass = hero ? "rounded-xl border-surface-line" : undefined;
+  const conversation = (
+    <>
+      {turns.map((turn) => (
+        <TurnPanel key={turn.id} slug={slug} question={turn.question} result={turn.result} className={panelClass} />
+      ))}
+      {ask.isPending && (
+        <TurnPanel slug={slug} question={ask.variables.q} className={panelClass} panelRef={pendingRef} />
+      )}
+    </>
   );
+  const asked = inConversation || ask.isPending;
 
   // At least 70% of the screen's height (the ticket asks for 50vh at least),
   // so the next panel only peeks in below and people see there's more on the
   // page. Centered until asked; then at the top, so nothing moves when the
-  // answer comes in.
+  // answer comes in. Once asked, the box goes below the conversation, for the
+  // follow-ups.
   if (hero) {
     return (
       <section
@@ -387,15 +517,16 @@ export function AskProject({
             How it works, how it&apos;s built and what its current status is.
           </p>
         </div>
+        {conversation}
         {form}
-        {answer}
       </section>
     );
   }
 
   return (
     <div className="space-y-4">
-      <Card className="bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
+      {conversation}
+      <Card className="bg-surface-raised dark:bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
         <CardHeader className="pb-3">
           <CardTitle level={2} className="body font-semibold flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -404,7 +535,6 @@ export function AskProject({
         </CardHeader>
         <CardContent>{form}</CardContent>
       </Card>
-      {answer}
     </div>
   );
 }

@@ -11,7 +11,16 @@ import {
   citedNumbers,
   citedSources,
   citedTickets,
+  cleanHistory,
   highlightValues,
+  releaseNumbersIn,
+  withLastQuestion,
+  withLiveTickets,
+  narrowToCodes,
+  lastAnswerCodes,
+  buildScopePrompt,
+  ticketCodesIn,
+  MAX_HISTORY_TURNS,
   issueCodesIn,
   orderTickets,
   productionEstimate,
@@ -372,5 +381,137 @@ test.describe('ticket codes where numbers belong', () => {
   test('[SPA-578] in the answer becomes the listed ticket\'s number, or goes when it isn\'t listed', () => {
     expect(numberCitations('- **Status:** UAT [SPA-578]\n- **Cycle:** 24 [spa-578]', [], ['SPA-578'])).toBe('- **Status:** UAT [1]\n- **Cycle:** 24 [1]');
     expect(numberCitations('- **Status:** UAT [SPA-578]', [], [])).toBe('- **Status:** UAT');
+  });
+});
+
+test.describe('several tickets in one answer (release 2.0)', () => {
+  const row = (over: Partial<TicketRow>): TicketRow => ({
+    id: 'id', code: 'SPA-1', title: 'A ticket', status: 'Backlog', cycle: null, priority: null,
+    assignee: null, dueDate: null, kind: null, closed: false, updatedAt: '2026-11-01T00:00:00Z', ...over,
+  });
+  const release20 = { name: '2.0: Admin Dashboard', targetDate: '2026-12-04' };
+
+  test('release numbers a question names', () => {
+    expect(releaseNumbersIn('Which tickets are in release 2.0?')).toEqual(['2.0']);
+    expect(releaseNumbersIn('What about v2.1 and 2.0.1.')).toEqual(['2.1', '2.0.1']);
+    expect(releaseNumbersIn('What is in SPA-12?')).toEqual([]);
+  });
+
+  test('each ticket line says its release, or its milestone', () => {
+    expect(ticketLine(row({ milestone: release20 }))).toBe('SPA-1 · A ticket · Backlog · No cycle · Unassigned · Release 2.0');
+    expect(ticketLine(row({ milestone: { name: 'Polish', targetDate: null } }))).toContain('· milestone "Polish"');
+  });
+
+  test('tickets of the release the question names go first, finished ones too', () => {
+    const current = { number: 16, name: null, startsAt: null, endsAt: null, isActive: true };
+    const ordered = orderTickets(
+      [row({ id: 'cycle', cycle: current }), row({ id: 'in-2.0-done', closed: true, milestone: release20 }), row({ id: 'other' })],
+      'which tickets are in release 2.0?',
+    );
+    expect(ordered.map((r) => r.id)).toEqual(['in-2.0-done', 'cycle', 'other']);
+  });
+
+  test('the prompt asks for every matching ticket, not just one', () => {
+    expect(buildAskPrompt('Which tickets are in release 2.0?', [], 'SPA-1 · A')).toContain('include every ticket that meets it');
+  });
+
+  test('a code the answer names but left out of tickets still gets its card', () => {
+    const rows = [row({ id: 'a', code: 'SPA-1' }), row({ id: 'b', code: 'SPA-2' }), row({ id: 'c', code: 'SPA-3' })];
+    const cited = citedTickets({ found: true, title: 'SPA-3 — x', answer: '- **SPA-2** is in QA\n- UTF-8 is not a ticket', sources: [], tickets: ['SPA-1'] }, rows);
+    expect(cited.map((r) => r.code)).toEqual(['SPA-1', 'SPA-3', 'SPA-2']);
+  });
+});
+
+test.describe('follow-up questions', () => {
+  test('the conversation is cleaned: well-formed turns only, the last few, clipped', () => {
+    const turns = Array.from({ length: MAX_HISTORY_TURNS + 2 }, (_, i) => ({ question: `Q${i}`, answer: 'A'.repeat(5000) }));
+    const history = cleanHistory([{ question: 1 }, null, ...turns]);
+    expect(history).toHaveLength(MAX_HISTORY_TURNS);
+    expect(history.at(-1)!.question).toBe(`Q${MAX_HISTORY_TURNS + 1}`);
+    expect(history[0]!.answer.length).toBeLessThan(5000);
+    expect(cleanHistory('nope')).toEqual([]);
+  });
+
+  test('the earlier turns go in the prompt, with the follow-up rule', () => {
+    const prompt = buildAskPrompt('And which of those are in QA?', [], 'SPA-1 · A', null, [
+      { question: 'Which tickets are in release 2.0?', answer: 'Tickets: SPA-1, SPA-2' },
+    ]);
+    expect(prompt).toContain('Earlier in this conversation');
+    expect(prompt).toContain('Question: Which tickets are in release 2.0?\nAnswer: Tickets: SPA-1, SPA-2');
+    expect(prompt).toContain('may follow up on the earlier conversation');
+    expect(prompt.trimEnd().endsWith('Answer in English.')).toBe(true);
+    expect(buildAskPrompt('q', [], 'SPA-1 · A')).not.toContain('Earlier in this conversation');
+  });
+
+  test('a short follow-up keeps the kind of the question before', () => {
+    const history = [{ question: 'When will SPA-1 be in production?', answer: 'Dec 4' }];
+    expect(withLastQuestion('and SPA-2?', history)).toBe('When will SPA-1 be in production?\nand SPA-2?');
+    expect(buildAskPrompt('and SPA-2?', [], 'SPA-1 · A', null, history)).toContain('use the "production:" part');
+  });
+});
+
+test.describe('live ticket list over the search index (SPA-651 follow-ups)', () => {
+  const indexed = [
+    { type: 'issue' as const, ref: 'SPA-651', status: 'Development' },
+    { type: 'issue' as const, ref: 'SPA-756', status: 'Backlog' },
+    { type: 'issue' as const, ref: 'SPA-100', status: 'Done' },
+    { type: 'document' as const, ref: 'doc-1', status: null },
+  ];
+  const live = [
+    { code: 'SPA-651', status: 'QA' },
+    { code: 'spa-756', status: 'Backlog' },
+  ];
+
+  test('an indexed issue the live list has takes its live status', () => {
+    const out = withLiveTickets(indexed, live, false);
+    expect(out.map((s) => `${s.ref}:${s.status}`)).toEqual(['SPA-651:QA', 'SPA-756:Backlog', 'SPA-100:Done', 'doc-1:null']);
+  });
+
+  test('for status questions those issues leave the numbered information, the rest stays', () => {
+    const out = withLiveTickets(indexed, live, true);
+    expect(out.map((s) => s.ref)).toEqual(['SPA-100', 'doc-1']);
+  });
+
+  test('without a live list nothing changes', () => {
+    expect(withLiveTickets(indexed, [], true)).toEqual(indexed);
+  });
+});
+
+test.describe('follow-ups narrow down the last answer (SPA-651)', () => {
+  const history = [{ question: 'which tickets are in release 2.1', answer: 'In **Release 2.1**: **SPA\u2011651**, **SPA-644** and **SPA-759**.' }];
+
+  test('codes written with a non-breaking hyphen are read', () => {
+    expect(ticketCodesIn('SPA\u2011651, SPA\u2013644 and SPA-759')).toEqual(['SPA-651', 'SPA-644', 'SPA-759']);
+  });
+
+  test("the prompt limits \"those\" to the tickets the last answer named", () => {
+    const prompt = buildAskPrompt('and which of those tickets have QA status?', [], 'SPA-651 · QA', 'Spark-Portal', history);
+    expect(prompt).toContain('consider only the tickets the last answer named (SPA-651, SPA-644, SPA-759)');
+  });
+
+  test('a first question gets no such rule', () => {
+    expect(buildAskPrompt('which tickets are in QA?', [], 'SPA-651 · QA', 'Spark-Portal')).not.toContain('the last answer named');
+  });
+});
+
+test.describe('follow-ups about the last answer see only its tickets (SPA-651)', () => {
+  const tickets = [{ code: 'SPA-651' }, { code: 'SPA-759' }, { code: 'SPA-514' }];
+  const history = [{ question: 'which tickets are in release 2.1', answer: '**SPA\u2011651** and **SPA-759** are in Release 2.1.' }];
+
+  test('the last answer\'s tickets, whatever hyphen it wrote', () => {
+    expect(lastAnswerCodes(history)).toEqual(['SPA-651', 'SPA-759']);
+    expect(lastAnswerCodes([])).toEqual([]);
+  });
+
+  test('narrowing keeps only those tickets; none in the list keeps the whole list', () => {
+    expect(narrowToCodes(tickets, ['SPA-651', 'spa-759'])).toEqual([{ code: 'SPA-651' }, { code: 'SPA-759' }]);
+    expect(narrowToCodes(tickets, ['SPA-1'])).toBeNull();
+  });
+
+  test('the scope check asks about the meaning, with the question and those codes', () => {
+    const prompt = buildScopePrompt('and in QA?', history, ['SPA-651', 'SPA-759']);
+    expect(prompt).toContain('Their new question: and in QA?');
+    expect(prompt).toContain('named these tickets: SPA-651, SPA-759');
+    expect(prompt).toContain('any language');
   });
 });

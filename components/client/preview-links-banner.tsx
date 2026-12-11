@@ -63,7 +63,10 @@ function TestEnvironmentsSkeleton() {
 }
 
 // The editor's inputs: darker than the panel, so they stand out.
-const INPUT_CLASS = "smalltext bg-background border-border text-foreground placeholder:text-muted-foreground";
+// Label and URL inputs: white in light mode (as every input), the page's dark
+// background in dark mode, as before.
+const INPUT_CLASS =
+  "smalltext bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-border placeholder:text-muted-foreground";
 
 export function PreviewLinksBanner({ slug }: { readonly slug?: string }) {
   const { profile } = useUser();

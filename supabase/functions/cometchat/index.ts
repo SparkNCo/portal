@@ -51,6 +51,31 @@ async function portalUserForUid(uid: string): Promise<{ id: string; email: strin
   return byEmail ?? null;
 }
 
+// The portal user ids behind a group's member uids. A member can be in a
+// group under either id: the portal id when they were added with the
+// customer's people (createGroupWithPeople, createSupportGroup), or their
+// Auth id when they joined it themselves (openTopicGroup's joinGroup, a
+// ticket's Chat tab), since that's the id they log into CometChat with.
+// Matching only portal ids left out everyone who had joined under their Auth
+// id: no notification for the General, release, project and document chats
+// they had opened from "New Chat".
+async function portalIdsForUids(uids: string[]): Promise<string[]> {
+  if (uids.length === 0) return [];
+  const { data: byId } = await supabase.schema("portal").from("users").select("id").in("id", uids);
+  const found = new Set((byId ?? []).map((u: { id: string }) => u.id));
+  const rest = uids.filter((uid) => !found.has(uid));
+  const resolved = await Promise.all(
+    rest.map((uid) =>
+      portalUserForUid(uid).catch((err) => {
+        console.error("[cometchat] member lookup failed:", err);
+        return null;
+      }),
+    ),
+  );
+  resolved.forEach((user) => user && found.add(user.id));
+  return [...found];
+}
+
 // @mentions arrive in the text as "<@uid:UID>" (CometChat's mention format;
 // see components/chat/mentions.ts).
 const MENTION_TOKEN = /<@uid:([^>\s]+)>/g;
@@ -136,15 +161,29 @@ async function issueChatContext(issueId: string): Promise<ChatContext | null> {
     .eq("customer_id", customer.customer_id)
     .eq("role", "customer")
     .maybeSingle();
-  const { data: assignments } = customerUser?.id
-    ? await supabase.schema("portal").from("assignments").select("user_id").eq("customer_id", customerUser.id)
-    : { data: [] };
 
   return {
     title: data.issue.title ?? null,
     link: `/${encodeURIComponent(customer.clientName.toLowerCase())}/chat`,
-    memberIds: [customerUser?.id, ...(assignments ?? []).map((a: { user_id: string }) => a.user_id)].filter(Boolean),
+    memberIds: customerUser?.id ? await customerPeople(customerUser.id) : [],
   };
+}
+
+// A customer's people: the customer's own portal user and everyone assigned
+// to them — who createGroupWithPeople puts in a new chat.
+async function customerPeople(customerUserId: string): Promise<string[]> {
+  const { data: assignments } = await supabase.schema("portal")
+    .from("assignments").select("user_id").eq("customer_id", customerUserId);
+  return [customerUserId, ...(assignments ?? []).map((a: { user_id: string }) => a.user_id)].filter(Boolean);
+}
+
+// The customer a topic chat belongs to, from its guid (topicGuid in
+// components/chat/CometChat/chatTopics.ts): "general_<customer>",
+// "release_<customer>_2_0", … with the customer's portal id's "-" as "_".
+const TOPIC_GUID = /^(?:general|release|project|document)_([0-9a-f]{8}_[0-9a-f]{4}_[0-9a-f]{4}_[0-9a-f]{4}_[0-9a-f]{12})(?:_|$)/;
+function customerIdFromTopicGuid(groupId: string): string | null {
+  const match = TOPIC_GUID.exec(groupId ?? "");
+  return match ? match[1].replaceAll("_", "-") : null;
 }
 
 async function chatPageFor(metadata: { customerId?: string; projectSlug?: string } | undefined): Promise<string> {
@@ -194,10 +233,19 @@ async function notifyChatMessage(groupId: string, senderId: string, message: any
           return [];
         }),
       ]);
+      // CometChat's member list is who's in the chat now (it leaves out
+      // anyone who left it). When it can't be had, the customer's people
+      // stand in for it, so the chat's people still hear about it.
+      const customerId = group?.metadata?.customerId ?? customerIdFromTopicGuid(groupId);
+      let memberIds: string[] = (members ?? []).map((m: any) => m.uid);
+      if (memberIds.length === 0 && customerId) {
+        console.warn("[cometchat] no members from CometChat, using the customer's people:", groupId);
+        memberIds = await customerPeople(customerId);
+      }
       context = {
         title: group?.name ?? null,
-        link: await chatPageFor(group?.metadata),
-        memberIds: (members ?? []).map((m: any) => m.uid),
+        link: await chatPageFor(group?.metadata ?? (customerId ? { customerId } : undefined)),
+        memberIds,
       };
     }
 
@@ -205,10 +253,16 @@ async function notifyChatMessage(groupId: string, senderId: string, message: any
       (uid: string) => uid && !senderIds.has(uid) && uid !== AI_UID && UUID_RE.test(uid),
     );
     // Only portal users can get a notification row.
-    const { data: memberUsers } = memberUids.length
-      ? await supabase.schema("portal").from("users").select("id").in("id", memberUids)
-      : { data: [] };
-    const memberIds = (memberUsers ?? []).map((u: { id: string }) => u.id);
+    const memberIds = (await portalIdsForUids(memberUids)).filter((id) => !senderIds.has(id));
+    // Who a chat message reaches (admins come on top of these): a member
+    // missing here gets no notification.
+    console.log("[cometchat] chat recipients:", JSON.stringify({
+      groupId,
+      fromIssue: !!issueId,
+      memberUids: context.memberIds.length,
+      candidates: memberUids,
+      portalIds: memberIds,
+    }));
 
     const rawText = message?.text ?? message?.data?.text;
     const type = message?.type;
@@ -330,16 +384,12 @@ Deno.serve(async (req) => {
         });
       }
 
-      // 🔔 Flag the issue as updated. `sender` (CometChat UID) = portal.users.id,
-      // resolved to an email for markIssueUpdated.
+      // 🔔 Flag the issue as updated. `sender` (CometChat UID: their portal id
+      // or Auth id, see portalUserForUid) resolved to an email for
+      // markIssueUpdated.
       const issueId = decodeIssueIdFromGroupId(groupId);
       if (issueId) {
-        const { data: sendingUser } = await supabase
-          .schema("portal")
-          .from("users")
-          .select("email")
-          .eq("id", sender)
-          .maybeSingle();
+        const sendingUser = await portalUserForUid(sender).catch(() => null);
         if (sendingUser?.email) {
           await markIssueUpdated(issueId, sendingUser.email, "chat");
         }

@@ -37,3 +37,10 @@ verify_jwt = true
 [functions.email-assessment-link]
 enabled = true
 verify_jwt = true
+
+# MCP server (SPA-619): MCP clients send a portal user's session token,
+# got through OAuth (SPA-620). The function checks it itself: without one it
+# answers 401 saying where to sign in (docs/MCP_FLOWS.md).
+[functions.mcp]
+enabled = true
+verify_jwt = false

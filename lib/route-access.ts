@@ -2,7 +2,8 @@ import { developerPanelPath, routeSlugFor } from "@/lib/developer-routes";
 
 // Who may open which /{slug} route, and where to send them otherwise. Used
 // by the [slug] layout (app/[slug]/(portal)/layout.tsx). This only controls
-// what the app shows — the edge functions don't check the caller yet.
+// what the app shows — most edge functions don't check the caller yet (the
+// MCP server does, with supabase/functions/lib/authorize.ts, SPA-621).
 
 type Assignment = { clientName?: string | null; linear_slug?: string | null };
 type ProfileForAccess = {

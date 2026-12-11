@@ -4,10 +4,10 @@
 
 @layer base {
   :root {
-    /* Brand palette (buildwithspark.co) — single theme, no light/dark split.
-       ThemeProvider in app/layout.tsx forces the "dark" class site-wide, but
-       these values are defined only once on :root (no .dark overrides) so
-       the app renders identically regardless of that class.
+    /* Brand palette (buildwithspark.co). These :root values are the dark
+       look, the default (ThemeProvider in app/layout.tsx, defaultTheme
+       "dark"); there are no .dark overrides. Light mode overrides them in
+       html.light below (SPA-615).
        Hex sources: background #111111, foreground/secondary/card #f7f4f0,
        primary #f78035, donut #b5b5b5. */
     /* 6.7% = exactly #111111. */
@@ -73,6 +73,81 @@
     --chart-3: 197 60% 60%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
+
+    /* The charts' neutral parts (Recharts takes plain colors, not Tailwind
+       classes): the values they always had, and their light-mode versions
+       below. Series colors are fixed in each chart and don't change. */
+    --chart-tooltip-bg: oklch(0.13 0 0);
+    --chart-tooltip-border: oklch(0.22 0 0);
+    --chart-tooltip-label: oklch(0.95 0 0);
+    --chart-tooltip-text: oklch(0.85 0 0);
+    --chart-grid: oklch(0.22 0 0);
+    --chart-axis: oklch(0.6 0 0);
+    --chart-legend: oklch(0.75 0 0);
+    --chart-week-line: oklch(0.3 0 0);
+    --chart-month-line: oklch(0.4 0 0);
+
+    /* Native controls (date pickers, scrollbars) in the dark look. */
+    color-scheme: dark;
+  }
+
+  /* SPA-615 light mode: picked from the sidebar (components/theme-toggle.tsx);
+     next-themes puts the "light" class on <html>. The black and white of the
+     brand palette swap places (#111111 ↔ #f7f4f0) and the neutrals built on
+     them invert with them; every other color (primary orange, chart,
+     destructive/warning/success) stays as it is. Inputs keep a white
+     background (--secondary): Input, Textarea and SelectTrigger take it in
+     light mode whatever their own background (their `[.light_&]:` classes),
+     and so do menus (--popover). `html.light` outranks the `:root` defaults
+     above. */
+  html.light {
+    --background: 34 30% 95%;
+    --foreground: 0 0% 6.7%;
+
+    /* Inputs and the other light chips: white, dark text. */
+    --secondary: 0 0% 100%;
+    --secondary-foreground: 0 0% 6.7%;
+
+    --card: 0 0% 6.7%;
+    --card-foreground: 34 30% 95%;
+
+    /* Menus, dropdowns and popovers: white, like the inputs. */
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 6.7%;
+
+    --muted: 34 15% 88%;
+    /* ~6:1 on the cream background, as 65% is on the dark one. */
+    --muted-foreground: 0 0% 38%;
+    --accent: 34 15% 88%;
+    --accent-foreground: 0 0% 6.7%;
+    --border: 34 10% 82%;
+    --input: 34 10% 82%;
+    --ring: 0 0% 6.7%;
+
+    /* Depth: panels and the cards in them a little lighter than the page,
+       as in the dark look; hover a soft gray. */
+    --surface: 34 30% 97%;
+    --surface-raised: 0 0% 100%;
+    /* Hovered cards and rows: a soft neutral gray. */
+    --surface-hover: 0 0% 93%;
+    --surface-line: 0 0% 0% / 0.08;
+
+    --sidebar: 34 30% 95%;
+    --sidebar-border: 34 10% 82%;
+    --sidebar-foreground: 0 0% 6.7%;
+    --sidebar-accent: 34 20% 89%;
+
+    --chart-tooltip-bg: oklch(1 0 0);
+    --chart-tooltip-border: oklch(0.86 0 0);
+    --chart-tooltip-label: oklch(0.2 0 0);
+    --chart-tooltip-text: oklch(0.3 0 0);
+    --chart-grid: oklch(0.88 0 0);
+    --chart-axis: oklch(0.45 0 0);
+    --chart-legend: oklch(0.35 0 0);
+    --chart-week-line: oklch(0.86 0 0);
+    --chart-month-line: oklch(0.72 0 0);
+
+    color-scheme: light;
   }
 }
 
@@ -121,12 +196,9 @@
      card-based tokens instead of the usual text-foreground/text-muted-foreground
      utilities to stay legible.
 
-     This app has no in-app theme toggle (ThemeProvider forces "dark" site-wide
-     — see app/layout.tsx), so there's no .dark class to key off. These classes
-     default to the app's normal dark row look, and only switch to the cream
-     surface under an actual `prefers-color-scheme: light` media query — i.e.
-     a visitor whose OS/browser is set to light mode. Everyone else sees the
-     same row they always did. */
+     These classes are built on the --surface tokens, so they follow the
+     theme picked in the sidebar (dark default, light since SPA-615 — see
+     html.light above). The OS/browser color-scheme preference isn't followed. */
   /* `!` (important) on every declaration here, in both this default block and the
      light-preference override below — these classes are routinely combined with
      other components (e.g. a status Badge's own `variant="outline"`, which injects
@@ -138,7 +210,7 @@
   /* Ticket cards: one step lighter than the panel they sit on, with a faint
      edge (see --surface-* above) instead of a gray outline on the same color. */
   .light-card {
-    @apply !bg-surface-raised !text-foreground !border-surface-line hover:!bg-surface-hover hover:!border-white/10 transition-colors;
+    @apply !bg-surface-raised !text-foreground !border-surface-line hover:!bg-surface-hover hover:!border-foreground/10 transition-colors;
   }
   .light-card-text {
     @apply !text-foreground;

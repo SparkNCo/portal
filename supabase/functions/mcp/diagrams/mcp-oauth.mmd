@@ -1,0 +1,37 @@
+%% Connecting an MCP client (Claude…) with the user's portal login (SPA-620).
+sequenceDiagram
+    participant C as MCP client (Claude)
+    participant M as mcp function
+    participant A as Supabase Auth (OAuth 2.1 server)
+    participant B as User's browser
+    participant P as Portal: /oauth/consent
+
+    C->>M: POST /functions/v1/mcp (no token)
+    M-->>C: 401, WWW-Authenticate: resource_metadata=".../mcp/.well-known/oauth-protected-resource"
+    C->>M: GET .../.well-known/oauth-protected-resource
+    M-->>C: authorization_servers: [<project>/auth/v1]
+    C->>A: GET /.well-known/oauth-authorization-server/auth/v1
+    C->>A: POST /auth/v1/oauth/clients/register (dynamic registration)
+    A-->>C: client_id
+    C->>B: open /auth/v1/oauth/authorize (PKCE)
+    B->>A: authorize
+    A-->>B: redirect to <site>/oauth/consent?authorization_id=...
+    B->>P: consent page
+    alt signed out
+        P-->>B: portal login, then back to the consent page
+    end
+    P->>A: getAuthorizationDetails (app, user)
+    alt Approve
+        P->>A: approveAuthorization
+        A-->>B: redirect to the client with a code
+        B->>C: code
+        C->>A: POST /auth/v1/oauth/token (code + PKCE verifier)
+        A-->>C: access token + refresh token
+        C->>M: POST /functions/v1/mcp, Bearer access token
+        M-->>C: tools/list, whoami... as the user
+        C->>A: POST /auth/v1/oauth/token (refresh_token), when it expires
+        A-->>C: new access token, no sign-in
+    else Deny
+        P->>A: denyAuthorization
+        A-->>B: redirect to the client with error=access_denied (no code, no token)
+    end

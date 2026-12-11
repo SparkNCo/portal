@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { priorityColors } from "@/components/client/issues.types";
 import { fetchMilestones, fetchProjects, releaseLabel } from "@/lib/issues-api";
 import { InlineSelect } from "@/components/shared/inline-select";
+import { FIELD_LIGHT_CLASSES } from "@/components/ui/field-classes";
 import {
   acceptSuggestedFeature,
   declineSuggestedFeature,
@@ -32,8 +33,8 @@ const PRIORITY_OPTIONS: { value: "urgent" | "high" | "medium" | "low"; label: ke
 // chevron; hover just tints the text orange instead of filling a background.
 const PICKER_STYLE = {
   triggerClassName: "w-full min-w-0",
-  badgeClassName:
-    "w-full min-w-0 justify-start truncate smalltext px-2 py-1 hover:opacity-100 hover:text-primary",
+  // White like the other form fields in light mode.
+  badgeClassName: `w-full min-w-0 justify-start truncate smalltext px-2 py-1 hover:opacity-100 hover:text-primary ${FIELD_LIGHT_CLASSES} [.light_&]:hover:text-primary`,
   optionClassName: "font-normal text-foreground hover:text-primary",
 } as const;
 

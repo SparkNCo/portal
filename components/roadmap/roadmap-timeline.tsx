@@ -10,6 +10,7 @@ import type { CycleSelection } from "./ProjectRow";
 import { PriorityTasks } from "@/components/client/priority-tasks";
 import { useProjectCycles } from "@/hooks/use-project-cycles";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
+import { byMilestoneTargetDate } from "@/lib/releases";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { usePanelShowAll } from "@/hooks/use-user-layout";
 import type { FilterState, IssueViewMode } from "@/components/client/issues.types";
@@ -171,7 +172,7 @@ function sortByFixedOrder<T extends string>(items: T[], order: string[]): T[] {
 // Under the timeline: what each color means. The flex gap spaces each dot
 // and its label.
 const LEGEND: { label: string; dot: string }[] = [
-  { label: "Project has tickets", dot: "bg-neutral-500" },
+  { label: "Project has tickets", dot: "bg-card/90" },
   { label: "Completed", dot: "bg-success" },
   { label: "In Progress", dot: "bg-[#fb923c]/50" },
   { label: "Next", dot: "bg-[#2dd4bf]/50" },
@@ -309,9 +310,12 @@ export function RoadmapTimeline({
           ([projectName, milestones]) =>
             [
               projectName,
-              milestones.filter(
-                (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
-              ),
+              milestones
+                .filter(
+                  (m) => !!m.targetDate || (m.issues?.nodes ?? []).some((issue: any) => !!issue?.cycle?.id),
+                )
+                // Its rows top to bottom by target date (SPA-753).
+                .sort(byMilestoneTargetDate),
             ] as [string, Milestone[]],
         )
         // Soonest deadline first among projects that actually have milestones
@@ -383,7 +387,9 @@ export function RoadmapTimeline({
     [release, selection],
   );
   const panelRef = useRef<HTMLDivElement>(null);
-  const releaseKey = release?.number ?? null;
+  // Its milestones too: one project's picked from the card's list is a new
+  // pick of the same release, and scrolls down again.
+  const releaseKey = release ? `${release.number}|${release.milestoneIds.join(",")}` : null;
   useEffect(() => {
     if (!releaseKey) return;
     setOwnSelection(null);

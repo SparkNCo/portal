@@ -331,7 +331,7 @@ function CodeCoverageCard({
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="0-100"
-              className="h-8 bg-background text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="h-8 bg-background text-foreground [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
           <div className="flex gap-2">

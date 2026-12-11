@@ -3,6 +3,7 @@
 // portal.hours_logged (see the companion migration for the table shape).
 import { corsHeaders } from "../utils/headers.ts";
 import { INVALID_HOURS_MESSAGE, MAX_TICKETS_PER_ENTRY, isValidHours, normalizeTickets } from "./hoursRules.ts";
+import { handleAdminOverview } from "./adminOverview.ts";
 
 const supabaseUrl = () => Deno.env.get("PROJECT_URL")!;
 const serviceKey = () => Deno.env.get("SERVICE_SECRET_KEY")!;
@@ -36,6 +37,8 @@ Deno.serve(async (req) => {
 
     if (req.method === "POST") {
       res = await handleLogHours(req);
+    } else if (req.method === "GET" && new URL(req.url).searchParams.get("scope") === "all") {
+      res = await handleAdminOverview(req);
     } else if (req.method === "GET") {
       res = await handleGetHours(req);
     } else if (req.method === "PATCH") {

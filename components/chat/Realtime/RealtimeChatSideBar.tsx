@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Plus, MessageSquare, ChevronDown, ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { Plus, MessageSquare } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -70,50 +70,6 @@ function ChatItem({
   );
 }
 
-function ChatSection({
-  slug,
-  bucket,
-  selectedChat,
-  onSelectChat,
-}: Readonly<{ slug: string; bucket: Chat[]; selectedChat: Chat | null; onSelectChat: (chat: Chat) => void }>) {
-  const [collapsed, setCollapsed] = useState(false);
-
-  return (
-    <div>
-      <button
-        onClick={() => setCollapsed((c) => !c)}
-        className="w-full flex items-center gap-1.5 px-3 py-1.5 text-xs md:smalltext font-semibold text-muted-foreground bg-secondary/30 border-b hover:bg-secondary/50 transition-colors"
-      >
-        {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-        {slug || "Other"}
-      </button>
-      {!collapsed && bucket.map((chat) => (
-        <ChatItem
-          key={chat.id}
-          chat={chat}
-          isSelected={selectedChat?.id === chat.id}
-          onSelect={() => onSelectChat(chat)}
-        />
-      ))}
-    </div>
-  );
-}
-
-// Same bucketing rationale as CometChat/ChatSideBar.tsx's groupByProject:
-// prefer project_slug, fall back to resolving metadata.customerId to a name
-// so chats created with no project route in scope (e.g. from /admin/chats)
-// still land under the right customer instead of an "Other" catch-all.
-function groupByProject(chats: Chat[], customerNameById: Map<string, string>): Map<string, Chat[]> {
-  const map = new Map<string, Chat[]>();
-  for (const c of chats) {
-    const key = c.project_slug || (c.metadata?.customerId && customerNameById.get(c.metadata.customerId)) || "";
-    const bucket = map.get(key) ?? [];
-    bucket.push(c);
-    map.set(key, bucket);
-  }
-  return map;
-}
-
 export default function RealtimeChatSideBar({
   chats,
   selectedChat,
@@ -126,16 +82,10 @@ export default function RealtimeChatSideBar({
   unreadChatIds = NO_UNREAD,
 }: Props) {
   const hasNoChats = chats.length === 0;
-  const customerNameById = useMemo(
-    () => new Map(customerOptions.map((c) => [c.id, c.userName])),
-    [customerOptions],
-  );
   // "Unread" filter: only chats with messages the user hasn't seen.
   const [unreadOnly, setUnreadOnly] = useState(false);
   const unreadCount = chats.filter((c) => unreadChatIds.has(c.id)).length;
   const visibleChats = unreadOnly ? chats.filter((c) => unreadChatIds.has(c.id)) : chats;
-  const groupedBySlug = groupByProject(visibleChats, customerNameById);
-  const showGrouped = groupedBySlug.size > 1;
 
   return (
     <UnreadChatsProvider unreadChatIds={unreadChatIds}>
@@ -173,10 +123,6 @@ export default function RealtimeChatSideBar({
           </div>
         ) : visibleChats.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm md:smalltext text-muted-foreground">No unread chats.</p>
-        ) : showGrouped ? (
-          Array.from(groupedBySlug.entries()).map(([slug, bucket]) => (
-            <ChatSection key={slug} slug={slug} bucket={bucket} selectedChat={selectedChat} onSelectChat={onSelectChat} />
-          ))
         ) : (
           visibleChats.map((chat) => (
             <ChatItem key={chat.id} chat={chat} isSelected={selectedChat?.id === chat.id} onSelect={() => onSelectChat(chat)} />
