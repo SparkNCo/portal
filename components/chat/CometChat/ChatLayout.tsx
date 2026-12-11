@@ -28,6 +28,146 @@ export type DirectChatEntry = { uid: string; title: string };
 
 const OWN_PROVIDER = "cometchat";
 
+type CustomerOption = { id: string; userName: string };
+type InitiativeOption = { id: string; label: string };
+type DeveloperAssignment = { customer_id: string; clientName?: string | null; customer_email?: string | null };
+type Profile = ReturnType<typeof useUser>["profile"];
+
+// Admin-only: lets the unscoped inbox be filtered down to one customer at
+// a time (matched against each group's `customerId` metadata) rather than
+// needing to know an email or dig through every project's chats.
+function useCustomerOptions(isAdmin: boolean): CustomerOption[] {
+  const { data: allUsers } = useQuery({
+    queryKey: ["all-users-for-chat-filter"],
+    queryFn: async () => {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/users`, {
+        headers: API_JSON_HEADERS,
+      });
+      if (!res.ok) throw new Error("Failed to fetch users");
+      return res.json() as Promise<{ id: string; userName?: string; role: string }[]>;
+    },
+    enabled: isAdmin,
+  });
+  return useMemo(
+    () =>
+      (allUsers ?? [])
+        .filter((u) => u.role === "customer" && u.userName)
+        .map((u) => ({ id: u.id, userName: u.userName! }))
+        .sort((a, b) => a.userName.localeCompare(b.userName)),
+    [allUsers],
+  );
+}
+
+// Developer-only: which initiatives they're assigned to, for the "New
+// Chat" initiative picker (admins reuse the customer options instead,
+// since they can start a chat for any initiative).
+function useDeveloperAssignments(developerId: string | undefined, isDeveloper: boolean) {
+  const { data } = useQuery({
+    queryKey: ["developer-initiatives-for-chat", developerId],
+    queryFn: async () => {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?developer=${developerId}`,
+        { headers: API_JSON_HEADERS },
+      );
+      if (!res.ok) throw new Error("Failed to fetch assignments");
+      return res.json() as Promise<DeveloperAssignment[]>;
+    },
+    enabled: isDeveloper && !!developerId,
+  });
+  return data;
+}
+
+// One option per assigned customer, by name.
+function developerInitiativeOptions(assignments: DeveloperAssignment[] | undefined): InitiativeOption[] {
+  const byId = new Map<string, string>();
+  for (const a of assignments ?? []) {
+    if (a.customer_id && !byId.has(a.customer_id)) {
+      byId.set(a.customer_id, a.clientName ?? a.customer_email ?? a.customer_id);
+    }
+  }
+  return Array.from(byId.entries())
+    .map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// The customer whose chats are listed: the one an admin filtered to, the
+// developer's selected project, or none (customers/stakeholders only get
+// their own chats anyway).
+function groupCustomerFilterFor(
+  isAdmin: boolean,
+  isDeveloper: boolean,
+  selectedCustomerId: string,
+  selectedProjectCustomerId: string | null,
+): string | null {
+  if (isAdmin) return selectedCustomerId;
+  if (isDeveloper) return selectedProjectCustomerId;
+  return null;
+}
+
+// The groups in the sidebar: not removed by this user, and the filtered
+// customer's when there's a filter.
+function visibleGroupsOf(groups: Group[], hiddenIds: string[], customerFilter: string | null): Group[] {
+  const hidden = new Set(hiddenIds);
+  return groups.filter((g) => {
+    if (hidden.has(g.getGuid())) return false;
+    const groupCustomerId = (g.getMetadata() as { customerId?: string } | undefined)?.customerId;
+    return !customerFilter || groupCustomerId === customerFilter;
+  });
+}
+
+// New Chat's initiative, when it can't be changed: the developer's selected
+// project, or the customer an admin is viewing.
+function lockedInitiativeIdFor(opts: {
+  isDeveloper: boolean;
+  isAdmin: boolean;
+  customerSlug: string | null | undefined;
+  customerId: string | undefined;
+  selectedProjectCustomerId: string | null;
+}): string | undefined {
+  if (opts.isDeveloper) return opts.selectedProjectCustomerId ?? undefined;
+  if (opts.isAdmin && opts.customerSlug) return opts.customerId;
+  return undefined;
+}
+
+// The picked initiative uses another chat provider than this one.
+function usesOtherProvider(initiativeId: string | undefined, customerSystemsById: Map<string, string> | undefined) {
+  if (!initiativeId || !customerSystemsById) return false;
+  return (customerSystemsById.get(initiativeId) ?? "cometchat") !== OWN_PROVIDER;
+}
+
+// Makes (or finds) the chat New Chat asked for: a topic's chat, a ticket's
+// chat, or a plain support group. Null when it couldn't.
+async function makeChat(
+  request: { title: string; initiativeId?: string; issue?: ChatIssueOption; topic?: ChatTopic },
+  deps: {
+    profile: Profile;
+    projectSlug: string | undefined;
+    customerId: string | undefined;
+    initiativeOptions: InitiativeOption[];
+    openTopicChat: (topic: ChatTopic, initiativeId?: string) => Promise<Group | null>;
+    createSupportGroup: ReturnType<typeof useCometChat>["createSupportGroup"];
+  },
+): Promise<Group | null> {
+  const { title, initiativeId, issue, topic } = request;
+  if (topic) return deps.openTopicChat(topic, initiativeId);
+  if (issue) {
+    // A chat tied to a ticket must be the *same* chat that ticket's own
+    // Chat tab uses (IssueCometChat.tsx → getOrCreateIssueGroup) — that
+    // tab looks up one specific, deterministic group id derived from the
+    // issue id, not "any group whose metadata happens to mention this
+    // issue." Creating a separate ad-hoc group here (even if tagged with
+    // issueId in its metadata) would just be invisible from the ticket
+    // itself. The initiative picked in the modal resolves this issue's
+    // customer/slug the same way projectSlug otherwise would.
+    const issueSlug = initiativeId ? deps.initiativeOptions.find((o) => o.id === initiativeId)?.label : undefined;
+    return getOrCreateIssueGroup(issue.id, issue.title, deps.profile, issueSlug ?? deps.projectSlug).catch((err) => {
+      console.error("Create issue chat error:", err);
+      return null;
+    });
+  }
+  return deps.createSupportGroup(title, initiativeId ?? deps.customerId, deps.projectSlug);
+}
+
 export default function ChatLayout({
   initialTitle,
   fallbackProjectSlug,
@@ -82,27 +222,7 @@ export default function ChatLayout({
   const selectedCustomerId = controlledCustomerId ?? internalSelectedCustomerId;
   const setSelectedCustomerId = onControlledCustomerIdChange ?? setInternalSelectedCustomerId;
 
-  // Admin-only: lets the unscoped inbox be filtered down to one customer at
-  // a time (matched against each group's `customerId` metadata) rather than
-  // needing to know an email or dig through every project's chats.
-  const { data: allUsers } = useQuery({
-    queryKey: ["all-users-for-chat-filter"],
-    queryFn: async () => {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/users`, {
-        headers: API_JSON_HEADERS,
-      });
-      if (!res.ok) throw new Error("Failed to fetch users");
-      return res.json() as Promise<{ id: string; userName?: string; role: string }[]>;
-    },
-    enabled: isAdmin,
-  });
-
-  const customerOptions = useMemo(() => {
-    return (allUsers ?? [])
-      .filter((u) => u.role === "customer" && u.userName)
-      .map((u) => ({ id: u.id, userName: u.userName! }))
-      .sort((a, b) => a.userName.localeCompare(b.userName));
-  }, [allUsers]);
+  const customerOptions = useCustomerOptions(isAdmin);
 
   // There's no "All customers" option anymore — the filter always scopes to
   // one customer, so default to the first one alphabetically as soon as the
@@ -133,41 +253,13 @@ export default function ChatLayout({
         ?.customer_id ?? null)
     : null;
 
-  // Developer-only: which initiatives they're assigned to, for the "New
-  // Chat" initiative picker (admins reuse customerOptions above instead,
-  // since they can start a chat for any initiative).
-  const { data: developerAssignments } = useQuery({
-    queryKey: ["developer-initiatives-for-chat", profile?.id],
-    queryFn: async () => {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/assignments?developer=${profile!.id}`,
-        { headers: API_JSON_HEADERS },
-      );
-      if (!res.ok) throw new Error("Failed to fetch assignments");
-      return res.json() as Promise<
-        { customer_id: string; clientName?: string | null; customer_email?: string | null }[]
-      >;
-    },
-    enabled: isDeveloper && !!profile?.id,
-  });
+  const developerAssignments = useDeveloperAssignments(profile?.id, isDeveloper);
 
   // Only developers/admins get the "pick an initiative" step in New Chat —
   // customers/stakeholders each have exactly one implicit initiative already.
-  const initiativeOptions = useMemo(() => {
-    if (isAdmin) {
-      return customerOptions.map((c) => ({ id: c.id, label: c.userName }));
-    }
-    if (isDeveloper) {
-      const byId = new Map<string, string>();
-      for (const a of developerAssignments ?? []) {
-        if (a.customer_id && !byId.has(a.customer_id)) {
-          byId.set(a.customer_id, a.clientName ?? a.customer_email ?? a.customer_id);
-        }
-      }
-      return Array.from(byId.entries())
-        .map(([id, label]) => ({ id, label }))
-        .sort((a, b) => a.label.localeCompare(b.label));
-    }
+  const initiativeOptions = useMemo((): InitiativeOption[] => {
+    if (isAdmin) return customerOptions.map((c) => ({ id: c.id, label: c.userName }));
+    if (isDeveloper) return developerInitiativeOptions(developerAssignments);
     return [];
   }, [isAdmin, isDeveloper, customerOptions, developerAssignments]);
 
@@ -259,29 +351,15 @@ export default function ChatLayout({
     // system. Harmless/never true for developer/customer, whose initiative
     // is always locked/fixed to the same customer this layout already
     // resolved from.
-    if (initiativeId && customerSystemsById) {
-      const targetProvider = customerSystemsById.get(initiativeId) ?? "cometchat";
-      if (targetProvider !== OWN_PROVIDER) {
-        setShowCreateModal(false);
-        // That provider has no topics: a ticket goes as its ticket, the rest by title.
-        onCrossProviderCreate?.(title, initiativeId, issue);
-        return;
-      }
+    if (usesOtherProvider(initiativeId, customerSystemsById)) {
+      setShowCreateModal(false);
+      // That provider has no topics: a ticket goes as its ticket, the rest by title.
+      onCrossProviderCreate?.(title, initiativeId, issue);
+      return;
     }
 
     setCreating(true);
     try {
-      // A chat tied to a ticket must be the *same* chat that ticket's own
-      // Chat tab uses (IssueCometChat.tsx → getOrCreateIssueGroup) — that
-      // tab looks up one specific, deterministic group id derived from the
-      // issue id, not "any group whose metadata happens to mention this
-      // issue." Creating a separate ad-hoc group here (even if tagged with
-      // issueId in its metadata) would just be invisible from the ticket
-      // itself. The initiative picked in the modal resolves this issue's
-      // customer/slug the same way projectSlug otherwise would.
-      const issueSlug = initiativeId
-        ? initiativeOptions.find((o) => o.id === initiativeId)?.label
-        : undefined;
       if (topic?.type === "general" && !openExisting) {
         const existing = await findTopicGroup(topic, profile, topicPlace(initiativeId)).catch(() => null);
         if (existing) {
@@ -289,19 +367,10 @@ export default function ChatLayout({
           return;
         }
       }
-      let created;
-      if (topic) {
-        created = await openTopicChat(topic, initiativeId);
-      } else if (issue) {
-        created = await getOrCreateIssueGroup(issue.id, issue.title, profile, issueSlug ?? projectSlug).catch(
-            (err) => {
-              console.error("Create issue chat error:", err);
-              return null;
-            },
-          );
-      } else {
-        created = await createSupportGroup(title, initiativeId ?? customerId, projectSlug);
-      }
+      const created = await makeChat(
+        { title, initiativeId, issue, topic },
+        { profile, projectSlug, customerId, initiativeOptions, openTopicChat, createSupportGroup },
+      );
       if (created) {
         const list = await refreshGroups();
         setSelectedGroup(list.find((g) => g.getGuid() === created.getGuid()) ?? created);
@@ -334,19 +403,11 @@ export default function ChatLayout({
   // group whether they're in it or not, and chats must stay readable by
   // them, so theirs is only hidden (useHiddenChats).
   const canLeaveChats = true;
-  const groupCustomerFilter = isAdmin
-    ? selectedCustomerId
-    : isDeveloper
-      ? selectedProjectCustomerId
-      : null;
-  const hidden = new Set(hiddenChats.hidden);
-  const visibleGroups = groups.filter((g) => {
-    if (hidden.has(g.getGuid())) {
-      return false;
-    }
-    const groupCustomerId = (g.getMetadata() as { customerId?: string } | undefined)?.customerId;
-    return !groupCustomerFilter || groupCustomerId === groupCustomerFilter;
-  });
+  const visibleGroups = visibleGroupsOf(
+    groups,
+    hiddenChats.hidden,
+    groupCustomerFilterFor(isAdmin, isDeveloper, selectedCustomerId, selectedProjectCustomerId),
+  );
   const hasNoChats = visibleGroups.length === 0 && directChats.length === 0;
 
   const hasActiveChat = selectedGroup !== null || selectedDirect !== null;
@@ -366,6 +427,12 @@ export default function ChatLayout({
     }
   };
 
+  const handleCloseDirect = (e: DirectChatEntry) => {
+    const same = (d: DirectChatEntry | null) => d?.uid === e.uid && d?.title === e.title;
+    setDirectChats((prev) => prev.filter((d) => !same(d)));
+    if (same(selectedDirect)) setSelectedDirect(null);
+  };
+
   return (
     <div className="flex flex-row w-full h-full">
       {/* Sidebar: full-width on mobile when no chat active, fixed 288px on sm+ */}
@@ -381,7 +448,7 @@ export default function ChatLayout({
           onSelectGroup={(g) => { setSelectedGroup(g); setSelectedDirect(null); clearNewChatParam(); }}
           onSelectDirect={(e) => { setSelectedDirect(e); setSelectedGroup(null); clearNewChatParam(); }}
           onCloseGroup={handleLeaveGroup}
-          onCloseDirect={(e) => { setDirectChats((prev) => prev.filter((d) => d.uid !== e.uid || d.title !== e.title)); if (selectedDirect?.uid === e.uid && selectedDirect?.title === e.title) setSelectedDirect(null); }}
+          onCloseDirect={handleCloseDirect}
           isCustomer={isCustomer}
           canLeaveChats={canLeaveChats}
           onCreateChat={() => setShowCreateModal(true)}
@@ -437,9 +504,13 @@ export default function ChatLayout({
           documentsOwnerId={isAdmin || isDeveloper ? undefined : viewedCustomerId}
           viewerId={profile?.id}
           initiativeOptions={initiativeOptions}
-          lockedInitiativeId={
-            isDeveloper ? (selectedProjectCustomerId ?? undefined) : isAdmin && customerSlug ? customerId : undefined
-          }
+          lockedInitiativeId={lockedInitiativeIdFor({
+            isDeveloper,
+            isAdmin,
+            customerSlug,
+            customerId,
+            selectedProjectCustomerId,
+          })}
           fixedSlug={isCustomer || isStakeholder ? projectSlug : undefined}
         />
       )}

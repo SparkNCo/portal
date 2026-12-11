@@ -93,6 +93,162 @@ type Props = {
   readonly viewerId?: string;
 };
 
+// The line under "New Chat": what this flow starts a chat about.
+function subtitleFor(topics: boolean, fixedSlug: string | undefined, requireInitiative: boolean | undefined) {
+  if (topics) return "Start a chat about a ticket, a release, a project, a document or anything";
+  if (fixedSlug) return "Start a chat about one of your tickets";
+  if (requireInitiative) return "Start a chat with everyone on an initiative";
+  return "Group chat with your assigned developers";
+}
+
+function submitLabel(opensExisting: boolean, creating: boolean) {
+  if (opensExisting) return creating ? "Opening..." : "Open it";
+  return creating ? "Creating..." : "Create";
+}
+
+// requireInitiative flow has no Title field of its own — the picked
+// ticket's own title becomes the chat's title, so picking one is what
+// makes the form submittable there (not a separately typed title). A
+// customer (fixedSlug) has no initiative to pick in the first place, so
+// only the ticket itself gates submission for them. With topics, a topic.
+function canSubmitFor(opts: {
+  topics: boolean;
+  requireInitiative: boolean | undefined;
+  hasInitiative: boolean;
+  topic: ChatTopic | null;
+  issue: ChatIssueOption | null;
+  title: string;
+}) {
+  if (opts.topics) return opts.hasInitiative && !!opts.topic;
+  if (opts.requireInitiative) return opts.hasInitiative && !!opts.issue;
+  return !!opts.title.trim();
+}
+
+// The initiative: fixed (a developer's selected project), a dropdown
+// (admins), or a note when there's none to pick.
+function InitiativeField({
+  lockedInitiativeId,
+  initiativeOptions,
+  initiativeId,
+  onChange,
+}: {
+  readonly lockedInitiativeId?: string;
+  readonly initiativeOptions: InitiativeOption[];
+  readonly initiativeId: string;
+  readonly onChange: (id: string) => void;
+}) {
+  let field: React.ReactNode;
+  if (lockedInitiativeId) {
+    field = (
+      <div className="flex items-center rounded-lg bg-muted/40 px-3 py-2 smalltext text-foreground">
+        {initiativeOptions.find((o) => o.id === lockedInitiativeId)?.label ?? "Your selected project"}
+      </div>
+    );
+  } else if (initiativeOptions.length > 0) {
+    field = (
+      <Select value={initiativeId} onValueChange={onChange}>
+        <SelectTrigger className="smalltext bg-secondary border-0">
+          <SelectValue placeholder="Select an initiative..." />
+        </SelectTrigger>
+        <SelectContent>
+          {initiativeOptions.map((option) => (
+            <SelectItem key={option.id} value={option.id}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  } else {
+    field = (
+      <div className="rounded-lg bg-muted/40 p-3">
+        <p className="smalltext text-muted-foreground">No initiatives found — you need to be assigned to one first.</p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="flex items-center gap-1.5 smalltext font-medium text-foreground mb-1.5">
+        <FolderKanban className="h-3.5 w-3.5 text-primary" />
+        Initiative
+      </p>
+      {field}
+    </div>
+  );
+}
+
+// The ticket picker of the flow without topics: search by title or code.
+function IssuePicker({
+  selectedSlug,
+  issue,
+  issueOptions,
+  loading,
+  onSelect,
+}: {
+  readonly selectedSlug: string | undefined;
+  readonly issue: ChatIssueOption | null;
+  readonly issueOptions: ChatIssueOption[];
+  readonly loading: boolean;
+  readonly onSelect: (issue: ChatIssueOption) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  let buttonLabel = "Select an initiative first";
+  if (issue) buttonLabel = `${issue.code} — ${issue.title}`;
+  else if (selectedSlug) buttonLabel = "Search by title or code...";
+  return (
+    <div>
+      <p className="flex items-center gap-1.5 smalltext font-medium text-foreground mb-1.5">
+        <Ticket className="h-3.5 w-3.5 text-primary" />
+        Ticket
+      </p>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!selectedSlug}
+            className="w-full justify-between smalltext bg-secondary border-0 font-normal"
+          >
+            <span className={cn("truncate", !issue && "text-muted-foreground")}>{buttonLabel}</span>
+            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[28rem] p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search by title or ticket code…" />
+            <CommandList>
+              {loading ? (
+                <div className="flex items-center gap-2 px-3 py-3 smalltext text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Loading tickets…
+                </div>
+              ) : (
+                <CommandEmpty className="py-3 px-3 smalltext text-muted-foreground">No tickets found.</CommandEmpty>
+              )}
+              <CommandGroup>
+                {issueOptions.map((opt) => (
+                  <CommandItem
+                    key={opt.id}
+                    value={`${opt.code} ${opt.title}`}
+                    onSelect={() => {
+                      onSelect(opt);
+                      setOpen(false);
+                    }}
+                    className="smalltext py-2"
+                  >
+                    <span className="font-mono text-muted-foreground shrink-0 mr-2">{opt.code}</span>
+                    <span className="truncate">{opt.title}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
 export default function CreateChatModal({
   creating,
   initialTitle,
@@ -114,7 +270,6 @@ export default function CreateChatModal({
   const [title, setTitle] = useState(initialTitle ?? "");
   const [initiativeId, setInitiativeId] = useState(lockedInitiativeId ?? "");
   const [issue, setIssue] = useState<ChatIssueOption | null>(null);
-  const [issuePickerOpen, setIssuePickerOpen] = useState(false);
 
   // Every initiative option's `label` is already that customer's routing
   // slug (see ChatLayout.tsx — admin's customerOptions comes straight from
@@ -147,15 +302,14 @@ export default function CreateChatModal({
     onTopicEdited?.();
   }, [initiativeId]);
 
-  // requireInitiative flow has no Title field of its own — the picked
-  // ticket's own title becomes the chat's title, so picking one is what
-  // makes the form submittable there (not a separately typed title). A
-  // customer (fixedSlug) has no initiative to pick in the first place, so
-  // only the ticket itself gates submission for them.
-  let canSubmit = requireInitiative ? (!!fixedSlug || !!initiativeId) && !!issue : !!title.trim();
-  if (topics) {
-    canSubmit = (!!fixedSlug || !!initiativeId) && !!topic;
-  }
+  const canSubmit = canSubmitFor({
+    topics,
+    requireInitiative,
+    hasInitiative: !!fixedSlug || !!initiativeId,
+    topic,
+    issue,
+    title,
+  });
 
   const handleSubmit = (openExisting?: boolean) => {
     if (!canSubmit) return;
@@ -168,11 +322,6 @@ export default function CreateChatModal({
     const chatTitle = requireInitiative ? issue!.title.trim() : title.trim();
     onCreate(chatTitle, requireInitiative && !fixedSlug ? initiativeId : undefined, issue ?? undefined);
   };
-
-  function handleSelectIssue(selected: ChatIssueOption) {
-    setIssue(selected);
-    setIssuePickerOpen(false);
-  }
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -190,52 +339,19 @@ export default function CreateChatModal({
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <DialogTitle className="truncate text-primary">New Chat</DialogTitle>
-              <p className="smalltext text-muted-foreground">
-                {topics
-                  ? "Start a chat about a ticket, a release, a project, a document or anything"
-                  : fixedSlug
-                    ? "Start a chat about one of your tickets"
-                    : requireInitiative
-                    ? "Start a chat with everyone on an initiative"
-                    : "Group chat with your assigned developers"}
-              </p>
+              <p className="smalltext text-muted-foreground">{subtitleFor(topics, fixedSlug, requireInitiative)}</p>
             </div>
           </div>
         </DialogHeader>
 
         <div className="space-y-5 pt-4 mt-1 border-t border-border">
           {(requireInitiative || topics) && !fixedSlug && (
-            <div>
-              <p className="flex items-center gap-1.5 smalltext font-medium text-foreground mb-1.5">
-                <FolderKanban className="h-3.5 w-3.5 text-primary" />
-                Initiative
-              </p>
-              {lockedInitiativeId ? (
-                <div className="flex items-center rounded-lg bg-muted/40 px-3 py-2 smalltext text-foreground">
-                  {initiativeOptions.find((o) => o.id === lockedInitiativeId)?.label ??
-                    "Your selected project"}
-                </div>
-              ) : initiativeOptions.length > 0 ? (
-                <Select value={initiativeId} onValueChange={setInitiativeId}>
-                  <SelectTrigger className="smalltext bg-secondary border-0">
-                    <SelectValue placeholder="Select an initiative..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {initiativeOptions.map((option) => (
-                      <SelectItem key={option.id} value={option.id}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="rounded-lg bg-muted/40 p-3">
-                  <p className="smalltext text-muted-foreground">
-                    No initiatives found — you need to be assigned to one first.
-                  </p>
-                </div>
-              )}
-            </div>
+            <InitiativeField
+              lockedInitiativeId={lockedInitiativeId}
+              initiativeOptions={initiativeOptions}
+              initiativeId={initiativeId}
+              onChange={setInitiativeId}
+            />
           )}
 
           {topics && (
@@ -256,64 +372,13 @@ export default function CreateChatModal({
           )}
 
           {requireInitiative && !topics && (
-            <div>
-              <p className="flex items-center gap-1.5 smalltext font-medium text-foreground mb-1.5">
-                <Ticket className="h-3.5 w-3.5 text-primary" />
-                Ticket
-              </p>
-              <Popover open={issuePickerOpen} onOpenChange={setIssuePickerOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!selectedSlug}
-                    className="w-full justify-between smalltext bg-secondary border-0 font-normal"
-                  >
-                    <span className={cn("truncate", !issue && "text-muted-foreground")}>
-                      {issue
-                        ? `${issue.code} — ${issue.title}`
-                        : selectedSlug
-                          ? "Search by title or code..."
-                          : "Select an initiative first"}
-                    </span>
-                    <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[28rem] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search by title or ticket code…" />
-                    <CommandList>
-                      {issuesLoading && (
-                        <div className="flex items-center gap-2 px-3 py-3 smalltext text-muted-foreground">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Loading tickets…
-                        </div>
-                      )}
-                      {!issuesLoading && (
-                        <CommandEmpty className="py-3 px-3 smalltext text-muted-foreground">
-                          No tickets found.
-                        </CommandEmpty>
-                      )}
-                      <CommandGroup>
-                        {issueOptions.map((opt) => (
-                          <CommandItem
-                            key={opt.id}
-                            value={`${opt.code} ${opt.title}`}
-                            onSelect={() => handleSelectIssue(opt)}
-                            className="smalltext py-2"
-                          >
-                            <span className="font-mono text-muted-foreground shrink-0 mr-2">
-                              {opt.code}
-                            </span>
-                            <span className="truncate">{opt.title}</span>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            </div>
+            <IssuePicker
+              selectedSlug={selectedSlug}
+              issue={issue}
+              issueOptions={issueOptions}
+              loading={issuesLoading}
+              onSelect={setIssue}
+            />
           )}
 
           {!requireInitiative && !topics && (
@@ -353,25 +418,15 @@ export default function CreateChatModal({
             >
               Cancel
             </Button>
-            {existingGeneral ? (
-              <Button
-                size="sm"
-                className="smalltext"
-                onClick={() => handleSubmit(true)}
-                disabled={creating || !canSubmit}
-              >
-                {creating ? "Opening..." : "Open it"}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                className="smalltext"
-                onClick={() => handleSubmit()}
-                disabled={creating || !canSubmit}
-              >
-                {creating ? "Creating..." : "Create"}
-              </Button>
-            )}
+            {/* Create, or Open it once told the General chat's name is taken. */}
+            <Button
+              size="sm"
+              className="smalltext"
+              onClick={() => handleSubmit(existingGeneral ? true : undefined)}
+              disabled={creating || !canSubmit}
+            >
+              {submitLabel(!!existingGeneral, creating)}
+            </Button>
           </div>
         </div>
       </DialogContent>
