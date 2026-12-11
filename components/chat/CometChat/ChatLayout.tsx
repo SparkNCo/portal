@@ -351,29 +351,15 @@ export default function ChatLayout({
     // system. Harmless/never true for developer/customer, whose initiative
     // is always locked/fixed to the same customer this layout already
     // resolved from.
-    if (initiativeId && customerSystemsById) {
-      const targetProvider = customerSystemsById.get(initiativeId) ?? "cometchat";
-      if (targetProvider !== OWN_PROVIDER) {
-        setShowCreateModal(false);
-        // That provider has no topics: a ticket goes as its ticket, the rest by title.
-        onCrossProviderCreate?.(title, initiativeId, issue);
-        return;
-      }
+    if (usesOtherProvider(initiativeId, customerSystemsById)) {
+      setShowCreateModal(false);
+      // That provider has no topics: a ticket goes as its ticket, the rest by title.
+      onCrossProviderCreate?.(title, initiativeId, issue);
+      return;
     }
 
     setCreating(true);
     try {
-      // A chat tied to a ticket must be the *same* chat that ticket's own
-      // Chat tab uses (IssueCometChat.tsx → getOrCreateIssueGroup) — that
-      // tab looks up one specific, deterministic group id derived from the
-      // issue id, not "any group whose metadata happens to mention this
-      // issue." Creating a separate ad-hoc group here (even if tagged with
-      // issueId in its metadata) would just be invisible from the ticket
-      // itself. The initiative picked in the modal resolves this issue's
-      // customer/slug the same way projectSlug otherwise would.
-      const issueSlug = initiativeId
-        ? initiativeOptions.find((o) => o.id === initiativeId)?.label
-        : undefined;
       if (topic?.type === "general" && !openExisting) {
         const existing = await findTopicGroup(topic, profile, topicPlace(initiativeId)).catch(() => null);
         if (existing) {
@@ -381,19 +367,10 @@ export default function ChatLayout({
           return;
         }
       }
-      let created;
-      if (topic) {
-        created = await openTopicChat(topic, initiativeId);
-      } else if (issue) {
-        created = await getOrCreateIssueGroup(issue.id, issue.title, profile, issueSlug ?? projectSlug).catch(
-            (err) => {
-              console.error("Create issue chat error:", err);
-              return null;
-            },
-          );
-      } else {
-        created = await createSupportGroup(title, initiativeId ?? customerId, projectSlug);
-      }
+      const created = await makeChat(
+        { title, initiativeId, issue, topic },
+        { profile, projectSlug, customerId, initiativeOptions, openTopicChat, createSupportGroup },
+      );
       if (created) {
         const list = await refreshGroups();
         setSelectedGroup(list.find((g) => g.getGuid() === created.getGuid()) ?? created);
@@ -426,19 +403,11 @@ export default function ChatLayout({
   // group whether they're in it or not, and chats must stay readable by
   // them, so theirs is only hidden (useHiddenChats).
   const canLeaveChats = true;
-  const groupCustomerFilter = isAdmin
-    ? selectedCustomerId
-    : isDeveloper
-      ? selectedProjectCustomerId
-      : null;
-  const hidden = new Set(hiddenChats.hidden);
-  const visibleGroups = groups.filter((g) => {
-    if (hidden.has(g.getGuid())) {
-      return false;
-    }
-    const groupCustomerId = (g.getMetadata() as { customerId?: string } | undefined)?.customerId;
-    return !groupCustomerFilter || groupCustomerId === groupCustomerFilter;
-  });
+  const visibleGroups = visibleGroupsOf(
+    groups,
+    hiddenChats.hidden,
+    groupCustomerFilterFor(isAdmin, isDeveloper, selectedCustomerId, selectedProjectCustomerId),
+  );
   const hasNoChats = visibleGroups.length === 0 && directChats.length === 0;
 
   const hasActiveChat = selectedGroup !== null || selectedDirect !== null;
@@ -456,6 +425,12 @@ export default function ChatLayout({
     if (removed && selectedGroup?.getGuid() === g.getGuid()) {
       setSelectedGroup(null);
     }
+  };
+
+  const handleCloseDirect = (e: DirectChatEntry) => {
+    const same = (d: DirectChatEntry | null) => d?.uid === e.uid && d?.title === e.title;
+    setDirectChats((prev) => prev.filter((d) => !same(d)));
+    if (same(selectedDirect)) setSelectedDirect(null);
   };
 
   return (
@@ -529,9 +504,13 @@ export default function ChatLayout({
           documentsOwnerId={isAdmin || isDeveloper ? undefined : viewedCustomerId}
           viewerId={profile?.id}
           initiativeOptions={initiativeOptions}
-          lockedInitiativeId={
-            isDeveloper ? (selectedProjectCustomerId ?? undefined) : isAdmin && customerSlug ? customerId : undefined
-          }
+          lockedInitiativeId={lockedInitiativeIdFor({
+            isDeveloper,
+            isAdmin,
+            customerSlug,
+            customerId,
+            selectedProjectCustomerId,
+          })}
           fixedSlug={isCustomer || isStakeholder ? projectSlug : undefined}
         />
       )}
