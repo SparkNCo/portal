@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { Group } from "@cometchat/chat-sdk-javascript";
-import { Plus, MessageSquare, Bot, X, ChevronDown, ChevronRight, Clock } from "lucide-react";
+import { Plus, MessageSquare, Bot, X, Clock } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -79,15 +79,6 @@ type GroupItemProps = Readonly<{
   canLeave: boolean;
 }>;
 
-type GroupSectionProps = Readonly<{
-  slug: string;
-  bucket: Group[];
-  selectedGroup: Group | null;
-  onSelectGroup: (group: Group) => void;
-  onCloseGroup: (group: Group) => void;
-  canLeaveChats: boolean;
-}>;
-
 function GroupAvatar({ name }: Readonly<{ name: string }>) {
   const initials = name
     .split(" ")
@@ -138,62 +129,6 @@ function GroupItem({ group, isSelected, onSelect, onClose, canLeave }: GroupItem
   );
 }
 
-function GroupSection({ slug, bucket, selectedGroup, onSelectGroup, onCloseGroup, canLeaveChats }: GroupSectionProps) {
-  const [collapsed, setCollapsed] = useState(false);
-
-  return (
-    <div>
-      <button
-        onClick={() => setCollapsed((c) => !c)}
-        className="w-full flex items-center gap-1.5 px-3 py-1.5 text-xs md:smalltext font-semibold text-muted-foreground bg-secondary/30 border-b hover:bg-secondary/50 transition-colors"
-      >
-        {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-        {slug || "Other"}
-      </button>
-      {!collapsed && bucket.map((group) => (
-        <GroupItem
-          key={group.getGuid()}
-          group={group}
-          isSelected={selectedGroup?.getGuid() === group.getGuid()}
-          onSelect={() => onSelectGroup(group)}
-          onClose={() => onCloseGroup(group)}
-          canLeave={canLeaveChats}
-        />
-      ))}
-    </div>
-  );
-}
-
-// Buckets primarily by `projectSlug` metadata (lets a single customer's own
-// chats still split out by initiative when they have more than one). But a
-// group created from a flow with no project route in scope — e.g. any chat
-// started from /admin/chats, which has no customer slug to tag it with —
-// never gets a `projectSlug` at all, and used to fall into a catch-all
-// "Other" bucket even though its `customerId` metadata (the same field the
-// customer filter above matches on) makes perfectly clear which customer it
-// belongs to. Resolving that customerId to a name before giving up keeps
-// every chat under the customer it actually belongs to instead of a bucket
-// that shouldn't exist.
-function groupByProject(
-  groups: Group[],
-  customerNameById: Map<string, string>,
-): Map<string, Group[]> {
-  const map = new Map<string, Group[]>();
-  for (const g of groups) {
-    const metadata = g.getMetadata() as
-      | { customerId?: string; projectSlug?: string }
-      | undefined;
-    const key =
-      metadata?.projectSlug ||
-      (metadata?.customerId && customerNameById.get(metadata.customerId)) ||
-      "";
-    const bucket = map.get(key) ?? [];
-    bucket.push(g);
-    map.set(key, bucket);
-  }
-  return map;
-}
-
 export default function ChatSideBar({
   groups,
   lastActivityOf,
@@ -215,10 +150,6 @@ export default function ChatSideBar({
   mentionChatIds = NO_UNREAD,
 }: Props) {
   const hasNoChats = groups.length === 0 && directChats.length === 0;
-  const customerNameById = useMemo(
-    () => new Map(customerOptions.map((c) => [c.id, c.userName])),
-    [customerOptions],
-  );
   // "Unread" filter: only group chats with messages the user hasn't seen
   // (direct chats with the assistant have no unread tracking).
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -240,8 +171,6 @@ export default function ChatSideBar({
   const inactiveCount = groups.filter(isInactive).length;
   const activeGroups = showInactive ? groups : groups.filter((g) => !isInactive(g));
   const visibleGroups = unreadOnly ? activeGroups.filter((g) => unreadChatIds.has(g.getGuid())) : activeGroups;
-  const groupedBySlug = groupByProject(visibleGroups, customerNameById);
-  const showGrouped = groupedBySlug.size > 1;
 
   return (
     <UnreadChatsProvider unreadChatIds={unreadChatIds} mentionChatIds={mentionChatIds}>
@@ -297,28 +226,16 @@ export default function ChatSideBar({
                 No messages in the last {INACTIVE_AFTER_DAYS} days. &ldquo;Inactive&rdquo; shows the older chats.
               </p>
             )}
-            {showGrouped
-              ? Array.from(groupedBySlug.entries()).map(([slug, bucket]) => (
-                  <GroupSection
-                    key={slug}
-                    slug={slug}
-                    bucket={bucket}
-                    selectedGroup={selectedGroup}
-                    onSelectGroup={onSelectGroup}
-                    onCloseGroup={onCloseGroup}
-                    canLeaveChats={canLeaveChats}
-                  />
-                ))
-              : visibleGroups.map((group) => (
-                  <GroupItem
-                    key={group.getGuid()}
-                    group={group}
-                    isSelected={selectedGroup?.getGuid() === group.getGuid()}
-                    onSelect={() => onSelectGroup(group)}
-                    onClose={() => onCloseGroup(group)}
-                    canLeave={canLeaveChats}
-                  />
-                ))}
+            {visibleGroups.map((group) => (
+              <GroupItem
+                key={group.getGuid()}
+                group={group}
+                isSelected={selectedGroup?.getGuid() === group.getGuid()}
+                onSelect={() => onSelectGroup(group)}
+                onClose={() => onCloseGroup(group)}
+                canLeave={canLeaveChats}
+              />
+            ))}
 
             {!unreadOnly && directChats.map((entry) => {
               const isSelected = selectedDirect?.uid === entry.uid && selectedDirect?.title === entry.title;
