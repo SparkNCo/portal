@@ -45,6 +45,9 @@ ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_OUTPUT=standalone
+# MCP isn't offered in containerized deployments (docs/AI.md): this hides the
+# "Connected apps" panel (lib/mcp.ts). Fixed on purpose, not a build arg.
+ENV NEXT_PUBLIC_MCP_DISABLED=true
 
 RUN npm run build
 

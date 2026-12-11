@@ -1,5 +1,11 @@
+// /mcp → the `mcp` edge function. See lib/mcp-rewrites.js.
+const { mcpRewrites } = require("./lib/mcp-rewrites");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async rewrites() {
+    return mcpRewrites();
+  },
   // Lets the dev server's HMR websocket (and hydration) work when hit from
   // a LAN IP instead of localhost — e.g. testing on a phone on the same
   // WiFi. Without this, requests from that origin get rejected and the app

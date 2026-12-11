@@ -225,7 +225,7 @@ export function BugReportPanel({ slug }: { slug: string }) {
   // Asked first when it looks like a ticket that already exists.
   async function submitUnlessSimilar() {
     setCheckingSimilar(true);
-    const similar = await findSimilarTickets(slug, { key: "bug", title, text: [...steps, expected, actual].join("\n"), kind: "bug" });
+    const similar = await findSimilarTickets(slug, { key: "bug", title, text: [...steps, expected, actual].join("\n") });
     setCheckingSimilar(false);
     if (similar) {
       setSimilarTickets([similar]);
@@ -259,7 +259,6 @@ export function BugReportPanel({ slug }: { slug: string }) {
           detailsRevealed={detailsRevealed}
           onContinue={() => setDetailsRevealed(true)}
           slug={slug}
-          kind="bug"
           searchText={[...steps, expected, actual].join("\n")}
         />
 

@@ -9,6 +9,7 @@ import {
   MENU_ITEM_BASE_CLASSES,
   POPOVER_ANIMATION_CLASSES,
 } from "@/lib/utils"
+import { FIELD_LIGHT_CLASSES } from "./field-classes"
 
 const Select = SelectPrimitive.Root
 
@@ -24,6 +25,7 @@ const SelectTrigger = React.forwardRef<
     ref={ref}
     className={cn(
       "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+      FIELD_LIGHT_CLASSES,
       className
     )}
     {...props}

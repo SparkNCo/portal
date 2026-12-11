@@ -123,12 +123,13 @@ const MAX_SIMILAR = 3;
 // A few more than shown, to fill in for the deleted ones that get dropped.
 const SIMILAR_CANDIDATES = 6;
 
+// Bugs and features alike, whichever is being created (SPA-644): clients
+// often report a missing feature as a bug, or ask for a feature that should
+// already work. A `kind` in the query is ignored.
 export async function handleGetSimilarIssues(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const slug = url.searchParams.get("slug");
   const q = url.searchParams.get("q");
-  const kindParam = url.searchParams.get("kind");
-  const kind = kindParam === "bug" || kindParam === "feature" ? kindParam : undefined;
 
   if (!slug || !q?.trim()) return Response.json([]);
 
@@ -136,7 +137,7 @@ export async function handleGetSimilarIssues(req: Request): Promise<Response> {
   if (!linearSlug) return Response.json([]);
 
   try {
-    const matches = await queryTopIssueMatches(linearSlug, q.trim(), SIMILAR_CANDIDATES, kind);
+    const matches = await queryTopIssueMatches(linearSlug, q.trim(), SIMILAR_CANDIDATES);
     const similar = matches.filter((m) => m.score >= SIMILARITY_THRESHOLD);
     return Response.json(
       await withoutDeletedTickets({

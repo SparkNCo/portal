@@ -222,7 +222,7 @@ export default function LoginForm({
           </label>
           <Input
             id="email"
-            className="rounded border-2 border-transparent focus:border-primary focus:outline-none p-2 white-input bg-white text-background [-webkit-text-fill-color:hsl(var(--background))] shadow-none selection:bg-primary selection:text-background"
+            className="rounded border-2 border-transparent focus:border-primary focus:outline-none p-2 white-input bg-white text-secondary-foreground [-webkit-text-fill-color:hsl(var(--secondary-foreground))] shadow-none selection:bg-primary selection:text-primary-foreground"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -240,7 +240,7 @@ export default function LoginForm({
             <Input
               id="password"
               type={showPassword ? "text" : "password"}
-              className="rounded border-2 border-transparent focus:border-primary focus:outline-none p-2 pr-10 white-input bg-white text-background [-webkit-text-fill-color:hsl(var(--background))] shadow-none selection:bg-primary selection:text-background"
+              className="rounded border-2 border-transparent focus:border-primary focus:outline-none p-2 pr-10 white-input bg-white text-secondary-foreground [-webkit-text-fill-color:hsl(var(--secondary-foreground))] shadow-none selection:bg-primary selection:text-primary-foreground"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -249,7 +249,7 @@ export default function LoginForm({
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
-              className="absolute right-2.5 top-1/2 z-10 -translate-y-1/2 text-background/50 hover:text-background transition-colors"
+              className="absolute right-2.5 top-1/2 z-10 -translate-y-1/2 text-secondary-foreground/50 hover:text-secondary-foreground transition-colors"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>

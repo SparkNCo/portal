@@ -233,7 +233,7 @@ export function FeatureRequestPanel({
   // Asked first when it looks like a ticket that already exists.
   async function submitUnlessSimilar() {
     setCheckingSimilar(true);
-    const similar = await findSimilarTickets(slug, { key: "feature", title, text: [description, ...criteria].join("\n"), kind: "feature" });
+    const similar = await findSimilarTickets(slug, { key: "feature", title, text: [description, ...criteria].join("\n") });
     setCheckingSimilar(false);
     if (similar) {
       setSimilarTickets([similar]);
@@ -273,7 +273,6 @@ export function FeatureRequestPanel({
           detailsRevealed={detailsRevealed}
           onContinue={() => setDetailsRevealed(true)}
           slug={slug}
-          kind="feature"
           searchText={[description, ...criteria].join("\n")}
         />
 

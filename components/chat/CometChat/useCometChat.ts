@@ -320,5 +320,8 @@ export function useCometChat(customerId?: string | null) {
     createSupportGroup,
     leaveGroup,
     bumpGroup,
+    // When a chat last had a message (ms), else when it was made or changed:
+    // what the list's inactive filter goes by.
+    activityOf,
   };
 }

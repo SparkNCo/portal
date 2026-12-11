@@ -106,7 +106,7 @@ The sidebar lists two types of conversations, plus (admin-only) a customer filte
 
 Groups are displayed as rows with an avatar (initials), and group name.
 
-If groups span more than one `projectSlug` (stored in the group's metadata), they are **grouped into collapsible sections** by project slug — similar to how documents are grouped by project. If all groups belong to the same project, sections are hidden and groups are shown flat.
+Groups are always shown as one flat list, with no per-project or per-customer sections (there is no "Other" heading). Narrowing chats down to one customer is done with the workspace selection in the app sidebar.
 
 The active group is highlighted with an accent left border. When `canLeaveChats` is true, hovering a group row shows an ✕ button to leave that chat (see `leaveGroup` above — real membership removal, not a local-only hide).
 
@@ -123,6 +123,8 @@ There is no separate "last read" data. Every chat message already leaves each re
 - **Unread** = the user has an unread chat notification for that chat (`useUnreadChats`, kept live with a Postgres Changes subscription on the user's notifications).
 - **Reading** = the chat being open marks that notification read (`useMarkOpenChatRead`) — on opening it, and again if a message arrives while it's open. That also clears it from the bell; conversely, clearing it in the bell ("Mark all as read") clears the dot.
 - The same applies to a ticket's chat tab (`IssueRealtimeChat` / `IssueGroupChat`): reading the chat there marks it read.
+
+**Who gets it (CometChat):** the chat's members and every admin, minus the sender. A ticket's chat takes its members from our own data (the customer and everyone assigned to them); every other chat (General, release, project, document, support) from the group's CometChat members. A member can be in a group under their portal id (added with the customer's people) or their Supabase Auth id (joined it themselves: that's the id they log into CometChat with), so the webhook resolves each member uid to its portal user either way (`portalIdsForUids`). Matching portal ids only left out everyone who had joined under their Auth id. If CometChat returns no members (the lookup failed), the customer's people stand in for them: the customer from the group's `customerId` metadata, or from a topic chat's guid (`general_<customer>`, `release_<customer>_…`). Each message logs `[cometchat] chat recipients:` with the members found and the portal ids notified.
 
 It's an indicator, not a message count (there's one notification per chat, however many messages). Direct chats with the AI agent aren't tracked and are hidden while the Unread filter is on. The sender never gets a notification for their own message, so their own chat never shows as unread to them.
 
@@ -241,7 +243,7 @@ User lands on /{slug}/chat (old /dev/chat and /admin/chats links redirect here)
 | `app/dev/chat/page.tsx`, `app/admin/chats/page.tsx` | Redirect old links to `/{slug}/chat` (`components/chat/chat-route-redirect.tsx`) |
 | `lib/chat-links.ts` | `resolveChatRouteSlug` — which customer's `/{slug}/chat` a chat id belongs to (redirects and chat notifications) |
 | `components/chat/CometChat/ChatLayout.tsx` | Two-panel layout, customer scoping/filter, group selection state, auto-open modal logic |
-| `components/chat/CometChat/ChatSideBar.tsx` | Sidebar — group list (grouped by projectSlug), direct chats, admin customer filter |
+| `components/chat/CometChat/ChatSideBar.tsx` | Sidebar — group list (flat), direct chats, admin customer filter |
 | `components/chat/CometChat/useCometChat.ts` | Group fetching/pagination, group creation (`createSupportGroup`), `leaveGroup` |
 | `components/chat/CometChat/initCometChatUser.ts` | Shared CometChat SDK init + login/create-user logic (used here and by `IssueCometChat`) |
 | `components/chat/CometChat/CreateChatModal.tsx` | New chat modal with title input |

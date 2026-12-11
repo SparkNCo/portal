@@ -452,7 +452,7 @@ export function PriorityTasks({
                   onChange={(e) => setTitleFilter(e.target.value)}
                   // Darker than the panel (like every search box), edged in
                   // the cards' color.
-                  className="h-7 pl-8 bg-background border-surface-raised text-foreground smalltext shadow-none"
+                  className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
                 />
               </div>
             )}

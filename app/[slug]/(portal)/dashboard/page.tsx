@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { useParams } from "next/navigation";
 import { RequestProjectDialog } from "@/components/client/request-project-dialog";
-import { MarkAllSeenButton } from "@/components/client/mark-all-seen-button";
 import { useUser } from "context/UserContext";
 import { useCustomerSlug } from "context/CustomerSlugContext";
 import { API_HEADERS } from "@/lib/api-headers";
@@ -170,12 +169,7 @@ export default function ClientDashboard() {
         subtitle={`Welcome back, ${capitalize(profile?.firstName ?? profile?.userName ?? profile?.email ?? "User")}`}
         subtitleClassName="smalltext"
         // Top right of the page, above everything (the Ask panel included).
-        actions={
-          <>
-            <MarkAllSeenButton issues={allIssues} />
-            <RequestProjectDialog slug={slug} requestedBy={profile?.email} compact />
-          </>
-        }
+        actions={<RequestProjectDialog slug={slug} requestedBy={profile?.email} compact />}
       />
       <div className="p-4 md:p-6 space-y-6 ">
         {/* Global query (SPA-582): ask about this project's documents, tests

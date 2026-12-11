@@ -21,6 +21,7 @@ import {
   FolderKanban,
   Database,
   GripVertical,
+  BarChart3,
 } from "lucide-react";
 import {
   DndContext,
@@ -42,6 +43,9 @@ import { useSaveNavOrder, useUserLayout } from "@/hooks/use-user-layout";
 import { supabase } from "@/lib/supabase-client";
 import { useUser } from "context/UserContext";
 import { useSidebar } from "@/lib/sidebar-context";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { ConnectedAppsButton } from "@/components/connected-apps";
+import { showConnectedApps } from "@/lib/mcp";
 import { useSelectedProject } from "@/lib/selected-project-context";
 import { developerProjectNames, pickDeveloperProject, routeSlugFor } from "@/lib/developer-routes";
 import {
@@ -79,7 +83,10 @@ const developerNavItems = [
 // Absolute, unlike the other roles' items: admins reach these from inside a
 // customer's /{slug} pages too, where a relative href would resolve under
 // the slug.
-const adminNavItems = [{ href: "/admin/users", label: "Users", icon: Shield }];
+const adminNavItems = [
+  { href: "/admin/users", label: "Users", icon: Shield },
+  { href: "/admin/insights", label: "Insights", icon: BarChart3 },
+];
 
 // Customer pages an admin sees for the initiative picked in the dropdown
 // (Chat included — it's /{slug}/chat for every role).
@@ -121,7 +128,7 @@ function InitiativeSelect({
           className="h-auto w-full cursor-pointer gap-2.5 rounded-lg border-0 bg-sidebar-accent/60 px-2.5 py-2 text-left text-sidebar-foreground shadow-none ring-0 hover:bg-sidebar-accent focus:outline-none focus:ring-2 focus:ring-primary/40"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/10">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-foreground/10">
               <FolderKanban className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1 leading-tight">
@@ -587,6 +594,11 @@ export function Sidebar() {
             </p>
           </div>
         </div>
+
+        {/* SPA-622: customers and stakeholders, where MCP is offered. */}
+        {showConnectedApps(profile) && <ConnectedAppsButton />}
+
+        <ThemeToggle />
 
         <button
           onClick={handleLogout}

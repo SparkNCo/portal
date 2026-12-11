@@ -21,7 +21,6 @@ export function TitleContinueRow({
   detailsRevealed,
   onContinue,
   slug,
-  kind,
   searchText = "",
 }: {
   title: string;
@@ -29,9 +28,6 @@ export function TitleContinueRow({
   detailsRevealed: boolean;
   onContinue: () => void;
   slug?: string;
-  // Which panel this is — scopes the similar-issues hint to just bugs or just
-  // features. See SimilarIssuesHint's own `kind` prop.
-  kind: "bug" | "feature";
   // The rest of the form's text (description, steps…), searched with the title.
   searchText?: string;
 }) {
@@ -40,7 +36,7 @@ export function TitleContinueRow({
   const [searchingSimilar, setSearchingSimilar] = useState(false);
   return (
     <div className="space-y-2">
-      {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} kind={kind} onSearchingChange={setSearchingSimilar} />}
+      {slug && <SimilarIssuesHint slug={slug} query={plainSearchText(title, searchText)} onSearchingChange={setSearchingSimilar} />}
       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
         <div className="flex-1 space-y-1.5">
           <Label htmlFor={titleId} className="smalltext">Title</Label>
@@ -53,7 +49,7 @@ export function TitleContinueRow({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !detailsRevealed && title.trim()) onContinue();
               }}
-              className="bg-card border-0 pr-9 text-card-foreground placeholder:text-card-foreground/40"
+              className="bg-secondary border-0 pr-9 text-secondary-foreground placeholder:text-secondary-foreground/40"
               autoComplete="off"
             />
             {searchingSimilar && (
@@ -277,7 +273,7 @@ export function ListItemsField({
               value={item}
               onChange={(e) => update(i, e.target.value)}
               onKeyDown={(e) => handleKeyDown(e, i)}
-              className="bg-card border-0 text-card-foreground placeholder:text-card-foreground/40"
+              className="bg-secondary border-0 text-secondary-foreground placeholder:text-secondary-foreground/40"
             />
             {items.length > 1 && (
               <Button
