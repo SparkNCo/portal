@@ -92,6 +92,29 @@ export async function postCreateIssue(payload: CreateIssuePayload) {
   return res.json();
 }
 
+// Moves a ticket to another status (PATCH /issues), the same call as the
+// ticket modal's status picker. With a slug and actorEmail the backend also
+// marks the change and notifies the initiative. Rejects when it didn't move
+// (e.g. a Jira workflow with no step to that status), with the server's reason.
+export async function patchIssueState(payload: {
+  issueId: string;
+  stateName: string;
+  actorEmail?: string;
+  slug?: string;
+  issueCode?: string;
+  issueType?: string | null;
+}): Promise<void> {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues`, {
+    method: "PATCH",
+    headers: API_HEADERS,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error ?? `Failed to move ticket to "${payload.stateName}"`);
+  }
+}
+
 // One ticket by its id (Linear or `jira:…`), whatever its status — for
 // tickets a project's list doesn't include (it returns at most 100, so older
 // Done ones are often missing). Rejects when it's gone (e.g. purged).

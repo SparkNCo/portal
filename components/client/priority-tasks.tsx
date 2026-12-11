@@ -2,6 +2,22 @@
 
 import { IssueSkeletons } from "./issue-skeletons";
 import { useEffect, useRef, useState } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { patchIssueState } from "@/lib/issues-api";
+import { deriveIssueKind, getIssueCode } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AlertTriangle, ArrowRight, ArrowUpDown, Columns3, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
@@ -63,10 +79,14 @@ export { STATUS_ORDER } from "./issues.types";
 export { IssueDetailModal } from "./issue-detail-modal";
 
 // Groups tickets into board columns. With a status filter on, only the
-// filtered statuses get a column.
-function boardColumns(issues: Issue[], selectedStatuses: string[]) {
+// filtered statuses get a column. `moved`: tickets dragged to another column
+// whose new status the list doesn't show yet (ticket id → status).
+function boardColumns(issues: Issue[], selectedStatuses: string[], moved: Record<string, string> = {}) {
   const byStatus = new Map<string, Issue[]>();
-  issues.forEach((i) => {
+  issues.forEach((original) => {
+    const i = original.id in moved
+      ? ({ ...original, state: { ...original.state, name: moved[original.id] } } as Issue)
+      : original;
     const status = i.state?.name ?? "No status";
     if (BOARD_HIDDEN_STATUSES.has(status)) return;
     byStatus.set(status, [...(byStatus.get(status) ?? []), i]);
@@ -128,47 +148,182 @@ function CompactIssues({ loading, issues, ...item }: IssueItemProps & { readonly
   );
 }
 
+function BoardCard({ issue, ...item }: IssueItemProps & { readonly issue: Issue }) {
+  return (
+    <IssueCard
+      issue={issue}
+      onOpen={() => item.onOpen(issue)}
+      update={item.update(issue)}
+      lightCard={item.lightCard}
+      showProject={item.showProject}
+      statusAndCycleOnly
+    />
+  );
+}
+
+// A card that can be dragged to another column. No keyboard dragging: Enter
+// on the card opens it, and the modal's status picker moves it from there.
+function DraggableBoardCard({ issue, ...item }: IssueItemProps & { readonly issue: Issue }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: issue.id, data: { issue } });
+  return (
+    <div ref={setNodeRef} {...listeners} className={cn("touch-manipulation", isDragging && "opacity-40")}>
+      <BoardCard issue={issue} {...item} />
+    </div>
+  );
+}
+
+function BoardColumn({
+  status,
+  issues,
+  expanded,
+  draggable,
+  ...item
+}: IssueItemProps & {
+  readonly status: string;
+  readonly issues: Issue[];
+  readonly expanded: boolean;
+  readonly draggable: boolean;
+}) {
+  // "No status" isn't a status a ticket can be moved to.
+  const { setNodeRef, isOver, active } = useDroppable({ id: status, disabled: !draggable || status === "No status" });
+  const draggedFrom = (active?.data.current?.issue as Issue | undefined)?.state?.name;
+  const highlight = isOver && draggedFrom !== status;
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={`${status}, ${issues.length} ticket${issues.length === 1 ? "" : "s"}`}
+      className={cn(
+        "flex w-72 shrink-0 flex-col rounded-lg bg-muted/30 p-2 ring-inset transition-colors",
+        highlight && "bg-primary/10 ring-2 ring-primary/40",
+      )}
+    >
+      <header className="flex items-center justify-between px-1 pb-2">
+        <span
+          className={`smalltext rounded px-2 py-0.5 font-medium ${
+            statusColors[status as keyof typeof statusColors] ?? "bg-muted text-muted-foreground"
+          }`}
+        >
+          {status}
+        </span>
+        <span className="smalltext tabular-nums text-muted-foreground">{issues.length}</span>
+      </header>
+      <div className={`flex flex-col gap-2 custom-scrollbar ${expanded ? "" : SCROLL_LIMIT}`}>
+        {issues.length === 0 && <p className="smalltext text-muted-foreground italic px-1 py-3">No tickets</p>}
+        {issues.map((issue) =>
+          draggable ? (
+            <DraggableBoardCard key={issue.id} issue={issue} {...item} />
+          ) : (
+            <BoardCard key={issue.id} issue={issue} {...item} />
+          ),
+        )}
+      </div>
+    </section>
+  );
+}
+
+// Developers and admins drag cards between columns to change their status,
+// the same power as the modal's status picker; everyone else sees the board
+// read-only. The card shows in its new column right away; if the change
+// fails it goes back and a toast says why.
 function BoardView({
   issues,
   selectedStatuses,
   expanded,
+  slug,
   ...item
-}: IssueItemProps & { readonly issues: Issue[]; readonly selectedStatuses: string[]; readonly expanded: boolean }) {
-  return (
+}: IssueItemProps & {
+  readonly issues: Issue[];
+  readonly selectedStatuses: string[];
+  readonly expanded: boolean;
+  readonly slug?: string;
+}) {
+  const { profile } = useUser();
+  const queryClient = useQueryClient();
+  const canMove = profile?.role === "developer" || profile?.role === "admin";
+  const [moved, setMoved] = useState<Record<string, string>>({});
+  const [dragging, setDragging] = useState<Issue | null>(null);
+  // Mouse: a few pixels before it's a drag, so a click still opens the card.
+  // Touch: press and hold, so swiping still scrolls the board.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+  );
+
+  // Once the refetched list shows a ticket's new status, stop overriding it.
+  useEffect(() => {
+    setMoved((prev) => {
+      const pending = Object.entries(prev).filter(([id, status]) => issues.find((i) => i.id === id)?.state?.name !== status);
+      return pending.length === Object.keys(prev).length ? prev : Object.fromEntries(pending);
+    });
+  }, [issues]);
+
+  const columns = boardColumns(issues, selectedStatuses, moved);
+
+  const onDragStart = ({ active }: DragStartEvent) => setDragging((active.data.current?.issue as Issue) ?? null);
+
+  const onDragEnd = async ({ active, over }: DragEndEvent) => {
+    setDragging(null);
+    const issue = active.data.current?.issue as Issue | undefined;
+    const target = over?.id as string | undefined;
+    if (!issue || !target || target === issue.state?.name) return;
+    const previous = moved[issue.id];
+    setMoved((m) => ({ ...m, [issue.id]: target }));
+    try {
+      await patchIssueState({
+        issueId: issue.id,
+        stateName: target,
+        actorEmail: profile?.email,
+        // Pages across customers (developer dashboard) tag each ticket with its own.
+        slug: slug ?? (issue as any)._project,
+        issueCode: getIssueCode(issue.branchName),
+        issueType: deriveIssueKind(issue.labels?.nodes),
+      });
+      // Same lists the modal refreshes after a status change.
+      queryClient.invalidateQueries({
+        predicate: (query) =>
+          ["linear-issues", "linear-issues-developer", "roadmap"].includes(query.queryKey[0] as string),
+      });
+    } catch (err) {
+      setMoved((m) => {
+        const { [issue.id]: _, ...rest } = m;
+        return previous ? { ...rest, [issue.id]: previous } : rest;
+      });
+      toast.error(err instanceof Error ? err.message : `Failed to move ticket to "${target}".`);
+    }
+  };
+
+  const board = (
     <div className="flex gap-3 overflow-x-auto pt-3 pb-2 custom-scrollbar">
-      {boardColumns(issues, selectedStatuses).map(({ status, issues: columnIssues }) => (
-        <section
+      {columns.map(({ status, issues: columnIssues }) => (
+        <BoardColumn
           key={status}
-          aria-label={`${status}, ${columnIssues.length} ticket${columnIssues.length === 1 ? "" : "s"}`}
-          className="flex w-72 shrink-0 flex-col rounded-lg bg-muted/30 p-2"
-        >
-          <header className="flex items-center justify-between px-1 pb-2">
-            <span
-              className={`smalltext rounded px-2 py-0.5 font-medium ${
-                statusColors[status as keyof typeof statusColors] ?? "bg-muted text-muted-foreground"
-              }`}
-            >
-              {status}
-            </span>
-            <span className="smalltext tabular-nums text-muted-foreground">{columnIssues.length}</span>
-          </header>
-          <div className={`flex flex-col gap-2 custom-scrollbar ${expanded ? "" : SCROLL_LIMIT}`}>
-            {columnIssues.length === 0 && <p className="smalltext text-muted-foreground italic px-1 py-3">No tickets</p>}
-            {columnIssues.map((issue) => (
-              <IssueCard
-                key={issue.id}
-                issue={issue}
-                onOpen={() => item.onOpen(issue)}
-                update={item.update(issue)}
-                lightCard={item.lightCard}
-                showProject={item.showProject}
-                statusAndCycleOnly
-              />
-            ))}
-          </div>
-        </section>
+          status={status}
+          issues={columnIssues}
+          expanded={expanded}
+          draggable={canMove}
+          {...item}
+        />
       ))}
     </div>
+  );
+
+  if (!canMove) return board;
+  return (
+    <DndContext
+      sensors={sensors}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragCancel={() => setDragging(null)}
+    >
+      {board}
+      <DragOverlay>
+        {dragging && (
+          <div className="w-[17rem] rotate-2 cursor-grabbing shadow-lg">
+            <BoardCard issue={dragging} {...item} />
+          </div>
+        )}
+      </DragOverlay>
+    </DndContext>
   );
 }
 
@@ -242,6 +397,7 @@ function IssueViews({
   selectedStatuses,
   expanded,
   scrollRef,
+  slug,
   ...item
 }: IssueItemProps & {
   readonly loading: boolean;
@@ -251,6 +407,7 @@ function IssueViews({
   readonly selectedStatuses: string[];
   readonly expanded: boolean;
   readonly scrollRef: React.RefObject<HTMLDivElement>;
+  readonly slug?: string;
 }) {
   if (loading) {
     return <IssueSkeletons view={viewMode} />;
@@ -259,7 +416,7 @@ function IssueViews({
     return emptyState ?? <p className="smalltext text-muted-foreground italic p-2">No issues match the current filters.</p>;
   }
   if (viewMode === "board") {
-    return <BoardView issues={issues} selectedStatuses={selectedStatuses} expanded={expanded} {...item} />;
+    return <BoardView issues={issues} selectedStatuses={selectedStatuses} expanded={expanded} slug={slug} {...item} />;
   }
   // "View all" on a row shows every ticket at once, in several lines.
   if (viewMode === "row") {
@@ -543,6 +700,7 @@ export function PriorityTasks({
           selectedStatuses={selectedStatuses}
           expanded={expanded}
           scrollRef={scrollRef}
+          slug={slug}
           {...itemProps}
         />
         {footer}
