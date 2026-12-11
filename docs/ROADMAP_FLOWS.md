@@ -21,7 +21,7 @@ The status colors the whole card (background and border); its text is gray and i
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
-| Past | Yes (or no tickets) | Released, plain card (left of the start) |
+| Past | Yes (or no tickets) | Released, green card (left of the start); can't be picked, no tooltip (SPA-757) |
 | Past | No | Past due, red card (left of the start) |
 | The next upcoming one | Yes | Ready to deploy, green card |
 | The next upcoming one | No (or no tickets) | In progress, yellow card |

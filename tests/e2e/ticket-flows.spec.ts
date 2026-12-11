@@ -817,9 +817,9 @@ test('release cards: in date order with their status, past ones hidden, and one 
   // Renaming releases isn't the client's: no warning.
   await expect(region.getByText(/has no number/)).toHaveCount(0);
 
-  await region.getByRole('button', { name: 'Show past releases (1)' }).click();
-  await expect(cards).toHaveCount(5);
-  await expect(cards.nth(0)).toContainText(/1\.8\s*Released/);
+  // Released ones show, but can't be picked: not a button (SPA-757).
+  await expect(region.getByText('Released', { exact: true })).toBeVisible();
+  await expect(cards.filter({ hasText: '1.8' })).toHaveCount(0);
 
   // Both projects' milestones, in one list.
   await cards.filter({ hasText: '2.1' }).click();
