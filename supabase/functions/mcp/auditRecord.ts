@@ -2,6 +2,14 @@
 // themselves, only a hash of them, and the outcome read from the answer. No
 // imports, so it's unit-tested from Node (tests/unit/mcp-audit.spec.ts).
 
+// Keys by UTF-16 code units, the same on every machine. Not localeCompare:
+// its order depends on the locale, and a different order is a different hash.
+function byCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 // The same arguments in any key order give the same text, so the same call
 // always gives the same hash.
 export function canonicalJson(value: unknown): string {
@@ -9,8 +17,9 @@ export function canonicalJson(value: unknown): string {
   if (value && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+      .sort(([a], [b]) => byCodeUnits(a, b));
+    const members = entries.map(([k, v]) => JSON.stringify(k) + ":" + canonicalJson(v));
+    return `{${members.join(",")}}`;
   }
   return JSON.stringify(value ?? null);
 }
@@ -55,7 +64,7 @@ export function outcomeOf(answer: unknown): string {
 export function oauthClientId(token: string): string | null {
   try {
     const payload = token.split(".")[1] ?? "";
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
+    const json = atob(payload.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
     const claim = (JSON.parse(json) as { client_id?: unknown }).client_id;
     return typeof claim === "string" && claim ? claim : null;
   } catch {

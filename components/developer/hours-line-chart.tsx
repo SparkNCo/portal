@@ -19,7 +19,8 @@ import {
 } from "recharts";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
-import { CalendarRange, Ticket, X } from "lucide-react";
+import { CalendarRange, Pencil, Ticket, X } from "lucide-react";
+import { Button } from "@/components/components/ui/button";
 import { entryTickets, type HoursLogEntry, type LoggedTicket } from "@/lib/hours-api";
 
 export const LINE_COLOR = "oklch(0.75 0.16 55)";
@@ -356,7 +357,7 @@ export function DayDetails({
   ticketLabel,
   onClose,
   entryCaption,
-  entryAction,
+  onEditEntry,
 }: Readonly<{
   day: DayPoint;
   projectDotColor: (projectName: string) => string;
@@ -364,8 +365,9 @@ export function DayDetails({
   onClose: () => void;
   // Shown after the project (e.g. who logged it, in Admin → Insights).
   entryCaption?: (entry: HoursLogEntry) => ReactNode;
-  // A control at the end of the row (e.g. the developer's own Edit).
-  entryAction?: (entry: HoursLogEntry) => ReactNode;
+  // With it, an Edit button at the end of each row (the developer's own
+  // hours); without it, the rows are read-only.
+  onEditEntry?: (entry: HoursLogEntry) => void;
 }>) {
   return (
     <section
@@ -429,7 +431,18 @@ export function DayDetails({
                   </div>
                 )}
               </div>
-              {entryAction?.(entry)}
+              {onEditEntry && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-muted hover:text-primary"
+                  onClick={() => onEditEntry(entry)}
+                  aria-label={`Edit the ${entry.hours}h entry for ${entry.project_name}`}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+              )}
             </li>
           ))}
         </ul>

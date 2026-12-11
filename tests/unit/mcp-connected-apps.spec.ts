@@ -45,7 +45,7 @@ test.describe('Connected apps panel', () => {
 
   test('the Dockerfile turns it off', () => {
     const dockerfile = readFileSync(join(__dirname, '../../Dockerfile'), 'utf8');
-    expect(dockerfile).toMatch(/^\s*NEXT_PUBLIC_MCP_DISABLED=true\b/m);
+    expect(dockerfile).toMatch(/^\s*(ENV\s+)?NEXT_PUBLIC_MCP_DISABLED=true\b/m);
   });
 
   test("the connector URL is the portal's own /mcp", () => {
@@ -55,7 +55,7 @@ test.describe('Connected apps panel', () => {
 
   test('the portal forwards /mcp and its metadata to the MCP function', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { mcpRewrites } = require('../../next.config.js');
+    const { mcpRewrites } = require('../../lib/mcp-rewrites.js');
     const fn = 'https://abc.supabase.co/functions/v1/mcp';
     expect(mcpRewrites('https://abc.supabase.co/')).toEqual([
       { source: '/mcp', destination: fn },

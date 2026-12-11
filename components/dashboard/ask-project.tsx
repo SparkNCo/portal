@@ -119,25 +119,33 @@ function SourceItem({
       <span className="smalltext line-clamp-2 font-medium text-foreground">{source.title}</span>
     </>
   );
+  // A ticket opens in the modal; a source with a page links to it; the rest
+  // are just shown.
+  let content: ReactNode;
+  if (source.type === "issue") {
+    content = (
+      <button
+        type="button"
+        onClick={() => onOpenIssue(source)}
+        disabled={opening}
+        aria-busy={opening || undefined}
+        className={`${box} w-full text-left hover:border-primary/40 hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70`}
+      >
+        {label}
+      </button>
+    );
+  } else if (href) {
+    content = (
+      <Link href={href} className={`${box} hover:border-primary/40 hover:bg-surface-hover`}>
+        {label}
+      </Link>
+    );
+  } else {
+    content = <span className={box}>{label}</span>;
+  }
   return (
     <li id={`${idPrefix}-source-${n}`} className="min-w-0 scroll-mt-24 rounded-md target:ring-1 target:ring-primary/60">
-      {source.type === "issue" ? (
-        <button
-          type="button"
-          onClick={() => onOpenIssue(source)}
-          disabled={opening}
-          aria-busy={opening || undefined}
-          className={`${box} w-full text-left hover:border-primary/40 hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70`}
-        >
-          {label}
-        </button>
-      ) : href ? (
-        <Link href={href} className={`${box} hover:border-primary/40 hover:bg-surface-hover`}>
-          {label}
-        </Link>
-      ) : (
-        <span className={box}>{label}</span>
-      )}
+      {content}
     </li>
   );
 }

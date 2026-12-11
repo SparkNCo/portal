@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, CalendarRange, History, Pencil, X } from "lucide-react";
+import { Calendar, CalendarRange, History, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -502,22 +502,7 @@ export function MyHoursModal({
                     projectDotColor={projectDotColor}
                     ticketLabel={ticketLabel}
                     onClose={() => setSelectedDay(null)}
-                    entryAction={
-                      readOnly
-                        ? undefined
-                        : (entry) => (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-muted hover:text-primary"
-                              onClick={() => setEditingEntry(entry)}
-                              aria-label={`Edit the ${entry.hours}h entry for ${entry.project_name}`}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                          )
-                    }
+                    onEditEntry={readOnly ? undefined : setEditingEntry}
                   />
                 )}
               </>

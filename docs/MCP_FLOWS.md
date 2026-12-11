@@ -14,7 +14,7 @@ Another edge function, next to `users`, `issues` and the rest: same deploy, same
 
 ### The connector URL
 
-Clients connect to the **portal's own `/mcp`**: `https://app.buildwithspark.co/mcp`. MCP is only for the hosted portal, so there is one MCP host for every client; containerized deployments don't offer it (`NEXT_PUBLIC_MCP_DISABLED`, below). `next.config.js` (`mcpRewrites`) forwards to the `mcp` edge function of the portal's Supabase (`NEXT_PUBLIC_SUPABASE_URL`: the local stack under `npm run dev`, the cloud on Vercel):
+Clients connect to the **portal's own `/mcp`**: `https://app.buildwithspark.co/mcp`. MCP is only for the hosted portal, so there is one MCP host for every client; containerized deployments don't offer it (`NEXT_PUBLIC_MCP_DISABLED`, below). `next.config.js` (`mcpRewrites`, from `lib/mcp-rewrites.js`) forwards to the `mcp` edge function of the portal's Supabase (`NEXT_PUBLIC_SUPABASE_URL`: the local stack under `npm run dev`, the cloud on Vercel):
 
 | Portal path | Goes to |
 |---|---|
@@ -204,7 +204,7 @@ For whoever deploys it:
 | File | What it does |
 |---|---|
 | `supabase/functions/mcp/index.ts` | `Deno.serve`: protected resource metadata, method and JSON checks, caller (401 without one), a new server + stateless transport per request, request log, `TOOLS` |
-| `next.config.js` | `mcpRewrites`: the portal's `/mcp` and its metadata, forwarded to the `mcp` function |
+| `next.config.js`, `lib/mcp-rewrites.js` | `mcpRewrites`: the portal's `/mcp` and its metadata, forwarded to the `mcp` function |
 | `supabase/functions/mcp/oauth.ts` | Public URLs (`MCP_PUBLIC_URL`), the protected resource metadata, the `WWW-Authenticate` header |
 | `app/oauth/consent/page.tsx` | Consent page: the app, the user, what it can do; Approve / Deny |
 | `components/connected-apps.tsx` | Sidebar **Connected apps**: connector URL, connected apps, Revoke |
