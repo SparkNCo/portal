@@ -71,15 +71,20 @@ No priority tiering — this is a flat sort over the filtered list.
 
 ### Editing an issue
 
-Clicking the edit action on an issue card opens `EditIssueModal` (`components/build/edit-issue-modal.tsx`), which lets you change **title**, **description**, and **priority**, then `PATCH /issues/edit`. On success the `linear-issues` query is invalidated so the list refreshes. Editing also flags the issue as recently updated — see [Recently Updated badge](#recently-updated-badge) below.
+There's no edit modal (SPA-758): a ticket is edited in `IssueDetailModal` itself, one field at a time (`components/client/issue-inline-edit.tsx`). Each change saves on its own with `PATCH /issues/edit`, refreshes every list the ticket can be in, and flags it as recently updated — see [Recently Updated badge](#recently-updated-badge) below.
 
-**Who can change what from the ticket header** (the priority/status plates in `IssueDetailModal` and `EditIssueModal`):
+- **Title**: click it and it turns into a field. Enter or clicking away saves, Escape cancels (and doesn't close the ticket); an empty title isn't saved.
+- **Description**: click the text (away from its links and images) or the pencil that shows on hover, and it turns into the editor in place, with its own Save and Cancel.
+- **Priority, status, cycle, release**: badges in the header; click one, pick a value, it saves. Cycle and release load their options when opened. Release is the ticket's Linear milestone (of its project) or Jira fix version; a ticket without a project shows no release picker.
 
-| Plate | Customer | Stakeholder | Developer | Admin |
+**Who can change what:**
+
+| Field | Customer | Stakeholder | Developer | Admin |
 |---|---|---|---|---|
-| Priority (picker, saves on pick via `PATCH /issues/edit`) | ✅ | ✅ | ✅ | ✅ |
+| Title, description | ✅ while the ticket is open (not Done, Approved or Canceled) | ✅ same | ✅ | ✅ |
+| Priority | ✅ | ✅ | ✅ | ✅ |
 | Status (free picker) | — read-only badge; they move tickets through the guided Business Review / UAT buttons | — same | ✅ | ✅ |
-| Cycle (`EditIssueModal` only) | — | — | ✅ | ✅ |
+| Cycle, release | — read-only badge (when set) | — same | ✅ | ✅ |
 
 Front-end only, like the rest of the role rules: `issues/edit` doesn't check who calls it.
 
@@ -222,7 +227,7 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `issue_id` / `user_id` | Composite primary key |
 | `viewed_at` | When this user last opened the issue |
 
-**Write path (produces an update):** every create/answer handler across the four panels — plus the Edit Ticket flow — calls `markIssueUpdated(issueId, actorEmail)` (`supabase/functions/utils/issueUpdates.ts`) after its insert succeeds, upserting the `issue_updates` row (`on_conflict=issue_id`, so repeated changes just refresh the timestamp): `handleUpdateIssue`, `handleAddComment`, `handleSetDecision` (`supabase/functions/issues/updateIsste.ts`), `handleCreateTest` (`supabase/functions/tests/index.ts`), `createDesignResource` (`supabase/functions/design-resources/createDesignResource.ts`), `createDemoVideoFromUpload`/`createDemoVideoFromEmbed`/`createComment` (`supabase/functions/demo-videos/`).
+**Write path (produces an update):** every create/answer handler across the four panels — plus the ticket's in-place edits (title, description, cycle, release) — calls `markIssueUpdated(issueId, actorEmail)` (`supabase/functions/utils/issueUpdates.ts`) after its insert succeeds, upserting the `issue_updates` row (`on_conflict=issue_id`, so repeated changes just refresh the timestamp): `handleUpdateIssue`, `handleAddComment`, `handleSetDecision` (`supabase/functions/issues/updateIsste.ts`), `handleCreateTest` (`supabase/functions/tests/index.ts`), `createDesignResource` (`supabase/functions/design-resources/createDesignResource.ts`), `createDemoVideoFromUpload`/`createDemoVideoFromEmbed`/`createComment` (`supabase/functions/demo-videos/`).
 
 **Read path (shows the badge):**
 - `useIssueUpdateBadge()` (`components/client/use-issue-update-badge.ts`) reads all of `issue_updates` plus the current user's own rows from `issue_views` (`eq("user_id", profile.id)`), and exposes `hasUnseenUpdate(issue, currentUserEmail)` / `isOwnUnseenUpdate(issue, currentUserEmail)`. An issue is unseen for a viewer when its latest `updated_at` is newer than that viewer's `viewed_at` (or they have no view row at all) and they weren't the one who made the change.
@@ -245,7 +250,7 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `components/client/priority-tasks.tsx` | Shared filter dropdown + issue list/grid rendering |
 | `components/client/issues.types.ts` | `Issue` and `FilterState` shared types, `STATUS_ORDER` |
 | `components/client/issue-cards.tsx` | `IssueCard` / `IssueListRow` |
-| `components/build/edit-issue-modal.tsx` | Edit Title/Description/Priority modal (Build only); triggers the Recently Updated flag |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal: title, description, cycle and release pickers (SPA-758); triggers the Recently Updated flag |
 | `components/shared/create-issue.tsx` | Create Issue dialog (both pages, different `defaultType`/`label`) |
 | `components/client/use-issue-update-badge.ts` | Reads `portal.issue_updates` + `portal.issue_views`, exposes `hasUnseenUpdate(issue)` per viewer |
 | `supabase/functions/utils/issueUpdates.ts` | `markIssueUpdated()` (writes `issue_updates`) / `markIssueViewed()` (writes `issue_views`) |

@@ -110,7 +110,6 @@ Project Stats and SDLC Metrics sit at the top, under one **"Project Stats & SDLC
 │   └── Cycle details panel           │
 │       (team-wide issues, filterable)│
 │           └── IssueDetailModal      │
-│           └── EditIssueModal        │
 └─────────────────────────────────────┘
 ┌─────────────────────────────────────┐
 │  MetricsPanel                        │
@@ -222,7 +221,7 @@ Clicking any cycle cell (project-level or milestone-level) opens a panel below t
 
 ### Opening an issue from the timeline
 
-Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). The **pencil** in that modal (cards have none; who sees it: `FEATURES_FLOWS.md`, Roles) opens `EditIssueModal`, and on save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
+Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). The ticket is edited in that modal itself (SPA-758; who can: `FEATURES_FLOWS.md`, Roles), and each save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
 
 ---
 
@@ -338,7 +337,7 @@ User lands on /{slug}/monitor
 | `components/metrics/cycle-metrics.tsx` | CycleBarChart, CycleHistoryChart, CycleTable, UncompletedIssuesList |
 | `components/metrics/issues-metrics.tsx` | Issues by Status stacked area chart |
 | `components/client/issue-detail-modal.tsx` | Issue detail modal opened from the cycle drill-down panel |
-| `components/build/edit-issue-modal.tsx` | Edit modal opened from the same drill-down panel's pencil button |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal (SPA-758) |
 | `context/CustomerSlugContext.tsx` | Provides the active customer slug when admin is previewing |
 | `supabase/functions/roadmap/index.ts` | Backend: `GET ?slug=` (initiative + projects + milestones + team cycles) and `GET ?cycleId=` / `?milestoneId=` / `?projectId=` (paginated issues). Routes through the ticket-system wrapper |
 | `supabase/functions/lib/tickets/linear/roadmap.ts`, `roadmapQueries.ts` | Linear adapter and its GraphQL queries (moved from `roadmap/query.ts`) |

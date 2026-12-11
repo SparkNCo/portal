@@ -55,7 +55,7 @@ The page shows a grid with **one card per distinct demo** (`DemoCard`), not one 
 
 - **Search** by demo title, demo id, or ticket code.
 - Clicking a card opens the **Issue Detail Modal** for the first linked ticket, straight on the **Demo tab** (`initialTab="demo"`).
-- The modal's edit action opens `EditIssueModal` (for tickets not in Done); saving invalidates the `["project-demos", slug]` query.
+- The ticket is edited in the modal itself (title, description, cycle, release; SPA-758); each save invalidates the `["project-demos", slug]` query.
 
 ---
 
@@ -132,7 +132,7 @@ A file shared by several tickets (one upload, many tickets) is only removed when
 | `lib/demo-video-utils.ts` | `fetchProjectDemos` (issues + demos for a project), `fetchPreviewLinks`, `groupDemosByContent`/`DemoGroup` (dedupe by actual content, used by `DemoPicker`), shared `Demo`/`DemoUser` types and display helpers |
 | `components/client/preview-links-banner.tsx` | `PreviewLinksBanner` — the "Test Environments" panel (the customer's Preview Links) at the top of this page |
 | `components/client/issue-detail-modal.tsx` | `IssueDetailModal` — accepts `initialTab` to open straight on a given tab (here, `"demo"`) |
-| `components/build/edit-issue-modal.tsx` | Quick-edit modal opened from a card's pencil icon |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal (SPA-758) |
 | `components/sidebar.tsx` | "Demos" in every role's menu; the developer link and project switch for `/{slug}/demos` |
 | `lib/selected-project-context.tsx` | The developer's selected project, used for their Demos link and the `/dev/demos` redirect |
 | `supabase/functions/demo-videos/` | Backend — `canManageDemos` (helpers.ts) gates create/replace; see `app/docs/FEATURES_FLOWS.md` §7 for the full endpoint list |

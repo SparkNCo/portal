@@ -126,6 +126,13 @@ export function jiraTickets(customer: TicketCustomer, options: { token?: string 
         const name = JIRA_PRIORITY_NAME[String(input.priority).toLowerCase()];
         if (name) fields.priority = { name };
       }
+      // The release is the ticket's fix version (only one, like the roadmap
+      // reads it); null clears it. A roadmap id (`version:{id}:{epic}`)
+      // works too.
+      if ("projectMilestoneId" in input) {
+        const versionId = input.projectMilestoneId ? nativeId(input.projectMilestoneId, "version:").split(":")[0] : null;
+        fields.fixVersions = versionId ? [{ id: versionId }] : [];
+      }
       const movesSprint = "cycleId" in input;
 
       if (Object.keys(fields).length === 0 && !movesSprint) throw new TicketError("No fields to update", 400);

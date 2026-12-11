@@ -883,7 +883,7 @@ Per-milestone cycle cells, colored by actual completion + due date (not Linear's
 | Open, not yet due | Blue/accent |
 | No issue that cycle | Uncolored |
 
-**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`; a pencil button opens `EditIssueModal` (saving invalidates the `roadmap` query).
+**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`, where it's edited in place (SPA-758; each save invalidates the `roadmap` query).
 
 ### 7.4 Metrics Panel — `MetricsPanel`
 
@@ -933,7 +933,7 @@ User lands on /{slug}/monitor
 | `components/metrics/metrics-panel.tsx` | Metrics filter bar + chart grid |
 | `components/metrics/cycle-metrics.tsx` | CycleBarChart + unused chart components |
 | `components/metrics/issues-metrics.tsx` | Issues by Status area chart |
-| `components/build/edit-issue-modal.tsx` | Edit modal opened from the drill-down panel |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal (SPA-758) |
 | `supabase/functions/roadmap/index.ts` | Backend: `?slug=` (projects/milestones/cycles) and `?cycleId=` (paginated team-wide cycle issues) |
 | `supabase/functions/dora/` | Backend: computes 7 of the 9 SDLC metrics from Git history, see [dora-flow.mmd](../supabase/functions/dora/diagrams/dora-flow.mmd) |
 | `supabase/functions/get-dora-metrics/` | Read-only endpoint `SoftwareKPIs` calls |
