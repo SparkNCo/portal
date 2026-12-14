@@ -2342,18 +2342,23 @@ export function IssueDetailModal({
           <button
             type="button"
             onClick={() => {
+              // Clicking it again while editing is the same as Cancel.
+              if (editDraft) {
+                cancelEdit();
+                return;
+              }
               // The description's editor and its Save and Cancel are there.
               setActiveTab("description");
-              setEditDraft((d) => d ?? { title: issue.title, description: issue.description ?? "" });
+              setEditDraft({ title: issue.title, description: issue.description ?? "" });
             }}
-            disabled={editDraft !== null}
+            disabled={savingEdit}
             aria-pressed={editDraft !== null}
             className={cn(
               "absolute right-10 top-4 lg:right-16 transition-colors",
               editDraft ? "text-primary" : "text-muted-foreground hover:text-primary",
             )}
-            aria-label="Edit title and description"
-            title="Edit"
+            aria-label={editDraft ? "Cancel editing" : "Edit title and description"}
+            title={editDraft ? "Cancel editing" : "Edit"}
           >
             <Pencil className="h-4 w-4" />
           </button>
