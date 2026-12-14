@@ -461,8 +461,8 @@ function DemosSkeleton({ withUpload }: { withUpload: boolean }) {
   return (
     <Card role="status" aria-live="polite" className="bg-surface border-surface-line text-foreground">
       <span className="sr-only">Loading demos…</span>
-      <CardHeader className="flex flex-col gap-2 animate-pulse">
-        <div className="flex items-start justify-between gap-3">
+      <CardHeader className="flex flex-col gap-2 space-y-0 animate-pulse">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
             <div className="min-w-0 space-y-2">
@@ -615,10 +615,10 @@ function DemosList({
   }
   return (
     <Card className="bg-surface border-surface-line text-foreground">
-      <CardHeader className="flex flex-col gap-2">
+      <CardHeader className="flex flex-col gap-2 space-y-0">
         {/* Same header as the Test Environments panel above, with Upload Demo
             in its top right (SPA-755). */}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
@@ -627,7 +627,9 @@ function DemosList({
               <Video className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <CardTitle className="body font-semibold flex items-center gap-2">
+              {/* An h2 like Test Environments' title, and its line height and
+                  letter spacing — not CardTitle's tighter defaults. */}
+              <CardTitle level={2} className="body font-semibold leading-relaxed tracking-normal flex items-center gap-2">
                 Demos
                 <span className="smalltext font-normal text-muted-foreground tabular-nums">
                   {total}
