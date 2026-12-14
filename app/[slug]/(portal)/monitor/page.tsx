@@ -20,18 +20,20 @@ import type { Release } from "@/lib/releases";
 import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { usePanelExpanded } from "@/hooks/use-user-layout";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart3, ChevronDown } from "lucide-react";
 
 // SPA-759: Project Stats and SDLC Metrics at the top of the page, above
 // Releases, minimized until opened. Only the heading shows until it's
-// clicked; the two panels aren't rendered (or fetched) until then. Open or
+// clicked; the two panels aren't rendered (or fetched) until then. Opened,
+// they sit inside the heading's own card, as one panel — each can still be
+// pinned on its own. Open or
 // closed is kept per user (portal.user_layout), like Suggested Features on
 // Build. "stats" is its own key: the panels' widen toggles use theirs.
 function MonitorStats({ slug, issues }: Readonly<{ slug: string; issues: any[] }>) {
   const { expanded: open, toggle } = usePanelExpanded("monitor", "stats");
   return (
-    <section aria-labelledby="monitor-stats-heading" className="space-y-4 md:space-y-6">
+    <section aria-labelledby="monitor-stats-heading">
       <Card className="-mx-4 sm:mx-0 bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
         <CardHeader className="py-4">
           <CardTitle id="monitor-stats-heading" level={2} className="body font-semibold">
@@ -52,19 +54,22 @@ function MonitorStats({ slug, issues }: Readonly<{ slug: string; issues: any[] }
             </button>
           </CardTitle>
         </CardHeader>
+        {open && (
+          <CardContent
+            id="monitor-stats-content"
+            className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 px-4 sm:px-6 pb-4 sm:pb-6 pt-0"
+          >
+            {/* Pin and expand sit inside each card's corner, level with its
+                title; the headers leave room so they cover nothing. */}
+            <PagePanel page="monitor" panelId="progress_pie_chart" toolbar="inside" cornerClassName="top-6 right-6">
+              <ProgressPieChart issuesData={issues} headerClassName="pr-16 md:pr-24" />
+            </PagePanel>
+            <PagePanel page="monitor" panelId="software_kpis" toolbar="inside" cornerClassName="top-6 right-6">
+              <SoftwareKPIs linearName={slug} headerClassName="pr-16 md:pr-24" />
+            </PagePanel>
+          </CardContent>
+        )}
       </Card>
-      {open && (
-        <div id="monitor-stats-content" className="-mx-4 sm:mx-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-          {/* Pin and expand sit inside each card's corner, level with its
-              title; the headers leave room so they cover nothing. */}
-          <PagePanel page="monitor" panelId="progress_pie_chart" toolbar="inside" cornerClassName="top-6 right-6">
-            <ProgressPieChart issuesData={issues} headerClassName="pr-16 md:pr-24" />
-          </PagePanel>
-          <PagePanel page="monitor" panelId="software_kpis" toolbar="inside" cornerClassName="top-6 right-6">
-            <SoftwareKPIs linearName={slug} headerClassName="pr-16 md:pr-24" />
-          </PagePanel>
-        </div>
-      )}
     </section>
   );
 }

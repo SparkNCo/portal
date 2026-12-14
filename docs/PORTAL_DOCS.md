@@ -832,7 +832,7 @@ User lands on /{slug}/developer
 
 ### Layout
 
-Top to bottom: **Project Stats & SDLC Metrics** (one heading, minimized until opened; open or closed is kept per user in `portal.user_layout` as `monitor:stats`; SDLC Metrics only fetches once it's open, SPA-759), Releases, Projects Timeline, Metrics.
+Top to bottom: **Project Stats & SDLC Metrics** (one card: its heading, minimized until opened, with both panels inside it once open — each still pinnable on its own; open or closed is kept per user in `portal.user_layout` as `monitor:stats`; SDLC Metrics only fetches once it's open, SPA-759), Releases, Projects Timeline, Metrics.
 
 ### 7.1 Data loaded on mount
 

@@ -91,7 +91,7 @@ A second, distinct use of the same `roadmap` function — fetches the *real, com
 
 The page renders these stacked sections. Project Stats, SDLC Metrics, the Timeline and Metrics are each individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below).
 
-Project Stats and SDLC Metrics sit at the top, under one **"Project Stats & SDLC Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:stats`), like Suggested Features on Build.
+Project Stats and SDLC Metrics sit at the top, under one **"Project Stats & SDLC Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Opened, both panels sit inside that heading's card, side by side (one panel, not two loose cards); each keeps its own pin and expand. Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:stats`), like Suggested Features on Build.
 
 ```
 ┌─────────────────────────────────────────────┐
