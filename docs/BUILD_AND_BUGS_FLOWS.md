@@ -71,10 +71,9 @@ No priority tiering — this is a flat sort over the filtered list.
 
 ### Editing an issue
 
-There's no edit modal (SPA-758): a ticket is edited in `IssueDetailModal` itself, one field at a time (`components/client/issue-inline-edit.tsx`). Each change saves on its own with `PATCH /issues/edit`, refreshes every list the ticket can be in, and flags it as recently updated — see [Recently Updated badge](#recently-updated-badge) below.
+There's no edit modal (SPA-758): a ticket is edited in `IssueDetailModal` itself (`components/client/issue-inline-edit.tsx`). Each save goes through `PATCH /issues/edit`, refreshes every list the ticket can be in, and flags it as recently updated — see [Recently Updated badge](#recently-updated-badge) below.
 
-- **Title**: click it and it turns into a field. Enter or clicking away saves, Escape cancels (and doesn't close the ticket); an empty title isn't saved.
-- **Description**: click the text (away from its links and images) or the pencil that shows on hover, and it turns into the editor in place, with its own Save and Cancel.
+- **Title and description**: the pencil in the header's top right, next to the copy-link icon, opens the Description tab and turns both into fields: the title into a text field, the description into the editor. The Save under the description (or Enter in the title) saves both in one request, only what changed; Cancel (or Escape, which doesn't close the ticket) drops both. An empty title isn't saved, and a failed save keeps what was typed.
 - **Priority, status, cycle, release**: badges in the header; click one, pick a value, it saves. Cycle and release load their options when opened. Release is the ticket's Linear milestone (of its project) or Jira fix version; a ticket without a project shows no release picker.
 
 **Who can change what:**

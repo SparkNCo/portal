@@ -1,14 +1,14 @@
 "use client";
 
-// SPA-758: a ticket is edited where it's shown, one field at a time, instead
-// of in an "Edit Ticket" modal. The title and the description turn into a
-// field when clicked; cycle and release are badges with a picker, like
-// priority and status. Each saves on its own (PATCH /issues/edit).
+// SPA-758: a ticket is edited where it's shown, instead of in an "Edit
+// Ticket" modal. The pencil in its header turns the title and the description
+// into fields, until Save or Cancel; cycle and release are badges with a
+// picker, like priority and status, each saved on its own (PATCH /issues/edit).
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, Pencil } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/components/ui/button";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
@@ -64,35 +64,34 @@ export function useIssueFieldSave(issue: Issue, slug: string | undefined, onSave
 
 type SaveField = ReturnType<typeof useIssueFieldSave>;
 
-// ── Title ────────────────────────────────────────────────────────────────────
+// ── Title and description ────────────────────────────────────────────────────
 
-// Click the title to edit it. Enter or clicking away saves, Escape cancels;
-// an empty title isn't saved.
-export function EditableIssueTitle({
-  title,
-  canEdit,
-  save,
+// What's being edited: both at once, from the pencil in the ticket's header
+// (IssueDetailModal), until Save or Cancel under the description.
+export type TicketEditDraft = { title: string; description: string };
+
+// The title while editing. Enter saves, Escape cancels, like the buttons.
+export function IssueTitleField({
+  value,
+  onChange,
+  onSave,
+  onCancel,
+  disabled,
   className,
 }: {
-  readonly title: string;
-  readonly canEdit: boolean;
-  readonly save: SaveField;
+  readonly value: string;
+  readonly onChange: (title: string) => void;
+  readonly onSave: () => void;
+  readonly onCancel: () => void;
+  readonly disabled: boolean;
   readonly className?: string;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  // Escape: blur fires right after, and must not save.
-  const cancelled = useRef(false);
 
   useEffect(() => {
-    if (draft !== null) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-    // Only when it starts editing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft === null]);
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
 
   // Grows with the text, so a long title wraps like it does when shown.
   useEffect(() => {
@@ -100,175 +99,104 @@ export function EditableIssueTitle({
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
-
-  if (!canEdit) return <span className={className}>{title}</span>;
-
-  async function commit() {
-    if (draft === null || saving) return;
-    if (cancelled.current) {
-      cancelled.current = false;
-      return;
-    }
-    const next = draft.trim();
-    if (!next || next === title) {
-      setDraft(null);
-      return;
-    }
-    setSaving(true);
-    const ok = await save({ title: next }, { title: next }, "Couldn't save the title.");
-    setSaving(false);
-    // Kept open on failure, so what was typed isn't lost.
-    if (ok) setDraft(null);
-  }
-
-  if (draft !== null) {
-    return (
-      <span className="relative block">
-        <textarea
-          ref={inputRef}
-          value={draft}
-          rows={1}
-          aria-label="Title"
-          // Escape closes the field, not the ticket (see IssueDetailModal).
-          data-inline-edit
-          disabled={saving}
-          onChange={(e) => setDraft(e.target.value.replaceAll("\n", " "))}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void commit();
-            } else if (e.key === "Escape") {
-              // Closes the field, not the ticket.
-              e.stopPropagation();
-              e.preventDefault();
-              cancelled.current = true;
-              setDraft(null);
-            }
-          }}
-          className={cn(
-            "block w-full resize-none overflow-hidden rounded-md bg-muted/40 px-2 py-1 -mx-2 -my-1 outline-none ring-1 ring-primary/50 focus:ring-primary",
-            className,
-          )}
-        />
-        {saving && <Loader2 className="absolute right-0 top-1.5 h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-      </span>
-    );
-  }
+  }, [value]);
 
   return (
-    <button
-      type="button"
-      onClick={() => setDraft(title)}
-      title="Edit title"
+    <textarea
+      ref={inputRef}
+      value={value}
+      rows={1}
+      aria-label="Title"
+      // Escape cancels the edit, not the ticket (see IssueDetailModal).
+      data-inline-edit
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value.replaceAll("\n", " "))}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onSave();
+        } else if (e.key === "Escape") {
+          e.stopPropagation();
+          e.preventDefault();
+          onCancel();
+        }
+      }}
       className={cn(
-        "group block w-full rounded-md px-2 py-1 -mx-2 -my-1 text-left transition-colors hover:bg-muted/40",
+        "block w-full resize-none overflow-hidden rounded-md bg-muted/40 px-2 py-1 -mx-2 -my-1 outline-none ring-1 ring-primary/50 focus:ring-primary",
         className,
       )}
-    >
-      {title}
-      <Pencil className="ml-1.5 inline h-3 w-3 align-baseline text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
-      <span className="sr-only">, edit title</span>
-    </button>
+    />
   );
 }
 
-// ── Description ──────────────────────────────────────────────────────────────
-
-// The description as it's shown, and, for whoever can edit it, a pencil (or
-// a click on the text, away from its links and images) that turns it into the
-// editor in place, with its own Save and Cancel.
-export function EditableIssueDescription({
-  description,
-  canEdit,
-  save,
-  children,
+// The description while editing, with the Save and Cancel that end the edit
+// of both fields.
+export function IssueDescriptionEditor({
+  value,
+  onChange,
+  onSave,
+  onCancel,
+  saving,
 }: {
-  readonly description: string | null | undefined;
-  readonly canEdit: boolean;
-  readonly save: SaveField;
-  /** The description as shown (rendered markdown, or the empty state). */
-  readonly children: React.ReactNode;
+  readonly value: string;
+  readonly onChange: (description: string) => void;
+  readonly onSave: () => void;
+  readonly onCancel: () => void;
+  readonly saving: boolean;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  if (!canEdit) return <>{children}</>;
-
-  if (draft !== null) {
-    const cancel = () => setDraft(null);
-    return (
-      <div
-        className="space-y-2"
-        // Escape closes the editor, not the ticket (see IssueDetailModal).
-        data-inline-edit
-        onKeyDown={(e) => {
-          // Closes the editor, not the ticket.
-          if (e.key === "Escape" && !saving) {
-            e.stopPropagation();
-            cancel();
-          }
-        }}
-      >
-        <RichTextEditor
-          value={draft}
-          onChange={setDraft}
-          className="border-0 bg-muted/40 [&_.ProseMirror]:text-foreground"
-          minHeight="140px"
-          ariaLabel="Description"
-        />
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" className="smalltext" onClick={cancel} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            className="smalltext bg-primary text-primary-foreground hover:bg-primary/90"
-            disabled={saving}
-            onClick={async () => {
-              if (draft === (description ?? "")) {
-                cancel();
-                return;
-              }
-              setSaving(true);
-              const ok = await save({ description: draft }, { description: draft }, "Couldn't save the description.");
-              setSaving(false);
-              if (ok) cancel();
-            }}
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  const startEditing = () => setDraft(description ?? "");
   return (
-    <div className="group relative">
-      {/* A click on the text edits it; links, buttons and images keep theirs. */}
-      <div
-        className="cursor-text"
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest("a, button, img")) return;
-          if (window.getSelection()?.toString()) return; // selecting text to copy
-          startEditing();
-        }}
-      >
-        {children}
+    <div
+      className="space-y-2"
+      // Escape cancels the edit, not the ticket (see IssueDetailModal).
+      data-inline-edit
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !saving) {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      <RichTextEditor
+        value={value}
+        onChange={onChange}
+        className="border-0 bg-muted/40 [&_.ProseMirror]:text-foreground"
+        minHeight="140px"
+        ariaLabel="Description"
+      />
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" className="smalltext" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          className="smalltext bg-primary text-primary-foreground hover:bg-primary/90"
+          disabled={saving}
+          onClick={onSave}
+        >
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+        </Button>
       </div>
-      <button
-        type="button"
-        onClick={startEditing}
-        aria-label="Edit description"
-        title="Edit description"
-        className="absolute right-2 top-2 rounded-md bg-background/80 p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
-      >
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
     </div>
   );
+}
+
+// Saves what changed of the two; an empty title isn't saved. True when the
+// edit can end (saved, or nothing to save).
+export async function saveTicketEdit(
+  issue: Pick<Issue, "title" | "description">,
+  draft: TicketEditDraft,
+  save: SaveField,
+): Promise<boolean> {
+  const title = draft.title.trim();
+  if (!title) {
+    toast.error("The title can't be empty.");
+    return false;
+  }
+  const fields: IssueFields = {};
+  if (title !== issue.title) fields.title = title;
+  if (draft.description !== (issue.description ?? "")) fields.description = draft.description;
+  if (Object.keys(fields).length === 0) return true;
+  return save(fields, fields, "Couldn't save the ticket.");
 }
 
 // ── Cycle and release ────────────────────────────────────────────────────────

@@ -64,11 +64,13 @@ import {
   isClosedIssue,
 } from "./issues.types";
 import {
-  EditableIssueDescription,
-  EditableIssueTitle,
   IssueCyclePicker,
+  IssueDescriptionEditor,
   IssueMilestonePicker,
+  IssueTitleField,
+  saveTicketEdit,
   useIssueFieldSave,
+  type TicketEditDraft,
 } from "./issue-inline-edit";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
 import { useVisualViewportFit } from "@/hooks/use-visual-viewport-fit";
@@ -450,12 +452,18 @@ function TabButton({
 
 function DescriptionTab({
   issue,
-  canEdit,
-  save,
+  edit,
 }: {
   issue: Issue;
-  canEdit: boolean;
-  save: ReturnType<typeof useIssueFieldSave>;
+  // While the ticket's being edited (the pencil in its header, SPA-758): the
+  // editor in place of the description, with the Save and Cancel of the edit.
+  edit: {
+    description: string;
+    onChange: (description: string) => void;
+    onSave: () => void;
+    onCancel: () => void;
+    saving: boolean;
+  } | null;
 }) {
   // Markdown, text and CSV files (attached, or linked in the description)
   // open in a preview instead of a new tab.
@@ -468,9 +476,16 @@ function DescriptionTab({
 
   return (
     <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 min-h-[320px]">
-      {/* Edited in place (SPA-758). */}
-      <EditableIssueDescription description={issue.description} canEdit={canEdit} save={save}>
-      {issue.description ? (
+      {edit && (
+        <IssueDescriptionEditor
+          value={edit.description}
+          onChange={edit.onChange}
+          onSave={edit.onSave}
+          onCancel={edit.onCancel}
+          saving={edit.saving}
+        />
+      )}
+      {!edit && issue.description && (
         <div
           className="smalltext text-foreground rounded-lg bg-muted/40 px-4 py-3 prose prose-sm prose-invert max-w-none leading-relaxed
           [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-5 [&_h1]:mb-2 [&_h1:first-child]:mt-0
@@ -512,12 +527,12 @@ function DescriptionTab({
             {issue.description}
           </ReactMarkdown>
         </div>
-      ) : (
+      )}
+      {!edit && !issue.description && (
         <p className="smalltext text-muted-foreground italic">
-          {canEdit ? "No description yet. Click to add one." : "No description yet."}
+          No description yet.
         </p>
       )}
-      </EditableIssueDescription>
       {/* Only for tickets that have attachments in Linear. */}
       {hasAttachments && <AttachmentsSection issue={issue} onPreview={setPreview} />}
       <FilePreviewModal
@@ -2097,6 +2112,20 @@ export function IssueDetailModal({
   // the same people's.
   const canEditStatus = role === "developer" || role === "admin";
 
+  // The pencil turns the title and the description into fields (SPA-758),
+  // until Save or Cancel under the description; Save sends both at once.
+  const [editDraft, setEditDraft] = useState<TicketEditDraft | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const cancelEdit = () => setEditDraft(null);
+  const saveEdit = async () => {
+    if (!editDraft || savingEdit) return;
+    setSavingEdit(true);
+    const done = await saveTicketEdit(issue, editDraft, saveField);
+    setSavingEdit(false);
+    // Kept open on failure, so what was typed isn't lost.
+    if (done) setEditDraft(null);
+  };
+
   const [isExpanded, setIsExpanded] = useState(false);
   // On phones, keeps the modal (and the chat input at its bottom) above the
   // on-screen keyboard.
@@ -2306,11 +2335,34 @@ export function IssueDetailModal({
           isExpanded={isExpanded}
           onToggleExpanded={() => setIsExpanded((e) => !e)}
         />
+        {canEditTicket && (
+          <button
+            type="button"
+            onClick={() => {
+              // The description's editor and its Save and Cancel are there.
+              setActiveTab("description");
+              setEditDraft((d) => d ?? { title: issue.title, description: issue.description ?? "" });
+            }}
+            disabled={editDraft !== null}
+            aria-pressed={editDraft !== null}
+            className={cn(
+              "absolute right-10 top-4 lg:right-16 transition-colors",
+              editDraft ? "text-primary" : "text-muted-foreground hover:text-primary",
+            )}
+            aria-label="Edit title and description"
+            title="Edit"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        )}
         {shareSlug && (
           <button
             type="button"
             onClick={handleCopyLink}
-            className="absolute top-4 right-10 lg:right-16 text-muted-foreground hover:text-primary transition-colors"
+            className={cn(
+              "absolute top-4 text-muted-foreground hover:text-primary transition-colors",
+              canEditTicket ? "right-16 lg:right-[5.5rem]" : "right-10 lg:right-16",
+            )}
             aria-label="Copy link to this ticket"
             title="Copy link"
           >
@@ -2370,11 +2422,21 @@ export function IssueDetailModal({
               <IssueMilestonePicker issue={issue} canEdit={canEditPriority} save={saveField} />
             </div>
             {/* Hidden only visually on the phone's Chat tab: screen readers
-                still announce the dialog by its title. Click it to edit it. */}
+                still announce the dialog by its title. A field while editing. */}
             <DialogTitle
               className={cn("text-base font-semibold leading-snug", compactChatHeader && "max-sm:sr-only")}
             >
-              <EditableIssueTitle title={issue.title} canEdit={canEditTicket} save={saveField} />
+              {editDraft ? (
+                <IssueTitleField
+                  value={editDraft.title}
+                  onChange={(title) => setEditDraft((d) => d && { ...d, title })}
+                  onSave={() => void saveEdit()}
+                  onCancel={cancelEdit}
+                  disabled={savingEdit}
+                />
+              ) : (
+                issue.title
+              )}
             </DialogTitle>
             {origin.requestedBy !== undefined && (
               <p className={cn("smalltext italic text-muted-foreground", compactChatHeader && "max-sm:hidden")}>
@@ -2489,7 +2551,20 @@ export function IssueDetailModal({
           />
         </div>
 
-        {activeTab === "description" && <DescriptionTab issue={issue} canEdit={canEditTicket} save={saveField} />}
+        {activeTab === "description" && (
+          <DescriptionTab
+            issue={issue}
+            edit={
+              editDraft && {
+                description: editDraft.description,
+                onChange: (description) => setEditDraft((d) => d && { ...d, description }),
+                onSave: () => void saveEdit(),
+                onCancel: cancelEdit,
+                saving: savingEdit,
+              }
+            }
+          />
+        )}
 
         {activeTab === "chat" && (
           // No minimum height on phones: with the keyboard open the visible
