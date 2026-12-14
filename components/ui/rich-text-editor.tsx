@@ -160,6 +160,7 @@ export function RichTextEditor({
   allowImages = true,
   resizable = false,
   onSubmitShortcut,
+  submitOnEnter = false,
   onDark = false,
   onUploadingChange,
 }: Readonly<{
@@ -176,6 +177,8 @@ export function RichTextEditor({
   resizable?: boolean;
   /** Called on Ctrl/Cmd+Enter (e.g. to submit the form). */
   onSubmitShortcut?: () => void;
+  /** Plain Enter calls onSubmitShortcut too, like a chat box; Shift+Enter is the new line. */
+  submitOnEnter?: boolean;
   /** On a dark background (the page's, not the light card): light text, bold and lists included. */
   onDark?: boolean;
   /** Whether pasted/dropped images are still uploading (e.g. to hold off submitting until they're in). */
@@ -191,6 +194,8 @@ export function RichTextEditor({
   allowImagesRef.current = allowImages;
   const submitShortcutRef = useRef(onSubmitShortcut);
   submitShortcutRef.current = onSubmitShortcut;
+  const submitOnEnterRef = useRef(submitOnEnter);
+  submitOnEnterRef.current = submitOnEnter;
 
   // Uploads each image, then inserts it where the cursor (or drop point) was.
   async function insertImages(view: EditorView, files: File[], pos?: number) {
@@ -244,7 +249,10 @@ export function RichTextEditor({
         return true;
       },
       handleKeyDown: (_view, event) => {
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && submitShortcutRef.current) {
+        // Plain Enter with submitOnEnter (not while an IME is composing a
+        // word): Shift+Enter stays a line break (the editor's own hard break).
+        const plainEnter = submitOnEnterRef.current && !event.shiftKey && !event.altKey && !event.isComposing;
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey || plainEnter) && submitShortcutRef.current) {
           event.preventDefault();
           submitShortcutRef.current();
           return true;

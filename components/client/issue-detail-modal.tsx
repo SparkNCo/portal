@@ -822,6 +822,9 @@ function DecisionsTab({
               onChange={setQuestionText}
               minHeight="80px"
               resizable
+              // Enter asks it (not when blank: handleCreateEntry skips it);
+              // Shift+Enter is a new line.
+              submitOnEnter
               onSubmitShortcut={() => handleCreateEntry(questionText, "question")}
             />
             <div className="flex gap-2 justify-end">

@@ -177,7 +177,7 @@ Data is fetched from Supabase's `decisions` table on modal open. Every row still
 ### 4a. Developer asks a question
 
 1. Developer/admin opens an issue → **Clarifications** tab → **"Ask a question"**.
-2. Types the question, submits with the button or `Cmd/Ctrl + Enter`.
+2. Types the question, submits with the button, `Enter` or `Cmd/Ctrl + Enter` (not when blank); `Shift + Enter` is a new line.
 3. `POST /issues` is called with `{ issueId, question, ownerEmail, type: "question" }` (`handleAddComment`, `supabase/functions/issues/updateIsste.ts`).
 4. The new question appears in the list with no answer yet. Notifies the project as `decision_requested`.
 

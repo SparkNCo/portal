@@ -501,7 +501,7 @@ draft → approved → passed
 
 **Developer/admin asks a question:**
 1. Clarifications tab → "Ask a question"
-2. Type question, submit (button or `Cmd/Ctrl + Enter`)
+2. Type question, submit (button, `Enter` or `Cmd/Ctrl + Enter`; `Shift + Enter` for a new line)
 3. `POST /issues` with `{ issueId, question, ownerEmail, type: "question" }`
 4. Deletable (admin/developer only) while still unanswered; `409` once answered.
 
