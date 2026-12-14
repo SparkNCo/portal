@@ -133,7 +133,7 @@ A **"Request Change"** button opens a **Cal.com booking link** in a new tab. It 
 
 `SettingsTabs` runs two independent queries once `effectiveCustomerId`/`effectiveStripeId` are resolved (see "Admin viewing a customer's settings" above):
 
-1. `GET /stripe-edit?customer_id={effectiveCustomerId}` — the customer's `billing_mode`, `invoice_amount`, `invoice_interval`, `invoice_interval_count`. Enabled whenever `effectiveCustomerId` exists, regardless of billing mode.
+1. `GET /stripe-edit?customer_id={effectiveCustomerId}` — the customer's `billing_mode`, `charge_type` (`flat`/`hourly`), `invoice_currency`, `invoice_amount`, `invoice_interval`, `invoice_interval_count`. Enabled whenever `effectiveCustomerId` exists, regardless of billing mode.
 2. `GET /stripe/client?customer_id={effectiveStripeId}` — the Stripe billing snapshot. Only enabled when `effectiveStripeId` exists **and** the billing mode from query 1 is `"automatic"` (`enabled: !!effectiveStripeId && effectiveBillingMode === "automatic"`). In manual mode, or with no Stripe Customer ID, this call never fires.
 
 The snapshot response contains:
@@ -161,18 +161,45 @@ Saving (add or edit) calls `PATCH /users?type=customer` with `{ customer_id, str
 
 #### Invoicing mode — `BillingModeToggle`
 
-Admin-only, shown once a Stripe Customer ID exists. Displays the current mode (`Automatic`/`Manual`) and a button to flip it, calling `PATCH /stripe-edit` with `{ customer_id, billing_mode }`.
+Admin-only, shown once a Stripe Customer ID exists. Displays the current mode (`Automatic`/`Manual`) and a button to flip it, calling `PATCH /stripe-edit` with `{ customer_id, billing_mode }`. Every `PATCH /stripe-edit` needs the admin's own session token (`adminJsonHeaders()` in `components/settings/hourly-billing.tsx`); the anon key gets a 403.
 
 - **Automatic → Manual:** pauses collection (`pause_collection: { behavior: "void" }`) on every active/trialing/past_due Stripe subscription for that customer. Nothing is written off — Stripe just stops attempting to charge it.
-- **Manual → Automatic:** resumes collection on any subscription that was paused.
+- **Manual → Automatic:** resumes collection on any subscription that was paused — unless the client is charged hourly, whose subscription stays paused.
 
 While in manual mode, the four original panels are replaced by a single static card: **"This client is invoiced manually — billing details, invoices, and payment methods are handled outside the portal."**
 
-#### Invoice amount & frequency — `InvoiceSettingsPanel`
+#### Invoice settings — `InvoiceSettingsFields` (SPA-754: flat rate or hourly)
 
-Admin-only, shown once a Stripe Customer ID exists **and** billing mode is automatic. Shows the current schedule (e.g. "$500.00 every month") or "Not set yet", with an **Edit** button that opens an amount + interval-count + interval-unit (day/week/month/year) form.
+Admin-only, shown once a Stripe Customer ID exists **and** billing mode is automatic. Shows the current schedule (e.g. "$500.00 every month", or "Hourly, invoiced every 2 weeks · USD") or "Not set yet", with a pencil that opens the form:
 
-Saving calls `PATCH /stripe-edit` with `{ customer_id, invoice_amount, invoice_interval, invoice_interval_count }`. Server-side, this creates a brand-new Stripe `Price` (prices are immutable — "editing" always means creating a new one) and re-points the customer's active subscription item at it with `proration_behavior: "none"`, so nothing is charged early for the switch itself. If the customer has no active subscription yet, the values are still saved to the `customers` row and simply have no subscription to apply to yet — the UI shows a notice: *"Saved, but this client has no active Stripe subscription yet — nothing is being charged until one exists."*
+- **Flat rate / Charge hourly** toggle.
+- **Currency** (default USD) — for both. Two-decimal currencies only (USD, EUR, GBP, CAD, AUD, MXN, BRL, ARS, CHF), since every amount is stored in cents.
+- **Flat rate:** amount + interval-count + interval-unit (day/week/month/year), as before.
+- **Hourly:** the frequency (how often an invoice is generated) and one rate input per developer assigned to the initiative, pre-filled with their saved rate. An empty rate clears it.
+
+Saving calls `PATCH /stripe-edit` with `{ customer_id, charge_type, invoice_currency, invoice_interval, invoice_interval_count }` plus `invoice_amount` (flat) or `rates: [{ user_id, rate }]` (hourly).
+
+- **Flat:** creates a brand-new Stripe `Price` in the chosen currency (prices are immutable — "editing" always means creating a new one) and re-points the customer's active subscription item at it with `proration_behavior: "none"`, so nothing is charged early for the switch itself. Stripe can't move an existing subscription to another currency, so a different currency from the subscription's is refused with that explanation. If the customer has no active subscription yet, the values are still saved and the UI shows a notice: *"Saved, but this client has no active Stripe subscription yet — nothing is being charged until one exists."*
+- **Flat → hourly:** pauses collection on the subscription (same as Manual) and records `hourly_since`. **Hourly → flat:** resumes it (if billing is automatic) and syncs the current amount/frequency onto it.
+
+Rates live in `portal.customer_hourly_rates` (customer + developer), apart from `assignments`, so re-assigning a developer doesn't lose their rate. "Assigned developers" are the `assignments` with role `developer` whose `customer_id` is the client's users row (`users.customer_id = customers.customer_id`, role `customer`).
+
+#### Generate invoice — `HourlySummary` / `GenerateInvoiceModal` (hourly only)
+
+**Source:** `components/settings/hourly-billing.tsx`, `supabase/functions/stripe-edit/hourly.ts` (network) and `hourlyBilling.ts` (pure, unit-tested in `tests/unit/hourly-billing.spec.ts`).
+
+Under an hourly client's invoice settings: each developer's rate, the last invoice (period, total, link to Stripe's page), and a **Generate invoice** button (disabled, with the reason, until a frequency and at least one rate are set). `GET /stripe-edit?customer_id=…&view=hourly` (admin only) loads the developers with their rates, the last invoice and the next period.
+
+The modal asks for the hours each rated developer worked, showing hours × rate and the total as they're typed. Developers without a rate are listed as left off.
+
+**The period** follows the frequency: the day after the last invoice's period ended, lasting the frequency (every 2 weeks → 14 days; months land on the same day, or the month's last day). The first invoice asks for its start date, pre-filled with the day the client was switched to hourly.
+
+**Generate and send** calls `POST /stripe-edit?action=generate-invoice` with `{ customer_id, hours: [{ user_id, hours }], period_start (first invoice only) }`. Server-side:
+
+1. Recomputes everything: the rates come from `customer_hourly_rates`, never from the request; the period from the last invoice; developers with 0 hours are left off.
+2. Reserves the period in `portal.hourly_invoices` (unique per customer + period start, so a double click or two admins can't invoice it twice → 409).
+3. Creates a Stripe invoice in the client's currency (`collection_method: "send_invoice"`, due in 30 days), one line per developer ("Ana Torres — 12.5 h × 40.00 USD/h"), finalizes it and has Stripe email it to the client. It then shows in the client's Invoice History.
+4. If Stripe fails before finalizing, the draft and the reservation are removed. If it was finalized but couldn't be emailed, the reservation stays (with the invoice id) and the admin is told to send it from Stripe.
 
 #### Outstanding Balance — `PendingBalancePanel`
 
@@ -260,7 +287,9 @@ User lands on /{slug}/settings
 | Renew a canceled/unpaid/incomplete_expired subscription | POST | `/stripe/renew-subscription` |
 | Cancel a subscription immediately | POST | `/stripe/cancel-subscription` |
 | Get/set a customer's `stripe_customer_id` (admin-only edit) | PATCH | `/users?type=customer` |
-| Get/set billing mode + invoice amount/frequency (admin-only edit; pauses/resumes Stripe collection and syncs the subscription price) | GET / PATCH | `/stripe-edit?customer_id={customerId}` |
+| Get/set billing mode + invoice settings: flat or hourly, currency, amount/frequency, developer rates (admin-only edit; pauses/resumes Stripe collection and syncs the subscription price) | GET / PATCH | `/stripe-edit?customer_id={customerId}` |
+| Hourly: developers' rates, last invoice, next period (admin only) | GET | `/stripe-edit?customer_id={customerId}&view=hourly` |
+| Hourly: generate and email an invoice from the hours worked (admin only) | POST | `/stripe-edit?action=generate-invoice` |
 
 ---
 
@@ -275,7 +304,9 @@ User lands on /{slug}/settings
 | `components/settings/add-developer-modal.tsx` | Customer-facing Add Developer modal (Internal creation + Spark & Co FDE request) |
 | `components/settings/edit-internal-developer-modal.tsx` | Customer-facing edit modal for their own Internal developers (name, phone, bio, tech stack, weekly hours) |
 | `components/shared/tech-stack-picker.tsx` | Shared drag-to-reorder tech stack chip editor (used here and by the admin Edit Developer Profile modal) |
-| `components/settings/billing-section.tsx` | Billing layout, plus `StripeIdPanel`, `BillingModeToggle`, and `InvoiceSettingsPanel` (all defined inline in this file) |
+| `components/settings/billing-section.tsx` | Billing layout, plus `StripeIdPanel`, `BillingModeToggle`, and `InvoiceSettingsFields` (all defined inline in this file) |
+| `components/settings/hourly-billing.tsx` | SPA-754: developer rate inputs, the hourly summary, `GenerateInvoiceModal`, `adminJsonHeaders()` |
+| `lib/hourly-billing.ts` | Currencies, money/cadence formatting, period preview (mirrors the edge function's) |
 | `components/settings/billing-panels/pending-balance.tsx` | Outstanding balance panel |
 | `components/settings/billing-panels/next-payment-panel.tsx` | Subscription status badge, renew/cancel actions, next invoice date |
 | `components/settings/billing-panels/invoices-panel.tsx` | Invoice history list with PDF download |

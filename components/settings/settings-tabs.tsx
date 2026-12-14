@@ -79,6 +79,8 @@ export function SettingsTabs() {
       if (!res.ok) throw new Error("Failed to fetch billing mode");
       return res.json() as Promise<{
         billing_mode: "automatic" | "manual";
+        charge_type: "flat" | "hourly";
+        invoice_currency: string;
         invoice_amount: number | null;
         invoice_interval: "day" | "week" | "month" | "year" | null;
         invoice_interval_count: number | null;
@@ -156,6 +158,8 @@ export function SettingsTabs() {
               billingMode={effectiveBillingMode}
               isBillingModeLoading={isBillingModeLoading}
               isBillingModeError={isBillingModeError}
+              chargeType={billingModeData?.charge_type ?? "flat"}
+              invoiceCurrency={billingModeData?.invoice_currency ?? "usd"}
               invoiceAmount={billingModeData?.invoice_amount ?? null}
               invoiceInterval={billingModeData?.invoice_interval ?? null}
               invoiceIntervalCount={billingModeData?.invoice_interval_count ?? null}
