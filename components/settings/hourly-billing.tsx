@@ -147,11 +147,14 @@ export function HourlyRatesFields({
 /** The hourly summary: each developer's rate, the last invoice, and Generate invoice. */
 export function HourlySummary({
   customerId,
+  isManual,
   currency,
   interval,
   intervalCount,
 }: {
   customerId?: string;
+  /** Invoicing is Manual: invoices are made outside the portal. */
+  isManual: boolean;
   currency: string;
   interval: Interval | null;
   intervalCount: number;
@@ -172,7 +175,8 @@ export function HourlySummary({
   const rated = developers.filter((d) => d.rate != null);
   const last = data?.last_invoice ?? null;
   let blocker: string | null = null;
-  if (!interval) blocker = "Set the invoice frequency to generate invoices.";
+  if (isManual) blocker = "Invoicing is Manual — switch it to Automatic to generate invoices from the portal.";
+  else if (!interval) blocker = "Set the invoice frequency to generate invoices.";
   else if (rated.length === 0) blocker = "Set at least one developer's hourly rate to generate invoices.";
 
   return (

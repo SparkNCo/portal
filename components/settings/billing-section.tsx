@@ -13,7 +13,7 @@ import { LoadingDataPanel } from "../loader";
 import { useAuth } from "../AuthContext";
 import { supabase } from "@/lib/supabase-client";
 import { API_HEADERS, API_JSON_HEADERS } from "@/lib/api-headers";
-import { CreditCard, Pencil } from "lucide-react";
+import { CreditCard, Eye, EyeOff, Pencil } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -170,7 +170,7 @@ function BillingModeFields({
   );
 }
 
-/* ---------------- Invoice settings (automatic only) ---------------- */
+/* ---------------- Invoice settings (both invoicing modes) ---------------- */
 // SPA-384: same isolated `stripe-edit` endpoint as the billing mode toggle.
 // SPA-754: a flat amount every N interval, or hourly — invoiced every N
 // interval from the hours each developer worked × their rate — in the
@@ -277,6 +277,7 @@ function FrequencyFields({
 
 function InvoiceSettingsFields({
   customerId,
+  billingMode,
   chargeType: savedChargeType,
   invoiceCurrency,
   invoiceAmount,
@@ -285,6 +286,7 @@ function InvoiceSettingsFields({
   onSaved,
 }: {
   customerId?: string;
+  billingMode: "automatic" | "manual";
   chargeType: ChargeType;
   invoiceCurrency: string;
   invoiceAmount: number | null;
@@ -486,32 +488,33 @@ function InvoiceSettingsFields({
 
   return (
     <div className="flex flex-col gap-2">
-      <div>
-        <p className="smalltext text-card flex items-center gap-1.5">
-          Invoice settings
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={startEditing}
-            className="h-6 w-6 flex-shrink-0 text-card/70 hover:text-card"
-            aria-label="Edit invoice settings"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-        </p>
-        <p className="smalltext text-foreground/70">
-          {describeInvoiceSchedule(
-            savedChargeType,
-            invoiceAmount,
-            invoiceInterval,
-            invoiceIntervalCount,
-            invoiceCurrency,
-          )}
-        </p>
+      {/* Same layout as Invoicing above: the summary on the left, an
+          orange button on the right. */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="smalltext text-card">Invoice settings</p>
+          <p className="smalltext text-foreground/70">
+            {describeInvoiceSchedule(
+              savedChargeType,
+              invoiceAmount,
+              invoiceInterval,
+              invoiceIntervalCount,
+              invoiceCurrency,
+            )}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          onClick={startEditing}
+          className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 smalltext"
+        >
+          Change settings
+        </Button>
       </div>
       {savedChargeType === "hourly" && (
         <HourlySummary
           customerId={customerId}
+          isManual={billingMode === "manual"}
           currency={invoiceCurrency}
           interval={invoiceInterval}
           intervalCount={invoiceIntervalCount ?? 1}
@@ -576,6 +579,8 @@ function StripeIdField({
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
+  // Hidden like a password until the eye is clicked.
+  const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
@@ -629,7 +634,9 @@ function StripeIdField({
   });
 
   const startEditing = () => {
-    setValue("");
+    // The current id, hidden until the eye is clicked.
+    setValue(stripeCustomerId ?? "");
+    setRevealed(false);
     setError(null);
     setEditing(true);
   };
@@ -650,13 +657,29 @@ function StripeIdField({
             </p>
           )}
         </div>
-        <div className="max-w-[28rem]">
+        <div className="relative max-w-[28rem]">
           <Input
             autoFocus
+            type={revealed ? "text" : "password"}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="cus_..."
+            className="pr-10 font-mono"
+            // Not a password: keep password managers from offering to save it.
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
           />
+          <button
+            type="button"
+            onClick={() => setRevealed((r) => !r)}
+            aria-label={revealed ? "Hide Stripe Customer ID" : "Show Stripe Customer ID"}
+            aria-pressed={revealed}
+            title={revealed ? "Hide" : "Show"}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          >
+            {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
         </div>
         <div className="flex gap-2">
           <Button
@@ -687,9 +710,9 @@ function StripeIdField({
     );
   }
 
-  // Same shape as InvoiceSettingsFields' summary row below — pencil icon
-  // next to the title, current value (or lack thereof) underneath — so the
-  // two admin fields read as one consistent format.
+  // Pencil icon next to the title, current value (or lack thereof)
+  // underneath. (Invoice settings below uses an orange "Change settings"
+  // button instead, like Invoicing's.)
   return (
     <div>
       <p className="smalltext text-card flex items-center gap-1.5">
@@ -704,8 +727,15 @@ function StripeIdField({
           <Pencil className="h-3.5 w-3.5" />
         </Button>
       </p>
+      {/* Shown censored; the edit form has the eye to reveal it. */}
       <p className="smalltext text-foreground/70">
-        {stripeCustomerId ?? "This customer doesn't have a customer id yet."}
+        {stripeCustomerId ? (
+          <span className="font-mono tracking-widest" aria-label="Stripe Customer ID on file (hidden)">
+            ••••••••••••
+          </span>
+        ) : (
+          "This customer doesn't have a customer id yet."
+        )}
       </p>
     </div>
   );
@@ -736,7 +766,6 @@ function AdminBillingControls({
   onBillingModeSaved?: () => void;
   onInvoiceSettingsSaved?: () => void;
 }) {
-  const isManual = billingMode === "manual";
   // Invoicing mode and invoice amount/frequency only make sense once a
   // Stripe Customer ID actually exists — the ID field itself always shows,
   // handling both the missing- and existing-ID states on its own.
@@ -767,10 +796,13 @@ function AdminBillingControls({
                 onSaved={onBillingModeSaved}
               />
             </div>
-            {!isManual && (
-              <div className="pt-4">
+            {/* Shown in both modes: in Manual the settings are kept for
+                when it's back on Automatic (and generating an hourly
+                invoice waits for that). */}
+            <div className="pt-4">
                 <InvoiceSettingsFields
                   customerId={customerId}
+                  billingMode={billingMode}
                   chargeType={chargeType}
                   invoiceCurrency={invoiceCurrency}
                   invoiceAmount={invoiceAmount}
@@ -778,8 +810,7 @@ function AdminBillingControls({
                   invoiceIntervalCount={invoiceIntervalCount}
                   onSaved={onInvoiceSettingsSaved}
                 />
-              </div>
-            )}
+            </div>
           </>
         )}
       </CardContent>

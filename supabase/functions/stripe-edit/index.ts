@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Manual vs automatic invoicing, plus invoice amount/frequency while automatic.
+// Manual vs automatic invoicing, plus invoice amount/frequency (either mode).
 // SPA-754: a client can also be charged hourly (charge_type "hourly") — see
 // hourly.ts — and every client has an invoice currency.
 // Self-contained on purpose (no imports from `users`/`stripe`); meant to be
@@ -233,15 +233,8 @@ function validatePatchBody(
 
   if (!wantsInvoiceSettings) return { updateFields };
 
-  const effectiveBillingMode = billing_mode ?? customer.billing_mode ?? "automatic";
-  if (effectiveBillingMode !== "automatic") {
-    return {
-      error:
-        "invoice_amount/invoice_interval/invoice_interval_count can only be set while billing_mode is 'automatic'",
-      updateFields,
-    };
-  }
-
+  // Allowed in manual mode too (the panel shows in both): the subscription is
+  // paused then, and gets the new price for when it's resumed.
   const amountError = applyAmountField(updateFields, invoice_amount);
   if (amountError) return { error: amountError, updateFields };
 

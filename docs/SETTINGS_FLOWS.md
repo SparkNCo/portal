@@ -157,7 +157,7 @@ Always rendered first, for every role.
 - **ID on file, viewer is admin:** shows an **"Edit Stripe Customer ID (only admins)"** button.
 - **ID on file, viewer is a customer:** nothing rendered here (customers can't see or edit the raw ID).
 
-Saving (add or edit) calls `PATCH /users?type=customer` with `{ customer_id, stripe_customer_id }`, then invalidates the `["customers"]` and `["billing"]` queries.
+The ID on file is shown censored (`••••••••••••`). Editing pre-fills it in a password-style field with an eye button to show or hide it (password managers are told to ignore it). Saving (add or edit) calls `PATCH /users?type=customer` with `{ customer_id, stripe_customer_id }`, then invalidates the `["customers"]` and `["billing"]` queries.
 
 #### Invoicing mode — `BillingModeToggle`
 
@@ -170,7 +170,7 @@ While in manual mode, the four original panels are replaced by a single static c
 
 #### Invoice settings — `InvoiceSettingsFields` (SPA-754: flat rate or hourly)
 
-Admin-only, shown once a Stripe Customer ID exists **and** billing mode is automatic. Shows the current schedule (e.g. "$500.00 every month", or "Hourly, invoiced every 2 weeks · USD") or "Not set yet", with a pencil that opens the form:
+Admin-only, shown once a Stripe Customer ID exists, in **both** invoicing modes. In Manual the settings can still be changed and are kept (the paused subscription gets the new price for when it's resumed), but **Generate invoice** is disabled with "Invoicing is Manual — switch it to Automatic…" (the server refuses it too). Shows the current schedule (e.g. "$500.00 every month", or "Hourly, invoiced every 2 weeks · USD") or "Not set yet", with an orange **Change settings** button on the right (same layout as Invoicing's "Change mode to …") that opens the form:
 
 - **Flat rate / Charge hourly** toggle.
 - **Currency** (default USD) — for both. Two-decimal currencies only (USD, EUR, GBP, CAD, AUD, MXN, BRL, ARS, CHF), since every amount is stored in cents.
