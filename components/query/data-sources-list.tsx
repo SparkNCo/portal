@@ -31,6 +31,12 @@ function structureStatus(dataSource: DataSource): { label: string; tone: "muted"
   return { label: "Structure not read yet", tone: "muted" };
 }
 
+// Firestore is always reached over HTTPS.
+function sslLabel(dataSource: DataSource): string {
+  if (dataSource.type === "firestore") return "HTTPS";
+  return dataSource.ssl ? "SSL" : "No SSL";
+}
+
 const TONE_CLASS = {
   muted: "text-muted-foreground",
   ok: "text-green-600 dark:text-green-500",
@@ -135,7 +141,10 @@ export function DataSourcesList({
               </div>
 
               <p className="smalltext text-muted-foreground font-mono break-all">
-                {dataSource.username}@{dataSource.host}:{dataSource.port}/{dataSource.database_name}
+                {/* Firestore: the service account, its project and database. */}
+                {dataSource.type === "firestore"
+                  ? `${dataSource.username} · ${dataSource.host}/${dataSource.database_name}`
+                  : `${dataSource.username}@${dataSource.host}:${dataSource.port}/${dataSource.database_name}`}
               </p>
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 smalltext">
@@ -146,7 +155,7 @@ export function DataSourcesList({
                   ) : (
                     <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  {dataSource.ssl ? "SSL" : "No SSL"}
+                  {sslLabel(dataSource)}
                 </span>
                 <span className={TONE_CLASS[status.tone]}>{status.label}</span>
               </div>

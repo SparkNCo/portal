@@ -52,10 +52,105 @@ const EMPTY_FORM: FormState = {
   sslCa: "",
 };
 
-// A CA certificate file is small; anything bigger isn't one.
+// A CA certificate or service account key file is small; anything bigger
+// isn't one.
 const MAX_CA_FILE_BYTES = 20000;
+const MAX_KEY_FILE_BYTES = 20000;
 
 const defaultPort = (type: DatabaseEngine) => DATABASE_ENGINES.find((e) => e.value === type)?.defaultPort ?? 5432;
+
+// Reads a small text file the person picked, or says why it can't.
+function readSmallFile(file: File | undefined, maxBytes: number, what: string, onText: (text: string) => void) {
+  if (!file) return;
+  if (file.size > maxBytes) {
+    toast.error(`That file is too big to be ${what}.`);
+    return;
+  }
+  file
+    .text()
+    .then((text) => onText(text.trim()))
+    .catch(() => toast.error("Couldn't read that file."));
+}
+
+// Firestore's fields: the service account key (pasted or uploaded) and the
+// database id. The project and the account's email come from the key; a
+// saved connection shows them, and an empty key keeps the stored one.
+function FirestoreFields({
+  form,
+  update,
+  dataSource,
+}: Readonly<{
+  form: FormState;
+  update: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  dataSource?: DataSource | null;
+}>) {
+  const keyFileRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="data-source-service-account">Service account key (JSON)</Label>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1.5 px-2"
+            onClick={() => keyFileRef.current?.click()}
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Upload file
+          </Button>
+        </div>
+        <input
+          ref={keyFileRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => {
+            readSmallFile(e.target.files?.[0], MAX_KEY_FILE_BYTES, "a service account key", (text) =>
+              update("password", text),
+            );
+            e.target.value = "";
+          }}
+        />
+        <Textarea
+          id="data-source-service-account"
+          aria-describedby="data-source-service-account-help"
+          placeholder={dataSource ? "Leave empty to keep the stored key" : '{ "type": "service_account", "project_id": … }'}
+          value={form.password}
+          onChange={(e) => update("password", e.target.value)}
+          className="min-h-[96px] resize-y font-mono text-xs"
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <p id="data-source-service-account-help" className="smalltext text-muted-foreground">
+          In Google Cloud: IAM &gt; Service accounts &gt; Keys &gt; Add key (JSON). Give the account only the{" "}
+          <span className="font-medium text-foreground">Cloud Datastore Viewer</span> role, so it can only read.
+          {dataSource && (
+            <>
+              {" "}
+              Now: <span className="font-mono break-all">{dataSource.username}</span> in{" "}
+              <span className="font-mono">{dataSource.host}</span>.
+            </>
+          )}
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="data-source-database">
+          Database ID <span className="text-muted-foreground font-normal">(optional)</span>
+        </Label>
+        <Input
+          id="data-source-database"
+          autoComplete="off"
+          placeholder="(default)"
+          value={form.database}
+          onChange={(e) => update("database", e.target.value)}
+        />
+      </div>
+    </>
+  );
+}
 
 function formFor(dataSource: DataSource | null | undefined): FormState {
   if (!dataSource) return EMPTY_FORM;
@@ -75,6 +170,19 @@ function formFor(dataSource: DataSource | null | undefined): FormState {
 type TestResult = { ok: true } | { ok: false; error: string };
 
 function connectionDetails(form: FormState): ConnectionDetails {
+  if (form.type === "firestore") {
+    return {
+      type: "firestore",
+      host: "",
+      port: defaultPort("firestore"),
+      database: form.database.trim() || "(default)",
+      username: "",
+      // The service account key; empty keeps the stored one.
+      password: form.password.trim(),
+      ssl: true,
+      ssl_ca: "",
+    };
+  }
   return {
     type: form.type,
     host: form.host.trim(),
@@ -117,17 +225,9 @@ export function DataSourceForm({
   // "Upload file" for the CA certificate: reads it into the field (it's
   // text), so it can still be checked or edited before saving.
   const caFileRef = useRef<HTMLInputElement>(null);
-  function readCaFile(file: File | undefined) {
-    if (!file) return;
-    if (file.size > MAX_CA_FILE_BYTES) {
-      toast.error("That file is too big to be a CA certificate.");
-      return;
-    }
-    file
-      .text()
-      .then((text) => update("sslCa", text.trim()))
-      .catch(() => toast.error("Couldn't read that file."));
-  }
+  const readCaFile = (file: File | undefined) =>
+    readSmallFile(file, MAX_CA_FILE_BYTES, "a CA certificate", (text) => update("sslCa", text));
+  const firestore = form.type === "firestore";
 
   const close = (next: boolean) => {
     onOpenChange(next);
@@ -159,9 +259,10 @@ export function DataSourceForm({
     onError: (err: Error) => toast.error(err.message),
   });
 
-  // A saved connection already has a password.
-  const connectionFilled =
-    !!form.host.trim() && !!form.database.trim() && !!form.username.trim() && (editing || !!form.password);
+  // A saved connection already has a password (Firestore: its key).
+  const connectionFilled = firestore
+    ? editing || !!form.password.trim()
+    : !!form.host.trim() && !!form.database.trim() && !!form.username.trim() && (editing || !!form.password);
   const busy = test.isPending || save.isPending;
 
   return (
@@ -170,7 +271,9 @@ export function DataSourceForm({
         <DialogHeader>
           <DialogTitle>{editing ? "Edit connection" : "Connect database"}</DialogTitle>
           <DialogDescription>
-            Use a read-only user: Query only ever reads from this database.
+            {firestore
+              ? "Use a service account that can only read: Query only ever reads from this database."
+              : "Use a read-only user: Query only ever reads from this database."}
           </DialogDescription>
         </DialogHeader>
 
@@ -189,7 +292,15 @@ export function DataSourceForm({
                 const type = value as DatabaseEngine;
                 // Follow the engine's default port unless one was typed in.
                 const portUntouched = form.port === "" || form.port === String(defaultPort(form.type));
-                setForm((prev) => ({ ...prev, type, port: portUntouched ? String(defaultPort(type)) : prev.port }));
+                // To or from Firestore, the database and the secret mean
+                // other things (a database id, a key instead of a password).
+                const otherKind = (type === "firestore") !== (form.type === "firestore");
+                setForm((prev) => ({
+                  ...prev,
+                  type,
+                  port: portUntouched ? String(defaultPort(type)) : prev.port,
+                  ...(otherKind && { database: "", password: "" }),
+                }));
                 setTestResult(null);
               }}
             >
@@ -222,6 +333,10 @@ export function DataSourceForm({
             />
           </div>
 
+          {firestore && <FirestoreFields form={form} update={update} dataSource={dataSource} />}
+
+          {!firestore && (
+          <>
           <div className="grid grid-cols-[1fr_6rem] gap-3">
             <div className="space-y-1.5 min-w-0">
               <Label htmlFor="data-source-host">Host</Label>
@@ -336,6 +451,8 @@ export function DataSourceForm({
                 Download it from the provider&apos;s console (often ca.pem).
               </p>
             </div>
+          )}
+          </>
           )}
 
           <div role="status" aria-live="polite">
