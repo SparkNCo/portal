@@ -53,6 +53,7 @@ The page then filters the full issue list down to `issuesWithDemos` — only tic
 
 The page shows a grid with **one card per distinct demo** (`DemoCard`), not one per `demo_videos` row: `groupDemosByContent` collapses rows that point at the same file or link (the same video attached to several tickets) into one card, listing every ticket it's attached to.
 
+- **Layout (SPA-755):** the panel's header has the title on the left and "Upload Demo" (developers and admins) in its top right; the search sits just below it, on the right (the whole width on phones).
 - **Search** by demo title, demo id, or ticket code.
 - Clicking a card opens the **Issue Detail Modal** for the first linked ticket, straight on the **Demo tab** (`initialTab="demo"`).
 - The ticket is edited in the modal itself (title, description, cycle, release; SPA-758); each save invalidates the `["project-demos", slug]` query.

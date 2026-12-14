@@ -610,27 +610,32 @@ function DemosList({
   return (
     <Card className="bg-surface border-surface-line text-foreground">
       <CardHeader className="flex flex-col gap-2">
-        {/* Same header as the Test Environments panel above. */}
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
-            aria-hidden="true"
-          >
-            <Video className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <CardTitle className="body font-semibold flex items-center gap-2">
-              Demos
-              <span className="smalltext font-normal text-muted-foreground tabular-nums">
-                {total}
-              </span>
-            </CardTitle>
-            <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+        {/* Same header as the Test Environments panel above, with Upload Demo
+            in its top right (SPA-755). */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+              aria-hidden="true"
+            >
+              <Video className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <CardTitle className="body font-semibold flex items-center gap-2">
+                Demos
+                <span className="smalltext font-normal text-muted-foreground tabular-nums">
+                  {total}
+                </span>
+              </CardTitle>
+              <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+            </div>
           </div>
+          {uploadButton}
         </div>
-        {/* Search on the left, Upload Demo on the right. */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-80">
+        {/* The search, just below Upload Demo: on the right, the whole width
+            on phones. */}
+        <div className="flex justify-end">
+          <div className="relative w-full sm:w-80">
             <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <Input
               type="text"
@@ -644,7 +649,6 @@ function DemosList({
               className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
             />
           </div>
-          {uploadButton}
         </div>
       </CardHeader>
       <CardContent>
