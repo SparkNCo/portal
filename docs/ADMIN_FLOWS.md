@@ -83,7 +83,7 @@ The admin fills in:
 | Developer Type | ✅ Yes (defaults to Spark & Co FDE) | Toggle: **Spark & Co FDE** or **Internal** |
 | Rate amount + Rate type | Only shown/required when **Internal** | Rate type is Hourly, Monthly, or Annual |
 
-**Developer Type** determines billing treatment: **Spark & Co FDE** developers are billed to customers through their Stripe subscription (unchanged, still fully manual). **Internal** developers are not customer-billed — instead the admin sets an internal `rate_amount`/`rate_type`, stored for record-keeping only. This is purely a categorization + data field right now; no billing/invoice computation reads it yet.
+**Developer Type** determines billing treatment: **Spark & Co FDE** developers are billed to customers through their Stripe subscription (unchanged, still fully manual). **Internal** developers are not customer-billed — instead the admin sets an internal `rate_amount`/`rate_type`, stored for record-keeping only. This is purely a categorization + data field right now; no billing/invoice computation reads it yet. Hourly billing (SPA-754) has its own rate per developer per initiative, set in the client's Settings → Billing (`portal.customer_hourly_rates`) — see `docs/SETTINGS_FLOWS.md`.
 
 On confirm, calls `POST /users?type=developer` with `{ email, role: "developer", origin, developerType, ...(internal && { rateAmount, rateType }), ...optionalFields }`.  
 The `origin` field is the portal's URL (e.g. `https://app.sparkco.io`), which the backend uses to build the invitation link in the welcome email.
@@ -226,7 +226,7 @@ The only editable place for a customer's own contact/identity fields and Linear 
 - **Email** — changes the user's actual login email (Supabase Auth), not just a display field.
 - **Preview Links** — see below.
 
-**Stripe Customer ID is deliberately not here** — it has its own dedicated flow (`components/settings/billing-section.tsx`, which also makes real Stripe API calls via `stripe-edit`), so it isn't duplicated into this generic profile form.
+**Stripe Customer ID is deliberately not here** — it has its own dedicated flow (`components/settings/billing-section.tsx`, which also makes real Stripe API calls via `stripe-edit`), so it isn't duplicated into this generic profile form. The same goes for how the client is charged (flat rate or hourly, currency, developer rates, generating hourly invoices): that's in the client's Settings → Billing.
 
 ### Saving
 

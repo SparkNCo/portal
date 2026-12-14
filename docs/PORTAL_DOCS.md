@@ -301,7 +301,7 @@ Same assignment data, organized from the customer's perspective. Each block list
 | Developer Type | ✅ Yes (defaults to Spark & Co FDE) | Toggle: **Spark & Co FDE** or **Internal** |
 | Rate amount + Rate type | Only shown/required when **Internal** | Hourly / Monthly / Annual |
 
-**Spark & Co FDE** developers are billed to customers through their (manual) Stripe subscription — unchanged. **Internal** developers are not customer-billed; instead the admin records an internal `rate_amount`/`rate_type` on the developer's `portal.developers` row, for reference only — nothing currently computes billing from it.
+**Spark & Co FDE** developers are billed to customers through their (manual) Stripe subscription — unchanged. **Internal** developers are not customer-billed; instead the admin records an internal `rate_amount`/`rate_type` on the developer's `portal.developers` row, for reference only — nothing currently computes billing from it. (Hourly billing, SPA-754, uses its own per-initiative rates set in Settings → Billing — `portal.customer_hourly_rates` — not this field.)
 
 Calls `POST /users?type=developer` with `developerType` and, for internal developers, `rateAmount`/`rateType`. `createUser.ts` upserts these onto `portal.developers` right after creating the `users` row (same table `bio`/`tech_stack` live on — §3.8 — but Developer Type/Rate are creation-time only, not yet editable from Edit Profile). The `origin` field (portal URL) is used by the backend to build the invitation email link. On success the user list refreshes.
 
@@ -1239,6 +1239,11 @@ Lists invoices with date, amount, and status badge (paid=green, open=yellow, voi
 **Payment Method — `PaymentMethodPanel`**  
 Shows card brand, last 4 digits, expiry. "Add Card" or "Update Card" button calls `POST /stripe/create-customer-portal` → Stripe-hosted portal URL opened in new tab.
 
+**Admin billing controls** (admins only, above the panels; details in `docs/SETTINGS_FLOWS.md` → Tab 2 — Billing): Stripe Customer ID, invoicing mode (automatic/manual) and **invoice settings**, all through `stripe-edit`, which needs the admin's own session token. Invoice settings (SPA-754) are a **Flat rate / Charge hourly** toggle plus the client's **currency** (default USD):
+
+- **Flat rate:** an amount every N day/week/month/year, charged by the Stripe subscription.
+- **Charge hourly:** pauses the subscription's collection. The admin sets the invoice frequency and an hourly rate for each developer assigned to the initiative (pre-filled). A **Generate invoice** button opens a modal that asks for each developer's hours worked and shows hours × rate and the total. Confirming creates a Stripe invoice (one line per developer) and has Stripe email it to the client. The period is the frequency's length, starting the day after the last invoice's period (the first one asks for its start date). Each period can only be invoiced once.
+
 ### 10.4 Data flow
 
 ```
@@ -1249,6 +1254,10 @@ User lands on /{slug}/settings
   ├── Staffing tab (default):
   │     GET /assignments?customer_id → team members
   └── Billing tab:
+        GET /stripe-edit?customer_id → billing mode, flat/hourly, currency, amount, frequency
+        admins: Stripe ID + invoicing mode + invoice settings
+          (hourly: GET /stripe-edit?view=hourly → rates, last invoice, next period;
+           Generate invoice → POST /stripe-edit?action=generate-invoice)
         PendingBalance + NextPayment + Invoices + PaymentMethod
 ```
 
@@ -1265,6 +1274,9 @@ User lands on /{slug}/settings
 | Request a Spark & Co FDE developer (emails all admins, no record created) | POST | `/developer-requests` |
 | Get Stripe billing snapshot | GET | `/stripe/client?customer_id={stripeCustomerId}` |
 | Open Stripe Customer Portal (add/update card, renew) | POST | `/stripe/create-customer-portal` |
+| Get/set billing mode and invoice settings (flat or hourly, currency, amount, frequency, developer rates); editing is admin only | GET / PATCH | `/stripe-edit?customer_id={customerId}` |
+| Hourly: developers' rates, last invoice, next period (admin only) | GET | `/stripe-edit?customer_id={customerId}&view=hourly` |
+| Hourly: generate and email an invoice from the hours worked (admin only) | POST | `/stripe-edit?action=generate-invoice` |
 
 ### 10.6 File Map
 
@@ -1277,7 +1289,10 @@ User lands on /{slug}/settings
 | `components/settings/add-developer-modal.tsx` | Customer-facing Add Developer modal (Internal creation + Spark & Co FDE request) |
 | `components/settings/edit-internal-developer-modal.tsx` | Customer-facing edit modal for their own Internal developers |
 | `components/shared/tech-stack-picker.tsx` | Shared drag-to-reorder tech stack chip editor |
-| `components/settings/billing-section.tsx` | Billing layout — assembles all panels |
+| `components/settings/billing-section.tsx` | Billing layout — assembles all panels, plus the admin billing controls (invoice settings: flat or hourly) |
+| `components/settings/hourly-billing.tsx` | SPA-754: developer rate inputs, hourly summary, Generate invoice modal |
+| `lib/hourly-billing.ts` | Currencies, money formatting, period preview |
+| `supabase/functions/stripe-edit/` | Billing settings endpoint; `hourly.ts` (rates, invoice generation) and `hourlyBilling.ts` (pure: periods, rates, invoice lines) |
 | `components/settings/billing-panels/pending-balance.tsx` | Outstanding balance |
 | `components/settings/billing-panels/next-payment-panel.tsx` | Next invoice + canceled state |
 | `components/settings/billing-panels/invoices-panel.tsx` | Invoice history |
