@@ -69,6 +69,7 @@ import {
   IssueMilestonePicker,
   IssueTitleField,
   saveTicketEdit,
+  ticketEditChanged,
   useIssueFieldSave,
   type TicketEditDraft,
 } from "./issue-inline-edit";
@@ -2128,6 +2129,11 @@ export function IssueDetailModal({
     // Kept open on failure, so what was typed isn't lost.
     if (done) setEditDraft(null);
   };
+  // What the pencil does when clicked: edit, or — while editing — save the
+  // changes, or cancel when there are none.
+  let pencilLabel = "Edit title and description";
+  if (savingEdit) pencilLabel = "Saving…";
+  else if (editDraft) pencilLabel = ticketEditChanged(issue, editDraft) ? "Save changes" : "Cancel editing";
 
   const [isExpanded, setIsExpanded] = useState(false);
   // On phones, keeps the modal (and the chat input at its bottom) above the
@@ -2342,9 +2348,11 @@ export function IssueDetailModal({
           <button
             type="button"
             onClick={() => {
-              // Clicking it again while editing is the same as Cancel.
+              // Clicking it again while editing saves if the title or the
+              // description changed, and cancels if nothing did.
               if (editDraft) {
-                cancelEdit();
+                if (ticketEditChanged(issue, editDraft)) void saveEdit();
+                else cancelEdit();
                 return;
               }
               // The description's editor and its Save and Cancel are there.
@@ -2352,15 +2360,21 @@ export function IssueDetailModal({
               setEditDraft({ title: issue.title, description: issue.description ?? "" });
             }}
             disabled={savingEdit}
+            aria-busy={savingEdit}
             aria-pressed={editDraft !== null}
             className={cn(
               "absolute right-10 top-4 lg:right-16 transition-colors",
               editDraft ? "text-primary" : "text-muted-foreground hover:text-primary",
             )}
-            aria-label={editDraft ? "Cancel editing" : "Edit title and description"}
-            title={editDraft ? "Cancel editing" : "Edit"}
+            aria-label={pencilLabel}
+            title={pencilLabel}
           >
-            <Pencil className="h-4 w-4" />
+            {/* A spinner while saving (Save, Enter or the pencil itself). */}
+            {savingEdit ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Pencil className="h-4 w-4" />
+            )}
           </button>
         )}
         {shareSlug && (

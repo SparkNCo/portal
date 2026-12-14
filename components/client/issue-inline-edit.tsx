@@ -182,6 +182,14 @@ export function IssueDescriptionEditor({
 
 // Saves what changed of the two; an empty title isn't saved. True when the
 // edit can end (saved, or nothing to save).
+/** Whether the draft changed the title or the description (the title trimmed). */
+export function ticketEditChanged(
+  issue: Pick<Issue, "title" | "description">,
+  draft: TicketEditDraft,
+): boolean {
+  return draft.title.trim() !== issue.title || draft.description !== (issue.description ?? "");
+}
+
 export async function saveTicketEdit(
   issue: Pick<Issue, "title" | "description">,
   draft: TicketEditDraft,
