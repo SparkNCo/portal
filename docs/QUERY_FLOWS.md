@@ -28,7 +28,7 @@ Connections added before this change, or whose creator was removed, have no `cre
 
 ## What it is, end to end
 
-A client has its own database (shop orders, CRM, analytics…), in **PostgreSQL, MySQL or SQL Server** (MySQL-compatible servers and Azure SQL Database included). See "Database engines" below. Anyone on the client's pages connects it to the portal. The portal reads the database's **structure** (tables, columns, types, keys, enum values) and stores it. Then anyone on the page can ask a question in plain text: the AI turns it into SQL using that structure, the portal runs the SQL **read-only** against the client's database and shows the rows.
+A client has its own database (shop orders, CRM, analytics…), in **PostgreSQL, MySQL, SQL Server or Firestore** (MySQL-compatible servers and Azure SQL Database included). See "Database engines" below. Anyone on the client's pages connects it to the portal. The portal reads the database's **structure** (tables, columns, types, keys, enum values) and stores it. Then anyone on the page can ask a question in plain text: the AI turns it into SQL using that structure, the portal runs the SQL **read-only** against the client's database and shows the rows.
 
 1. **Connect:** someone on the client's pages enters host, port, database, user, password and SSL. The connection is tested, then saved.
 2. **Store:** the connection details go to `portal.data_sources`, and the password to Supabase Vault.
@@ -68,7 +68,7 @@ Loading shows a skeleton; a failed load shows the error.
 
 `components/query/data-source-form.tsx`, opened by **Connect database** or by **Edit** on a card.
 
-**Fields:** database type (PostgreSQL, MySQL or SQL Server; changing it moves the port to that engine's default unless one was typed in), name (unique per client, e.g. "Production"), host, port (default `5432` / `3306` / `1433`), database, username, password, "Connect with SSL" (**off by default** for a new connection; an edited one shows what it has) and, with SSL on, an optional **CA certificate**. The dialog asks for a read-only user.
+**Fields:** database type (PostgreSQL, MySQL, SQL Server or Firestore, whose fields differ: see "Firestore" below; changing it moves the port to that engine's default unless one was typed in), name (unique per client, e.g. "Production"), host, port (default `5432` / `3306` / `1433`), database, username, password, "Connect with SSL" (**off by default** for a new connection; an edited one shows what it has) and, with SSL on, an optional **CA certificate**. The dialog asks for a read-only user.
 
 ### CA certificate (SSL with a provider's own CA)
 
@@ -143,7 +143,57 @@ Each connection has a `type`, and everything engine-specific goes through `engin
 
 **Azure SQL firewall:** Azure refuses every address by default, and edge functions have no fixed IP. The server's Networking settings need public access and a rule that lets the portal in; for a test database, `0.0.0.0`–`255.255.255.255`. Without it the form shows "The server's firewall refused the connection from <ip>".
 
-Adding another engine means another entry in `ENGINES`, its value in the `data_sources_type_check` constraint, `DEFAULT_PORTS` (`connectionInput.ts`) and `DATABASE_ENGINES` (`lib/data-sources-api.ts`), and its dialect in `DIALECTS` (`query/describeStructure.ts`).
+Adding another engine means another entry in `ENGINES` (including `check`, the guard its queries go through: `checkSql` for the SQL engines), its value in the `data_sources_type_check` constraint, `DEFAULT_PORTS` (`connectionInput.ts`) and `DATABASE_ENGINES` (`lib/data-sources-api.ts`), and its dialect in `DIALECTS` (`query/describeStructure.ts`), or its own prompt as Firestore has.
+
+---
+
+## Firestore — `firestore.ts`, `firestoreQuery.ts`, `firestoreStructure.ts`
+
+Firestore (Native mode) is the one engine that isn't SQL. It goes through the same `Engine` entry, page and history, with these differences.
+
+**Connecting.** No driver and no TCP: Firestore's REST API (`firestore.googleapis.com/v1`) over `fetch`, so the edge runtime's limits that hold SQL Server back don't apply.
+
+- **Credentials:** the client creates a **service account** in Google Cloud (IAM > Service accounts > Keys > Add key, JSON) and gives it only the **Cloud Datastore Viewer** role. Google then refuses any write, whatever the query.
+- **The form:** for "Firestore" it asks only for that key (pasted, or "Upload file") and an optional **Database ID** (`(default)` unless the project has several).
+- **Storage:** the key is the connection's secret, stored in Vault through the same `password` field and RPCs as the other engines' passwords. `parseServiceAccount` (`serviceAccount.ts`) checks it: `type: service_account`, `project_id`, `client_email`, `private_key`, and Google's own `token_uri` only.
+- **The columns:** the row reuses them. `host` is the project, `username` the service account's email, `database_name` the database id, `port` 443 and `ssl` true. The card shows `email · project/database` and "HTTPS". Editing with the key left empty keeps the stored one.
+- **Auth:** `accessToken` signs a JWT with the key (WebCrypto, RS256), exchanges it at Google's token endpoint for an hour-long token (scope `datastore`) and caches it per key while the function instance lives.
+
+**Structure.** Firestore has no schema. `readFirestoreStructure` lists the top-level collections (at most 50) and runs a 20-document query on each, plus `listCollectionIds` under 3 of each collection's sampled documents to find **subcollections** (at most 25, each sampled as a collection group). `buildFirestoreStructure` turns the sample into the usual structure JSON:
+
+- Each collection becomes a "table" (`kind: "collection"` or `"collection group"`, `name` its label, such as `users/{id}/orders`; `collection` is what to query).
+- Its "columns" are the fields seen, typed (`string`, `integer`, `double | integer`, `timestamp`, `reference`, `array<string>`, …), maps opened into `a.b.c` fields three levels deep, plus `__id__` (the document id, its "primary key").
+- A field seen missing or null in some documents is `nullable`.
+- References become foreign keys to the collection they point at.
+- **Values are never kept**: the AI sees no data.
+- Every sampled document is a billed read in the client's project, which keeps the sample small.
+
+**Asking.** The AI gets its own prompt (`buildFirestorePrompt`, `query/firestorePrompt.ts`). Instead of SQL it writes a small JSON query:
+
+```json
+{ "collection": "orders", "where": [["status", "==", "paid"], {"or": [["total", ">", 100], ["vip", "==", true]]}],
+  "orderBy": [["total", "desc"]], "limit": 50, "fields": {"order_id": "__id__", "total": "total"} }
+{ "collection": "orders", "where": [["status", "==", "paid"]], "aggregate": {"orders": ["count"], "revenue": ["sum", "total"]} }
+```
+
+- **The shape:** `collection` (a path like `users/u1/orders` for one document's subcollection, or an id with `"collectionGroup": true` for all of them), `where` (AND of `[field, op, value]`, with `{"or": [...]}`; operators `==` `!=` `<` `<=` `>` `>=` `in` `not-in` `array-contains` `array-contains-any`; timestamps as `{"$timestamp": "<ISO>"}`), `orderBy`, `limit`, and either `fields` (result column → field, `__id__` for the id) or `aggregate` (at most 5 of `count`, `sum`, `avg`).
+- **One query per question:** Firestore can't join collections or group documents, so questions that need either ("revenue per customer") come back **unanswerable**, as do partial text matches (there's no LIKE).
+- **The check:** `parseFirestoreQuery` is this engine's `check`, in place of `checkSql`. It allows that shape and nothing else, tidies it (two-space JSON, as stored and shown) and refuses anything else before a call is made.
+- **Running:** `runFirestoreQuery` translates it (`toStructuredQuery` / `toAggregationQuery`) and calls `:runQuery` or `:runAggregationQuery`, with a 15 s timeout and 501 documents at most (the extra one sets `truncated`).
+- **The result:** `documentsToResult` flattens the documents into columns and rows: the id first, every field seen (maps as `a.b`, lists and maps as JSON text) or exactly the `fields` asked for. Timestamps come out as ISO text and references as their path (`customers/c1`).
+- **"Edit query":** the page shows the query under "Query used" / "Edit query" / "Run query" (a JSON object is told apart from SQL by its leading `{`). It can be edited and run again like SQL, and goes to the history the same way.
+
+**Errors** (`describeFirestoreError`, `describeFirestoreQueryError`):
+
+| Situation | Message |
+|---|---|
+| Key deleted or disabled (`invalid_grant`) | Create a new key and paste it |
+| Firestore API off in the project | Enable it in the Google Cloud console |
+| `PERMISSION_DENIED` | Give the service account the Cloud Datastore Viewer role |
+| `NOT_FOUND` | No Firestore database with that id in the project |
+| Datastore mode | Query reads Firestore in Native mode only |
+| `FAILED_PRECONDITION` (index) | Firestore needs an index for the query, with **the link Firestore gives to create it** |
+| Timeout | Stopped after 15 s; try a narrower question |
 
 ---
 
@@ -349,7 +399,9 @@ Good questions to try, from simple to hard: counts per country; the most expensi
 | `tests/unit/query.spec.ts` (`--project=unit`) | `parseConnectionInput`, `describeConnectionError`, `readStructure` (with a fake driver), `checkSql`, `describeStructure` / `buildPrompt`. No database, AI or browser |
 | `tests/e2e/query.spec.ts` (`--project=query`) | The page against mocked functions: menu item and empty state, connect (test failure, then success, then save), structure viewer, delete with confirmation, asking (explanation, SQL, rows), a refused query and past queries. A customer sees the connections and everyone's past queries, can connect a database, and gets no Edit / Delete on one they didn't add. The **real** functions answer `401` without a session and `403` for another client's connections and queries |
 
-The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, `connectionErrors.ts`, `introspect.ts`, `checkSql.ts`, `describeStructure.ts`) so these tests can load them.
+| `tests/unit/query-firestore.spec.ts` (`--project=unit`) | Firestore: the service account key and connection input, the query shape and what it refuses, its translation to the REST API (filters, `or`, nulls, timestamps, subcollections, groups, totals), documents and totals flattened into rows, the structure from sampled documents (types, references, no values) and the prompt. No network |
+
+The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, `connectionErrors.ts`, `introspect.ts`, `checkSql.ts`, `describeStructure.ts`, `serviceAccount.ts`, `firestoreQuery.ts`, `firestoreStructure.ts`, `firestorePrompt.ts`) so these tests can load them. `firestore.ts` (the REST calls and the token) isn't unit-tested: it was checked once bundled for Node against a faked `fetch` (JWT signature, token reuse, structure, queries, errors), not against a real project.
 
 ---
 
@@ -359,7 +411,8 @@ The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, 
 |---|---|
 | Query security beyond the minimum | Only the single-SELECT check, `READ ONLY`, the 15 s timeout and the 500-row cap. There's no SQL parsing, no per-client limits, and no enforced read-only user. A semicolon inside a string literal makes a query count as "more than one statement" |
 | Network | Edge functions have no fixed IP. A client database behind a firewall needs an allow-list or another route |
-| Other engines | PostgreSQL, MySQL and SQL Server only. Another one is an entry in `ENGINES` with its driver, structure and dialect (see "Database engines") |
+| Other engines | PostgreSQL, MySQL, SQL Server and Firestore only. Another one is an entry in `ENGINES` with its driver, structure and dialect (see "Database engines") |
+| Firestore beyond one query | No joins or grouping (unanswerable), no partial text search, no filters on the document id, no queries that need a missing composite index (the error links to create it). Questions over several collections would need several queries combined in the function |
 
 ---
 
@@ -396,3 +449,9 @@ The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, 
 | `supabase/migrations/20261015120000_data_sources_delete_vault_secret.sql` | Vault clean-up trigger |
 | `supabase/migrations/20261016120000_data_sources_sqlserver.sql` | Allows `type = 'sqlserver'` |
 | `supabase/migrations/20261103120000_data_sources_mysql.sql` | Allows `type = 'mysql'` |
+| `supabase/functions/data-sources/serviceAccount.ts` | Firestore: the service account key, checked |
+| `supabase/functions/data-sources/firestore.ts` | Firestore: token, REST calls, test, structure sampling, run, errors |
+| `supabase/functions/data-sources/firestoreQuery.ts` | Firestore: the query shape, its translation to the REST API, documents → rows |
+| `supabase/functions/data-sources/firestoreStructure.ts` | Firestore: sampled documents → structure JSON |
+| `supabase/functions/query/firestorePrompt.ts` | Firestore: the prompt (a JSON query instead of SQL) |
+| `supabase/migrations/20261214120000_data_sources_firestore.sql` | Allows `type = 'firestore'` |

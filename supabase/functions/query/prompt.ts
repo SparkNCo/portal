@@ -3,6 +3,7 @@
 // database's structure (tables, columns, keys, enum values) — never its data.
 import { requestJson } from "../lib/aiClient.ts";
 import { buildColumnsPrompt, buildPrompt, cleanPlan, type ResultPlan, type Structure } from "./describeStructure.ts";
+import { buildFirestorePrompt } from "./firestorePrompt.ts";
 
 export type GeneratedQuery = {
   answerable: boolean;
@@ -18,7 +19,12 @@ export function generateQuery(
   columns?: string[],
 ): Promise<GeneratedQuery> {
   const today = new Date().toISOString().slice(0, 10);
-  return requestJson<GeneratedQuery>(buildPrompt(structure, question, today, engine, columns), {
+  // Firestore gets a JSON query, not SQL (firestorePrompt.ts).
+  const prompt =
+    engine === "firestore"
+      ? buildFirestorePrompt(structure, question, today, columns)
+      : buildPrompt(structure, question, today, engine, columns);
+  return requestJson<GeneratedQuery>(prompt, {
     name: "sql_query",
     schema: {
       type: "object",

@@ -9,7 +9,7 @@ import { API_JSON_HEADERS } from "@/lib/api-headers";
 const BASE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/data-sources`;
 
 // The engines Query can connect to (`data_sources.type`).
-export type DatabaseEngine = "postgres" | "sqlserver" | "mysql";
+export type DatabaseEngine = "postgres" | "sqlserver" | "mysql" | "firestore";
 
 // `available: false` lists the engine but can't be picked. SQL Server is
 // written but waits for Supabase's edge runtime to reach Deno 2.7 (see
@@ -19,11 +19,16 @@ export const DATABASE_ENGINES: { value: DatabaseEngine; label: string; defaultPo
   { value: "postgres", label: "PostgreSQL", defaultPort: 5432, available: true },
   { value: "mysql", label: "MySQL", defaultPort: 3306, available: true },
   { value: "sqlserver", label: "SQL Server", defaultPort: 1433, available: false },
+  // Reached over HTTPS with a service account key: no host or port to type.
+  { value: "firestore", label: "Firestore", defaultPort: 443, available: true },
 ];
 
 export const engineLabel = (type: DatabaseEngine) =>
   DATABASE_ENGINES.find((e) => e.value === type)?.label ?? type;
 
+// For Firestore, `password` is the service account key (JSON) and `database`
+// the Firestore database id; host, port, username and SSL aren't used (the
+// project and the account's email come from the key).
 export type ConnectionDetails = {
   type: DatabaseEngine;
   host: string;
@@ -81,7 +86,8 @@ export type DatabaseStructure = {
   tables: {
     schema: string;
     name: string;
-    kind: "table" | "view" | "materialized view" | "foreign table";
+    // Firestore: "collection", or "collection group" for a subcollection.
+    kind: "table" | "view" | "materialized view" | "foreign table" | "collection" | "collection group";
     comment: string | null;
     // `values`: the only values a column allows (a SQL Server CHECK or a MySQL ENUM).
     columns: { name: string; type: string; nullable: boolean; comment: string | null; values?: string[] }[];

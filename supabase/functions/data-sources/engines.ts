@@ -17,7 +17,16 @@ import {
   runSqlServerQuery,
   testSqlServerConnection,
 } from "./sqlserver.ts";
+import {
+  describeFirestoreError,
+  describeFirestoreQueryError,
+  readFirestoreStructure,
+  runFirestoreQuery,
+  testFirestoreConnection,
+} from "./firestore.ts";
+import { formatFirestoreQuery, parseFirestoreQuery } from "./firestoreQuery.ts";
 import { describeQueryError, runQuery } from "../query/runQuery.ts";
+import { checkSql } from "../query/checkSql.ts";
 
 export type QueryResult = { columns: string[]; rows: unknown[][]; truncated: boolean };
 
@@ -25,7 +34,9 @@ export type Engine = {
   /** Null if the database answers; otherwise why it didn't. */
   test(config: ConnectionConfig): Promise<string | null>;
   readStructure(config: ConnectionConfig, dataSourceId: string): Promise<any>;
-  /** Runs a checked SELECT read-only, with the timeout and row cap. */
+  /** The query as it will run (and be stored), or why it won't be sent. */
+  check(query: string): { sql: string } | { error: string };
+  /** Runs a checked query read-only, with the timeout and row cap. */
   run(config: ConnectionConfig, sql: string): Promise<QueryResult>;
   describeConnectionError(err: unknown, config: ConnectionConfig, fallbackPrefix?: string): string;
   describeQueryError(err: unknown, config: ConnectionConfig): string;
@@ -69,10 +80,17 @@ function guarded(engine: Engine, unavailable: () => string | null): Engine {
   };
 }
 
+// A Firestore query (JSON, see firestoreQuery.ts) in place of SQL.
+function checkFirestore(query: string): { sql: string } | { error: string } {
+  const parsed = parseFirestoreQuery(query);
+  return "error" in parsed ? parsed : { sql: formatFirestoreQuery(parsed.query) };
+}
+
 const ENGINES: Record<DatabaseEngine, Engine> = {
   postgres: {
     test: testConnection,
     readStructure: (config, id) => withConnection(config, (sql) => readStructure(sql, id, config.database)),
+    check: checkSql,
     run: runQuery,
     describeConnectionError,
     describeQueryError,
@@ -81,6 +99,7 @@ const ENGINES: Record<DatabaseEngine, Engine> = {
     {
       test: testSqlServerConnection,
       readStructure: readSqlServerStructure,
+      check: checkSql,
       run: runSqlServerQuery,
       describeConnectionError: describeSqlServerError,
       describeQueryError: describeSqlServerQueryError,
@@ -90,9 +109,18 @@ const ENGINES: Record<DatabaseEngine, Engine> = {
   mysql: {
     test: testMysqlConnection,
     readStructure: readMysqlStructure,
+    check: checkSql,
     run: runMysqlQuery,
     describeConnectionError: describeMysqlError,
     describeQueryError: describeMysqlQueryError,
+  },
+  firestore: {
+    test: testFirestoreConnection,
+    readStructure: readFirestoreStructure,
+    check: checkFirestore,
+    run: runFirestoreQuery,
+    describeConnectionError: describeFirestoreError,
+    describeQueryError: describeFirestoreQueryError,
   },
 };
 

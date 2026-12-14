@@ -290,7 +290,7 @@ test.describe('SQL Server — connection input and errors', () => {
   test('the engine sets the default port, and unknown engines are refused', () => {
     const parsed = parseConnectionInput({ type: 'sqlserver', host: 'shop.database.windows.net', database: 'shop', username: 'reader', password: 'p' });
     expect(parsed).toEqual({ config: { ...azure, password: 'p', ca: null } });
-    expect(parseConnectionInput({ ...azure, type: 'oracle' })).toEqual({ error: 'Database type must be PostgreSQL, SQL Server or MySQL' });
+    expect(parseConnectionInput({ ...azure, type: 'oracle' })).toEqual({ error: 'Database type must be PostgreSQL, SQL Server, MySQL or Firestore' });
   });
 
   test("Azure's firewall, logins and missing databases are told apart", () => {

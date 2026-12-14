@@ -12,9 +12,18 @@ import { type DataSource, type DatabaseStructure, fetchDataSourceStructure } fro
 
 type Table = DatabaseStructure["tables"][number];
 
-// `public` is the default schema, so its tables go by their bare name.
+// `public` is the default schema, so its tables go by their bare name, as do
+// Firestore's collections (no schema).
 function tableLabel(schema: string, name: string) {
-  return schema === "public" ? name : `${schema}.${name}`;
+  return !schema || schema === "public" ? name : `${schema}.${name}`;
+}
+
+const isCollection = (table: Table) => table.kind === "collection" || table.kind === "collection group";
+
+// A Firestore collection has fields, a table columns.
+function columnsWord(table: Table): string {
+  const word = isCollection(table) ? "field" : "column";
+  return table.columns.length === 1 ? word : `${word}s`;
 }
 
 // The enum a column's type names, matched bare or schema-qualified.
@@ -33,7 +42,7 @@ function TableStructure({ table, structure }: Readonly<{ table: Table; structure
         <span className="font-mono font-medium truncate">{tableLabel(table.schema, table.name)}</span>
         <span className="shrink-0 text-muted-foreground">
           {table.kind !== "table" && `${table.kind} · `}
-          {table.columns.length} {table.columns.length === 1 ? "column" : "columns"}
+          {table.columns.length} {columnsWord(table)}
         </span>
       </summary>
 
@@ -118,7 +127,9 @@ export function StructureViewer({ dataSource }: Readonly<{ dataSource: DataSourc
   } else if (structure && structure.tables.length === 0) {
     body = (
       <p className="smalltext text-muted-foreground">
-        No tables this user can read. Check the user&apos;s permissions on the client&apos;s database.
+        {dataSource.type === "firestore"
+          ? "No collections found. Check the database ID and that the service account can read it."
+          : "No tables this user can read. Check the user's permissions on the client's database."}
       </p>
     );
   } else if (structure) {
