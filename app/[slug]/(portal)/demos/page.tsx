@@ -452,23 +452,29 @@ function UploadDemoForm({
 // rows sharing the same content (see groupDemosByContent) collapse into one
 // card here, listing every ticket that content is attached to instead of
 // showing up once per ticket.
-// Placeholder for the Demos card while it loads: its heading, the search
-// row, and a grid of demo cards (rounded icon and demo id, title, ticket chips) —
-// the same shape that's about to appear.
-function DemosSkeleton() {
+// Placeholder for the Demos card while it loads: its heading (with Upload
+// Demo in the top right, for those who can upload), the search just below it
+// on the right, and a grid of demo cards (rounded icon and demo id, title,
+// ticket chips) — the same shape that's about to appear.
+function DemosSkeleton({ withUpload }: { withUpload: boolean }) {
   const bar = "rounded bg-muted-foreground/20";
   return (
     <Card role="status" aria-live="polite" className="bg-surface border-surface-line text-foreground">
       <span className="sr-only">Loading demos…</span>
       <CardHeader className="flex flex-col gap-2 animate-pulse">
-        <div className="flex items-center gap-3">
-          <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
-          <div className="space-y-2">
-            <div className={`${bar} h-5 w-28`} />
-            <div className={`${bar} h-4 w-72`} />
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
+            <div className="min-w-0 space-y-2">
+              <div className={`${bar} h-5 w-28`} />
+              <div className={`${bar} h-4 w-48 sm:w-72`} />
+            </div>
           </div>
+          {withUpload && <div className={`${bar} h-10 w-36 shrink-0 rounded-md`} />}
         </div>
-        <div className={`${bar} h-7 w-full sm:w-80`} />
+        <div className="flex justify-end">
+          <div className={`${bar} h-7 w-full sm:w-80`} />
+        </div>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
@@ -591,7 +597,7 @@ function DemosList({
   onOpen: (group: DemoGroup) => void;
 }>) {
   if (isLoading) {
-    return <DemosSkeleton />;
+    return <DemosSkeleton withUpload={Boolean(uploadButton)} />;
   }
   if (isError) {
     return <p className="smalltext text-destructive">Failed to load demos.</p>;
