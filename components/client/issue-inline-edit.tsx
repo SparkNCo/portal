@@ -15,7 +15,7 @@ import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { InlineSelect } from "@/components/shared/inline-select";
 import { useUser } from "context/UserContext";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
-import { fetchMilestones, releaseLabel } from "@/lib/issues-api";
+import { fetchMilestones, isUpcomingRelease, localToday, releaseLabel } from "@/lib/issues-api";
 import { cn } from "@/lib/utils";
 import type { Issue } from "./issues.types";
 
@@ -325,8 +325,12 @@ export function IssueMilestonePicker({
     enabled: canEdit && open && !!projectId,
   });
   const current = issue.projectMilestone ?? null;
-  const options = milestonesQuery.data ?? [];
-  const currentOption = options.find((m) => sameMilestone(current?.id, m.id));
+  const allOptions = milestonesQuery.data ?? [];
+  const currentOption = allOptions.find((m) => sameMilestone(current?.id, m.id));
+  // Releases whose target date passed (released or past due) aren't offered;
+  // the ticket's own release stays in the list, even if it's one of them.
+  const today = localToday();
+  const options = allOptions.filter((m) => m === currentOption || isUpcomingRelease(m, today));
   const currentName = current?.name ?? currentOption?.name;
 
   if (!canEdit || !projectId) {
@@ -351,7 +355,7 @@ export function IssueMilestonePicker({
       value={currentOption?.id ?? null}
       saving={saving}
       loading={milestonesQuery.isLoading}
-      emptyText={milestonesQuery.isError ? "Couldn't load the releases." : "No releases in this project."}
+      emptyText={milestonesQuery.isError ? "Couldn't load the releases." : "No upcoming releases in this project."}
       clearLabel="No release"
       onClear={() => void pick(null)}
       onOpenChange={setOpen}

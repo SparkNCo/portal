@@ -158,6 +158,21 @@ export function releaseLabel(milestone: { name: string; targetDate?: string | nu
   return `${milestone.name} (${monthName} ${date.getDate()} ${date.getFullYear()})`;
 }
 
+// A release still open to tickets: its target date is today or later, or it
+// has none. One whose date passed is done (released) or late (past due), and
+// isn't offered in the ticket's release picker. `today` is the local day,
+// "YYYY-MM-DD".
+export function isUpcomingRelease(milestone: { targetDate?: string | null }, today: string): boolean {
+  return !milestone.targetDate || milestone.targetDate.slice(0, 10) >= today;
+}
+
+/** Today's local day as "YYYY-MM-DD" (not UTC's, which can be a day off). */
+export function localToday(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 // A project's milestones, for the pickers. Shown as "Releases" in the UI;
 // the code, the API and Linear keep calling them milestones.
 export async function fetchMilestones(projectId: string) {
