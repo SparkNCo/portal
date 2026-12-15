@@ -499,7 +499,7 @@ export function DesignTab({
                 id="design-link-url"
                 value={newLinkUrl}
                 onChange={(e) => handleLinkUrlChange(e.target.value)}
-                placeholder="https://www.figma.com/file/... or https://v0.dev/..."
+                placeholder="https://www.figma.com/file/... or https://v0.app/..."
                 className="bg-background"
               />
               {linkValidationError && (

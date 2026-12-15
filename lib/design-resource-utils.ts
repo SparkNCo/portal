@@ -11,12 +11,20 @@ import type { DesignResourceType } from "@/components/client/design-resources.ty
 const FIGMA_URL_REGEX = /^https?:\/\/(www\.)?figma\.com\/(file|design|proto|board)\/[a-zA-Z0-9]+\/.+/;
 
 /**
- * v0 URL patterns:
- * - https://v0.dev/{id}
- * - https://v0.dev/chat/{chat-id}
- * - https://v0.dev/t/{template-id}
+ * v0 URL patterns (v0.app since August 2025; old v0.dev links still accepted):
+ * - https://v0.app/{id}
+ * - https://v0.app/chat/{chat-id}
+ * - https://v0.app/t/{template-id}
  */
-const V0_URL_REGEX = /^https?:\/\/v0\.dev\/(chat\/[a-zA-Z0-9-]+|t\/[a-zA-Z0-9-]+|[a-zA-Z0-9-]+)/;
+const V0_URL_REGEX = /^https?:\/\/v0\.(app|dev)\/(chat\/[a-zA-Z0-9-]+|t\/[a-zA-Z0-9-]+|[a-zA-Z0-9-]+)/;
+
+/**
+ * Apps published from v0 are deployed to Vercel under a "v0-" project name:
+ * - https://v0-{project-name}.vercel.app
+ */
+const V0_DEPLOY_URL_REGEX = /^https?:\/\/v0-[a-zA-Z0-9-]+\.vercel\.app(\/|$)/;
+
+const isV0DesignOrDeployUrl = (url: string) => V0_URL_REGEX.test(url) || V0_DEPLOY_URL_REGEX.test(url);
 
 export type ValidationResult = {
   valid: boolean;
@@ -51,7 +59,7 @@ export function validateDesignResourceUrl(url: string): ValidationResult {
   }
 
   // Check if it's a v0 URL
-  if (V0_URL_REGEX.test(trimmedUrl)) {
+  if (isV0DesignOrDeployUrl(trimmedUrl)) {
     return { valid: true, type: "v0" };
   }
 
@@ -72,7 +80,7 @@ export function isFigmaUrl(url: string): boolean {
  * Validates a v0 URL specifically
  */
 export function isV0Url(url: string): boolean {
-  return V0_URL_REGEX.test(url);
+  return isV0DesignOrDeployUrl(url);
 }
 
 /**
@@ -115,11 +123,18 @@ export function getFigmaEmbedUrl(url: string): string {
 
 /**
  * Gets a display title for a v0 URL
- * Example: https://v0.dev/chat/abc-123 -> "v0 Chat: abc-123"
+ * Examples:
+ * - https://v0.app/chat/abc-123 -> "v0 Chat: abc-123"
+ * - https://v0-my-app.vercel.app -> "v0 App: my-app"
  */
 export function getV0DisplayTitle(url: string): string {
   try {
     const urlObj = new URL(url);
+
+    if (urlObj.hostname.endsWith(".vercel.app")) {
+      return `v0 App: ${urlObj.hostname.replace(/^v0-/, "").replace(/\.vercel\.app$/, "")}`;
+    }
+
     const pathParts = urlObj.pathname.split("/").filter(Boolean);
     
     if (pathParts.length === 0) {
