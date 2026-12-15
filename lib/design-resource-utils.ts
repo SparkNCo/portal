@@ -18,14 +18,6 @@ const FIGMA_URL_REGEX = /^https?:\/\/(www\.)?figma\.com\/(file|design|proto|boar
  */
 const V0_URL_REGEX = /^https?:\/\/v0\.(app|dev)\/(chat\/[a-zA-Z0-9-]+|t\/[a-zA-Z0-9-]+|[a-zA-Z0-9-]+)/;
 
-/**
- * Apps published from v0 are deployed to Vercel under a "v0-" project name:
- * - https://v0-{project-name}.vercel.app
- */
-const V0_DEPLOY_URL_REGEX = /^https?:\/\/v0-[a-zA-Z0-9-]+\.vercel\.app(\/|$)/;
-
-const isV0DesignOrDeployUrl = (url: string) => V0_URL_REGEX.test(url) || V0_DEPLOY_URL_REGEX.test(url);
-
 export type ValidationResult = {
   valid: boolean;
   error?: string;
@@ -123,9 +115,7 @@ export function getFigmaEmbedUrl(url: string): string {
 
 /**
  * Gets a display title for a v0 URL
- * Examples:
- * - https://v0.app/chat/abc-123 -> "v0 Chat: abc-123"
- * - https://v0-my-app.vercel.app -> "v0 App: my-app"
+ * Example: https://v0.app/chat/abc-123 -> "v0 Chat: abc-123"
  */
 export function getV0DisplayTitle(url: string): string {
   try {

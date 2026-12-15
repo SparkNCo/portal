@@ -17,12 +17,6 @@ const FIGMA_URL_REGEX = /^https?:\/\/(www\.)?figma\.com\/(file|design|proto|boar
  */
 const V0_URL_REGEX = /^https?:\/\/v0\.(app|dev)\/(chat\/[a-zA-Z0-9-]+|t\/[a-zA-Z0-9-]+|[a-zA-Z0-9-]+)/;
 
-/**
- * Apps published from v0 are deployed to Vercel under a "v0-" project name:
- * - https://v0-{project-name}.vercel.app
- */
-const V0_DEPLOY_URL_REGEX = /^https?:\/\/v0-[a-zA-Z0-9-]+\.vercel\.app(\/|$)/;
-
 export type ValidationResult = {
   valid: boolean;
   error?: string;
@@ -66,7 +60,7 @@ export function validateDesignResourceUrl(
     if (!V0_URL_REGEX.test(trimmedUrl) && !V0_DEPLOY_URL_REGEX.test(trimmedUrl)) {
       return {
         valid: false,
-        error: "Invalid v0 URL. Expected format: https://v0.app/... or https://v0-{name}.vercel.app",
+        error: "Invalid v0 URL. Expected format: https://v0.app/...",
       };
     }
     return { valid: true };

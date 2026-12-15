@@ -61,7 +61,6 @@ Implemented robust URL validation and utility functions:
 - `https://v0.app/{id}`
 - `https://v0.app/chat/{chat-id}`
 - `https://v0.app/t/{template-id}`
-- `https://v0-{project-name}.vercel.app` (an app published from v0; stored as a `v0` resource and shown with the same "Open in v0" card)
 
 ### 4. Backend API (Edge Functions)
 
