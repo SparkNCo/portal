@@ -57,10 +57,11 @@ Implemented robust URL validation and utility functions:
 - `https://www.figma.com/design/{file-id}/{file-name}`
 - `https://www.figma.com/proto/{file-id}/{file-name}`
 
-**v0:**
-- `https://v0.dev/{id}`
-- `https://v0.dev/chat/{chat-id}`
-- `https://v0.dev/t/{template-id}`
+**v0** (`v0.app` since August 2025; old `v0.dev` links are still accepted):
+- `https://v0.app/{id}`
+- `https://v0.app/chat/{chat-id}`
+- `https://v0.app/t/{template-id}`
+- `https://v0-{project-name}.vercel.app` (an app published from v0; stored as a `v0` resource and shown with the same "Open in v0" card)
 
 ### 4. Backend API (Edge Functions)
 
@@ -157,7 +158,7 @@ Enhanced the existing Design tab with:
 1. Open an issue modal
 2. Navigate to the Design tab
 3. Click "Add Link"
-4. Paste a v0 URL (e.g., `https://v0.dev/chat/abc-123`)
+4. Paste a v0 URL (e.g., `https://v0.app/chat/abc-123`)
 5. Optionally add a custom title
 6. Click "Add Resource"
 7. A card with a link to open in v0 will appear
