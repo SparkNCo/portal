@@ -21,7 +21,7 @@ import {
   handleRefreshStructure,
   handleUpdateDataSource,
 } from "./manageDataSources.ts";
-import { canManage, canQueryCustomer, noAccess } from "./clientAccess.ts";
+import { canQueryCustomer, noAccess } from "./clientAccess.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,9 +42,6 @@ async function routeConnection(req: Request, caller, id: string, action: string 
 
   if (action === "structure" && req.method === "GET") {
     return await handleGetStructure(dataSource);
-  }
-  if (!canManage(caller, dataSource)) {
-    return Response.json({ error: "Only an admin or whoever added this connection can change it" }, { status: 403 });
   }
   if (action === "refresh-structure" && req.method === "POST") {
     return await handleRefreshStructure(dataSource);

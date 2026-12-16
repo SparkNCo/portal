@@ -55,9 +55,6 @@ export type DataSource = {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  // Whether the caller may edit, delete and refresh it (admins, and whoever
-  // added it). Only in the list.
-  can_manage?: boolean;
 };
 
 // What asking a question needs to know of a connection.
