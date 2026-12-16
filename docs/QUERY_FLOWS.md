@@ -305,7 +305,7 @@ RLS is on with no policies: only the service role (edge functions) reads or writ
 
 Query uses the same shared client as suggested features and the debounce analyzers: `lib/aiClient.ts`, configured by `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` (see `PORTAL_DOCS.md` §12). Changing them changes all four.
 
-The model must support `json_schema` structured outputs. Writing correct SQL with joins needs a capable model; a very small model (e.g. a 3B one) often gets multi-table questions wrong.
+The model must support forced tool calls (`tool_choice`), which `lib/aiClient.ts` uses to get strict JSON through aisuite. Writing correct SQL with joins needs a capable model; a very small model (e.g. a 3B one) often gets multi-table questions wrong.
 
 ---
 

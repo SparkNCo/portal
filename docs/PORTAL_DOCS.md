@@ -1336,12 +1336,13 @@ Set these as Supabase Edge Function secrets (`supabase secrets set ...`), or in 
 |---|---|---|---|
 | `AI_API_KEY` | **Yes** | — | Bearer token sent to the provider. **If unset, AI features are off** (see 12.3) |
 | `AI_MODEL` | **Yes** | — | Model id sent as `model`, e.g. `gemini-3.8-flash`, `gpt-4.1-mini`, or `Qwen/Qwen2.5-Coder-3B-Instruct` on the HF router |
-| `AI_BASE_URL` | No | `https://api.openai.com/v1` | OpenAI-compatible base URL. Trailing slashes are stripped, and requests go to `{AI_BASE_URL}/chat/completions` |
+| `AI_BASE_URL` | **Yes** | — | OpenAI-compatible base URL (for OpenAI itself: `https://api.openai.com/v1`). Requests go to `{AI_BASE_URL}/chat/completions`. **If unset, AI features are off** |
 | `AI_PROVIDER` | No | `openai` | Label only, used as the prefix of error messages (e.g. `gemini error: ...`). It does **not** change the request format |
-| `AI_REASONING_EFFORT` | No | — (not sent) | Sent as `reasoning_effort` when set. Gemini flash models "think" by default, which can make one call take 30–90 s (Query felt stuck). `low` cuts that to a few seconds, and `none` turns thinking off where the model allows it. Leave unset for models that reject the parameter (e.g. `gpt-4.1-mini`, Qwen) |
-| `AI_FALLBACK_MODEL` | No | — | Another model on the same provider, tried once when `AI_MODEL` still answers "busy" (429/5xx, e.g. Gemini's 503 "high demand") after the retries. Busy answers are retried after 1 s and 3 s first; if they stay busy, callers get "The AI model is busy right now…" (Query shows it as is) |
+| `AI_FALLBACK_MODEL` | No | — | Another model on the same provider, tried when `AI_MODEL` still answers "busy" (429/5xx, e.g. Gemini's 503 "high demand") after the retries. Busy answers are retried twice with backoff by the OpenAI SDK under aisuite; if they stay busy, callers get "The AI model is busy right now…" (Query shows it as is) |
 
-Current configuration (since November 2026): Hugging Face Inference Providers router, with the team lead's account (needs prepaid credits or PRO: Hugging Face stopped giving Free accounts monthly credits in October 2026, and without them every call fails with "You have no remaining credits"). `AI_MODEL` can be any chat model the router serves; append `:provider` (e.g. `:fastest`) to pin one. Leave `AI_REASONING_EFFORT` and `AI_FALLBACK_MODEL` **unset** unless the model supports them: Qwen rejects `reasoning_effort`, and a fallback model from another provider would 404.
+`AI_REASONING_EFFORT` is **no longer read** (aisuite drops `reasoning_effort`). Models that "think" by default (Gemini flash, gpt-oss) use their default effort, so calls can be slower than before.
+
+Current configuration (since November 2026): Hugging Face Inference Providers router, with the team lead's account (needs prepaid credits or PRO: Hugging Face stopped giving Free accounts monthly credits in October 2026, and without them every call fails with "You have no remaining credits"). `AI_MODEL` can be any chat model the router serves; append `:provider` (e.g. `:fastest`) to pin one. Leave `AI_FALLBACK_MODEL` **unset** unless the provider serves it: a fallback model from another provider would 404.
 
 ```
 AI_PROVIDER=huggingface
@@ -1350,35 +1351,34 @@ AI_MODEL=Qwen/Qwen2.5-Coder-3B-Instruct
 AI_API_KEY=hf_...
 ```
 
-Small models (3B) follow instructions loosely: in Query they may write the explanation in Chinese or get complex SQL wrong. A larger one (`Qwen/Qwen2.5-Coder-32B-Instruct`, `meta-llama/Llama-3.3-70B-Instruct`) is more reliable, if the router's providers support strict `json_schema` for it.
+Small models (3B) follow instructions loosely: in Query they may write the explanation in Chinese or get complex SQL wrong. A larger one (`Qwen/Qwen2.5-Coder-32B-Instruct`, `meta-llama/Llama-3.3-70B-Instruct`) is more reliable, if the router's providers support forced tool calls for it.
 
-Previous configuration, Google Gemini through its OpenAI-compatible endpoint, on the free tier (rate-limited; the limits per project are in Google AI Studio). Key from https://aistudio.google.com → Get API key. `AI_REASONING_EFFORT=low` keeps Query answers to a few seconds; `none` may not be accepted by Gemini 3 models.
+Previous configuration, Google Gemini through its OpenAI-compatible endpoint, on the free tier (rate-limited; the limits per project are in Google AI Studio). Key from https://aistudio.google.com → Get API key. (It used `AI_REASONING_EFFORT=low` to keep Query answers to a few seconds; that variable is no longer read.)
 
 ```
 AI_PROVIDER=gemini
 AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 AI_MODEL=gemini-3.8-flash
-AI_REASONING_EFFORT=low
 AI_FALLBACK_MODEL=gemini-2.5-flash
 AI_API_KEY=AIza...
 ```
 
 On Gemini's free tier, Google may use what's sent (prompts) to improve its products. For Query that means questions and database structure, never rows. Consider a paid tier before using it with client databases.
 
-> **Migration note:** before SPA-514 the debounce analyzers read `OPENAI_API_KEY` and hardcoded `gpt-4.1-mini` against OpenAI's `/v1/responses` endpoint, and `generateSuggestion.ts` was hardcoded to Hugging Face. `OPENAI_API_KEY` is **no longer read by anything**. To keep the previous behavior, set `AI_API_KEY` to the old OpenAI key and `AI_MODEL=gpt-4.1-mini` (leave `AI_BASE_URL` unset).
+> **Migration note:** before SPA-514 the debounce analyzers read `OPENAI_API_KEY` and hardcoded `gpt-4.1-mini` against OpenAI's `/v1/responses` endpoint, and `generateSuggestion.ts` was hardcoded to Hugging Face. `OPENAI_API_KEY` is **no longer read by anything**. To keep the previous behavior, set `AI_API_KEY` to the old OpenAI key and `AI_MODEL=gpt-4.1-mini`, with `AI_BASE_URL=https://api.openai.com/v1`.
 
 ### 12.2 How it works
 
 `requestJson<T>(prompt, { name, schema })`:
 
-1. Throws immediately if `AI_API_KEY` or `AI_MODEL` is missing. No network call is made.
-2. `POST {AI_BASE_URL}/chat/completions` with `model`, a single `user` message containing the prompt, and `response_format: { type: "json_schema", json_schema: { name, strict: true, schema } }`.
-3. On a non-2xx response it throws `"{AI_PROVIDER} error: {body}"`, and on an empty completion it throws `"{AI_PROVIDER} returned no content"`.
-4. Parses `choices[0].message.content` (`parseJsonContent`) and returns it typed as `T`. Some Hugging Face providers wrap the JSON in ```` ```json ```` fences or add a `<think>…</think>` block before it; both are stripped.
+1. Throws immediately if `AI_API_KEY`, `AI_BASE_URL` or `AI_MODEL` is missing. No network call is made.
+2. Calls `client.chat.completions.create` from the `aisuite` package (`npm:aisuite@0.1.1`, its `openai` provider with `baseURL: AI_BASE_URL`), model `openai:{AI_MODEL}`, a single `user` message containing the prompt, and one tool `respond` with `strict: true` and `parameters: schema`, forced with `tool_choice`.
+3. On a provider error it throws `"{AI_PROVIDER} error: {message}"` (or `AiBusyError` when it stays busy), and on an empty completion it throws `"{AI_PROVIDER} returned no content"`.
+4. Parses the `respond` call's arguments (or `message.content` if the model ignored the tool) with `parseJsonContent` and returns it typed as `T`. Some Hugging Face providers wrap the JSON in ```` ```json ```` fences or add a `<think>…</think>` block before it; both are stripped.
 
-`aiEnabled()` returns whether `AI_API_KEY` is set, for callers that want to check up front.
+`aiEnabled()` returns whether `AI_API_KEY` and `AI_BASE_URL` are set, for callers that want to check up front.
 
-It calls the endpoint with a raw `fetch` in the OpenAI Chat Completions format rather than using the `aisuite` package: aisuite's OpenAI adapter drops `response_format`, and every caller depends on strict schema-enforced JSON. The chosen model/provider must therefore support `json_schema` structured outputs.
+Why a forced tool call instead of `response_format`: aisuite's OpenAI adapter only forwards a fixed list of fields and drops `response_format` and `reasoning_effort`, but it passes `tools` and `tool_choice` through, and every caller depends on strict schema-enforced JSON. The chosen model/provider must therefore support tool calling with a forced `tool_choice`. aisuite's `anthropic` provider drops `tool_choice`, so only the `openai` provider is used, with any OpenAI-compatible endpoint.
 
 ### 12.3 Behavior when AI is disabled or fails
 
