@@ -232,9 +232,9 @@ A lightweight way to attach external design links to an issue — no file upload
 
 1. Opening the tab loads `GET /design-resources?issue_id={issue.id}` — every link attached to this issue.
 2. **"Add Link"** reveals a URL field and an optional title field.
-3. The URL is validated client-side (`validateDesignResourceUrl`) against two patterns only: **Figma** (`figma.com/file|design|proto|board/...`) and **v0** (`v0.app/...`, or the old `v0.dev/...`) — anything else is rejected with "URL must be a valid Figma or v0 link." If no title is given, one is auto-generated: the file/board name parsed out of the Figma URL, or a "v0 Chat: …" / "v0 Template: …" / "v0 Design: …" label derived from the v0 URL's path.
+3. The URL is validated client-side (`validateDesignResourceUrl`): a **Figma** link (`figma.com/file|design|proto|board/...`) is a `figma` resource; any other `http(s)://` URL with a real host name is a `v0` resource: a v0 link (`v0.app/...`, the old `v0.dev/...`, an app published from v0 at `v0-{name}.vercel.app`) or any other web page. Anything else (no host, `javascript:`…) is rejected with "URL must be a web page link (https://...)." If no title is given, one is auto-generated: the file/board name parsed out of the Figma URL, a "v0 App: …" label from a published app's host name, the host name for any other web page, or a "v0 Chat: …" / "v0 Template: …" / "v0 Design: …" label derived from the v0 URL's path.
 4. **"Add Resource"** calls `POST /design-resources` with `{ issue_id, project_slug, resource_type, url, title, email }` (`resource_type` is `"figma"` or `"v0"`, from step 3).
-5. Figma links render as an inline embedded preview (`figma.com/embed?...` in an iframe); v0 links render as a plain link card. Either can be removed via a delete button, which calls `DELETE /design-resources` with `{ id }`.
+5. Figma links render as an inline embedded preview (`figma.com/embed?...` in an iframe); `v0` resources render as a link card: "Open in v0" for v0 links, "Website" with "Open site" for any other page. Either can be removed via a delete button, which calls `DELETE /design-resources` with `{ id }`.
 
 ### 6b. Picking or creating a service (Diagrams)
 

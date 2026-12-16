@@ -61,6 +61,9 @@ Implemented robust URL validation and utility functions:
 - `https://v0.app/{id}`
 - `https://v0.app/chat/{chat-id}`
 - `https://v0.app/t/{template-id}`
+- `https://v0-{project-name}.vercel.app` (an app published from v0; stored as a `v0` resource and shown with the same "Open in v0" card)
+
+**Any other web page:** any `http(s)://` URL with a real host name (e.g. `https://test-spark-portal.vercel.app/`). The table only allows `figma` and `v0`, so it is stored as a `v0` resource; the card tells them apart by URL and shows "Website" with an "Open site" button instead of "Open in v0". Other protocols (`javascript:`, `data:`) are rejected.
 
 ### 4. Backend API (Edge Functions)
 

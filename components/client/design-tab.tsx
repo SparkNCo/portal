@@ -472,7 +472,7 @@ export function DesignTab({
           <div>
             <h3 className="text-sm font-semibold">Design Resources</h3>
             <p className="text-xs text-muted-foreground">
-              Add Figma or v0 design links to this issue
+              Add Figma, v0 or other web page links to this issue
             </p>
           </div>
           {!showAddLink && (
@@ -493,13 +493,13 @@ export function DesignTab({
           <div className="p-4 border border-border rounded-lg bg-muted/30 space-y-3">
             <div className="space-y-2">
               <label htmlFor="design-link-url" className="text-xs font-medium text-muted-foreground">
-                URL (Figma or v0)
+                URL (Figma, v0 or any web page)
               </label>
               <Input
                 id="design-link-url"
                 value={newLinkUrl}
                 onChange={(e) => handleLinkUrlChange(e.target.value)}
-                placeholder="https://www.figma.com/file/... or https://v0.app/..."
+                placeholder="https://www.figma.com/file/..., https://v0.app/... or any https:// link"
                 className="bg-background"
               />
               {linkValidationError && (
@@ -572,7 +572,7 @@ export function DesignTab({
               No design resources yet
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Add Figma or v0 links to share design assets
+              Add Figma, v0 or other web page links to share design assets
             </p>
           </div>
         ) : null}
