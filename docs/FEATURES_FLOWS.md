@@ -14,7 +14,7 @@ Reference for how the main customer-developer collaboration flows work end to en
 
 These permissions are derived from `profile.role` (UserContext) and evaluated as `canAnswer` (customer/stakeholder) and `canAsk` (developer/admin) inside `IssueDetailModal`.
 
-**Editing a ticket (the pencil):** the same rule wherever `IssueDetailModal` opens (Build, Dashboard, Developer, Demos, Roadmap, Monitor, Ask your app anything, similar-ticket warnings, deep links): admins and developers always see it; customers and stakeholders only while the ticket is open (not Done, Approved or Canceled). It opens `EditIssueModal` (`components/build/edit-issue-modal.tsx`) over the ticket, from the ticket modal itself on every page (`canEditTicket`, `editingHere`); pages don't open it. **Cancel** or **Save** goes back to the ticket, which shows what was saved right away (title, description; priority and status as they're picked) through `onChanged`, while every ticket list (Build, Dashboard, Developer, Roadmap, Demos) refetches.
+**Editing a ticket (SPA-758, no edit modal):** the same rule wherever `IssueDetailModal` opens (Build, Dashboard, Developer, Demos, Roadmap, Monitor, Ask your app anything, similar-ticket warnings, deep links): admins and developers can always edit the title and description; customers and stakeholders only while the ticket is open (not Done, Approved or Canceled) (`canEditTicket`). Both are edited in place, together (`components/client/issue-inline-edit.tsx`): the pencil in the header's top right, next to the copy-link icon, opens the Description tab and turns the title into a field and the description into the editor; its Save (or Enter in the title) saves both in one request, its Cancel (or Escape) drops both; the pencil again saves when something changed and cancels when nothing did. An empty title isn't saved. Cycle and release are header badges with a picker, next to priority and status, for developers and admins. Each save shows right away in the ticket, while every ticket list (Build, Dashboard, Developer, Roadmap, Demos) refetches.
 
 ---
 
@@ -177,7 +177,7 @@ Data is fetched from Supabase's `decisions` table on modal open. Every row still
 ### 4a. Developer asks a question
 
 1. Developer/admin opens an issue → **Clarifications** tab → **"Ask a question"**.
-2. Types the question, submits with the button or `Cmd/Ctrl + Enter`.
+2. Types the question, submits with the button, `Enter` or `Cmd/Ctrl + Enter` (not when blank); `Shift + Enter` is a new line.
 3. `POST /issues` is called with `{ issueId, question, ownerEmail, type: "question" }` (`handleAddComment`, `supabase/functions/issues/updateIsste.ts`).
 4. The new question appears in the list with no answer yet. Notifies the project as `decision_requested`.
 
@@ -232,9 +232,9 @@ A lightweight way to attach external design links to an issue — no file upload
 
 1. Opening the tab loads `GET /design-resources?issue_id={issue.id}` — every link attached to this issue.
 2. **"Add Link"** reveals a URL field and an optional title field.
-3. The URL is validated client-side (`validateDesignResourceUrl`) against two patterns only: **Figma** (`figma.com/file|design|proto|board/...`) and **v0** (`v0.app/...`, the old `v0.dev/...`, or an app published from v0 at `v0-{name}.vercel.app`) — anything else is rejected with "URL must be a valid Figma or v0 link." If no title is given, one is auto-generated: the file/board name parsed out of the Figma URL, a "v0 App: …" label from a published app's host name, or a "v0 Chat: …" / "v0 Template: …" / "v0 Design: …" label derived from the v0 URL's path.
+3. The URL is validated client-side (`validateDesignResourceUrl`): a **Figma** link (`figma.com/file|design|proto|board/...`) is a `figma` resource; any other `http(s)://` URL with a real host name is a `v0` resource: a v0 link (`v0.app/...`, the old `v0.dev/...`, an app published from v0 at `v0-{name}.vercel.app`) or any other web page. Anything else (no host, `javascript:`…) is rejected with "URL must be a web page link (https://...)." If no title is given, one is auto-generated: the file/board name parsed out of the Figma URL, a "v0 App: …" label from a published app's host name, the host name for any other web page, or a "v0 Chat: …" / "v0 Template: …" / "v0 Design: …" label derived from the v0 URL's path.
 4. **"Add Resource"** calls `POST /design-resources` with `{ issue_id, project_slug, resource_type, url, title, email }` (`resource_type` is `"figma"` or `"v0"`, from step 3).
-5. Figma links render as an inline embedded preview (`figma.com/embed?...` in an iframe); v0 links render as a plain link card. Either can be removed via a delete button, which calls `DELETE /design-resources` with `{ id }`.
+5. Figma links render as an inline embedded preview (`figma.com/embed?...` in an iframe); `v0` resources render as a link card: "Open in v0" for v0 links, "Website" with "Open site" for any other page. Either can be removed via a delete button, which calls `DELETE /design-resources` with `{ id }`.
 
 ### 6b. Picking or creating a service (Diagrams)
 

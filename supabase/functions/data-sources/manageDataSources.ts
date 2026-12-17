@@ -4,7 +4,7 @@ import { parseConnectionInput } from "./connectionInput.ts";
 import { engineFor } from "./engines.ts";
 import { refreshStructure } from "./refreshStructure.ts";
 import { DATA_SOURCE_COLUMNS, SCHEMAS_BUCKET } from "./columns.ts";
-import { accessibleCustomerId, canManage, canQueryCustomer, noAccess } from "./clientAccess.ts";
+import { accessibleCustomerId, canQueryCustomer, noAccess } from "./clientAccess.ts";
 
 // The saved connection, with the columns needed to reconnect.
 export async function findDataSource(id: string) {
@@ -43,8 +43,7 @@ async function mergedConnectionInput(existing: any, body: any) {
 }
 
 // GET /data-sources?slug= — the client's connections, by name, for everyone
-// who can open its pages. `can_manage`: whether the caller may edit, delete
-// and refresh it.
+// who can open its pages.
 export async function handleListDataSources(url: URL, caller): Promise<Response> {
   const slug = url.searchParams.get("slug")?.trim();
   if (!slug) {
@@ -65,15 +64,14 @@ export async function handleListDataSources(url: URL, caller): Promise<Response>
   if (error) {
     throw new Error(error.message);
   }
-  return Response.json((data ?? []).map((d) => ({ ...d, can_manage: canManage(caller, d) })));
+  return Response.json(data ?? []);
 }
 
 // POST /data-sources/test with `id`: a saved connection, with any edited
-// fields and, unless a new one is typed, its stored password. Only for who
-// may change it: it uses the stored password.
+// fields and, unless a new one is typed, its stored password.
 export async function testSavedConnection(id: string, body: any, caller): Promise<Response> {
   const existing = await findDataSource(id);
-  if (!existing || !canManage(caller, existing) || !(await canQueryCustomer(caller, existing.customer_id))) {
+  if (!existing || !(await canQueryCustomer(caller, existing.customer_id))) {
     return noAccess();
   }
 

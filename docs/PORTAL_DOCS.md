@@ -301,7 +301,7 @@ Same assignment data, organized from the customer's perspective. Each block list
 | Developer Type | ✅ Yes (defaults to Spark & Co FDE) | Toggle: **Spark & Co FDE** or **Internal** |
 | Rate amount + Rate type | Only shown/required when **Internal** | Hourly / Monthly / Annual |
 
-**Spark & Co FDE** developers are billed to customers through their (manual) Stripe subscription — unchanged. **Internal** developers are not customer-billed; instead the admin records an internal `rate_amount`/`rate_type` on the developer's `portal.developers` row, for reference only — nothing currently computes billing from it.
+**Spark & Co FDE** developers are billed to customers through their (manual) Stripe subscription — unchanged. **Internal** developers are not customer-billed; instead the admin records an internal `rate_amount`/`rate_type` on the developer's `portal.developers` row, for reference only — nothing currently computes billing from it. (Hourly billing, SPA-754, uses its own per-initiative rates set in Settings → Billing — `portal.customer_hourly_rates` — not this field.)
 
 Calls `POST /users?type=developer` with `developerType` and, for internal developers, `rateAmount`/`rateType`. `createUser.ts` upserts these onto `portal.developers` right after creating the `users` row (same table `bio`/`tech_stack` live on — §3.8 — but Developer Type/Rate are creation-time only, not yet editable from Edit Profile). The `origin` field (portal URL) is used by the backend to build the invitation email link. On success the user list refreshes.
 
@@ -501,7 +501,7 @@ draft → approved → passed
 
 **Developer/admin asks a question:**
 1. Clarifications tab → "Ask a question"
-2. Type question, submit (button or `Cmd/Ctrl + Enter`)
+2. Type question, submit (button, `Enter` or `Cmd/Ctrl + Enter`; `Shift + Enter` for a new line)
 3. `POST /issues` with `{ issueId, question, ownerEmail, type: "question" }`
 4. Deletable (admin/developer only) while still unanswered; `409` once answered.
 
@@ -830,6 +830,10 @@ User lands on /{slug}/developer
 
 `customer`, `stakeholder`, and `admin` (when previewing a customer). Not in the developer sidebar.
 
+### Layout
+
+Top to bottom: **Project Stats & SDLC Metrics** (one card: its heading, minimized until opened, with both panels inside it once open — each still pinnable on its own; open or closed is kept per user in `portal.user_layout` as `monitor:stats`; SDLC Metrics only fetches once it's open, SPA-759), Releases, Projects Timeline, Metrics.
+
 ### 7.1 Data loaded on mount
 
 Three independent fetches: `GET /issues?slug=` (feeds `ProgressPieChart`/"Project Stats", same as the Client Dashboard — not merged with the data below), `GET /roadmap/?slug={slug}` (initiative + projects + milestones, **plus the initiative's team-wide cycle list**), and `GET /issueMetrics/?slug=` (7.4). A fourth, `GET /roadmap?cycleId=`, fires on demand when a cycle cell is clicked (7.3), not on mount.
@@ -879,7 +883,7 @@ Per-milestone cycle cells, colored by actual completion + due date (not Linear's
 | Open, not yet due | Blue/accent |
 | No issue that cycle | Uncolored |
 
-**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`; a pencil button opens `EditIssueModal` (saving invalidates the `roadmap` query).
+**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`, where it's edited in place (SPA-758; each save invalidates the `roadmap` query).
 
 ### 7.4 Metrics Panel — `MetricsPanel`
 
@@ -929,7 +933,7 @@ User lands on /{slug}/monitor
 | `components/metrics/metrics-panel.tsx` | Metrics filter bar + chart grid |
 | `components/metrics/cycle-metrics.tsx` | CycleBarChart + unused chart components |
 | `components/metrics/issues-metrics.tsx` | Issues by Status area chart |
-| `components/build/edit-issue-modal.tsx` | Edit modal opened from the drill-down panel |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal (SPA-758) |
 | `supabase/functions/roadmap/index.ts` | Backend: `?slug=` (projects/milestones/cycles) and `?cycleId=` (paginated team-wide cycle issues) |
 | `supabase/functions/dora/` | Backend: computes 7 of the 9 SDLC metrics from Git history, see [dora-flow.mmd](../supabase/functions/dora/diagrams/dora-flow.mmd) |
 | `supabase/functions/get-dora-metrics/` | Read-only endpoint `SoftwareKPIs` calls |
@@ -1235,6 +1239,11 @@ Lists invoices with date, amount, and status badge (paid=green, open=yellow, voi
 **Payment Method — `PaymentMethodPanel`**  
 Shows card brand, last 4 digits, expiry. "Add Card" or "Update Card" button calls `POST /stripe/create-customer-portal` → Stripe-hosted portal URL opened in new tab.
 
+**Admin billing controls** (admins only, above the panels; details in `docs/SETTINGS_FLOWS.md` → Tab 2 — Billing): Stripe Customer ID, invoicing mode (automatic/manual) and **invoice settings**, all through `stripe-edit`, which needs the admin's own session token. Invoice settings (SPA-754) are a **Flat rate / Charge hourly** toggle plus the client's **currency** (default USD):
+
+- **Flat rate:** an amount every N day/week/month/year, charged by the Stripe subscription.
+- **Charge hourly:** pauses the subscription's collection. The admin sets the invoice frequency and an hourly rate for each developer assigned to the initiative (pre-filled). A **Generate invoice** button opens a modal that asks for each developer's hours worked and shows hours × rate and the total. Confirming creates a Stripe invoice (one line per developer) and has Stripe email it to the client. The period is the frequency's length, starting the day after the last invoice's period (the first one asks for its start date). Each period can only be invoiced once.
+
 ### 10.4 Data flow
 
 ```
@@ -1245,6 +1254,10 @@ User lands on /{slug}/settings
   ├── Staffing tab (default):
   │     GET /assignments?customer_id → team members
   └── Billing tab:
+        GET /stripe-edit?customer_id → billing mode, flat/hourly, currency, amount, frequency
+        admins: Stripe ID + invoicing mode + invoice settings
+          (hourly: GET /stripe-edit?view=hourly → rates, last invoice, next period;
+           Generate invoice → POST /stripe-edit?action=generate-invoice)
         PendingBalance + NextPayment + Invoices + PaymentMethod
 ```
 
@@ -1261,6 +1274,9 @@ User lands on /{slug}/settings
 | Request a Spark & Co FDE developer (emails all admins, no record created) | POST | `/developer-requests` |
 | Get Stripe billing snapshot | GET | `/stripe/client?customer_id={stripeCustomerId}` |
 | Open Stripe Customer Portal (add/update card, renew) | POST | `/stripe/create-customer-portal` |
+| Get/set billing mode and invoice settings (flat or hourly, currency, amount, frequency, developer rates); editing is admin only | GET / PATCH | `/stripe-edit?customer_id={customerId}` |
+| Hourly: developers' rates, last invoice, next period (admin only) | GET | `/stripe-edit?customer_id={customerId}&view=hourly` |
+| Hourly: generate and email an invoice from the hours worked (admin only) | POST | `/stripe-edit?action=generate-invoice` |
 
 ### 10.6 File Map
 
@@ -1273,7 +1289,10 @@ User lands on /{slug}/settings
 | `components/settings/add-developer-modal.tsx` | Customer-facing Add Developer modal (Internal creation + Spark & Co FDE request) |
 | `components/settings/edit-internal-developer-modal.tsx` | Customer-facing edit modal for their own Internal developers |
 | `components/shared/tech-stack-picker.tsx` | Shared drag-to-reorder tech stack chip editor |
-| `components/settings/billing-section.tsx` | Billing layout — assembles all panels |
+| `components/settings/billing-section.tsx` | Billing layout — assembles all panels, plus the admin billing controls (invoice settings: flat or hourly) |
+| `components/settings/hourly-billing.tsx` | SPA-754: developer rate inputs, hourly summary, Generate invoice modal |
+| `lib/hourly-billing.ts` | Currencies, money formatting, period preview |
+| `supabase/functions/stripe-edit/` | Billing settings endpoint; `hourly.ts` (rates, invoice generation) and `hourlyBilling.ts` (pure: periods, rates, invoice lines) |
 | `components/settings/billing-panels/pending-balance.tsx` | Outstanding balance |
 | `components/settings/billing-panels/next-payment-panel.tsx` | Next invoice + canceled state |
 | `components/settings/billing-panels/invoices-panel.tsx` | Invoice history |
@@ -1317,12 +1336,13 @@ Set these as Supabase Edge Function secrets (`supabase secrets set ...`), or in 
 |---|---|---|---|
 | `AI_API_KEY` | **Yes** | — | Bearer token sent to the provider. **If unset, AI features are off** (see 12.3) |
 | `AI_MODEL` | **Yes** | — | Model id sent as `model`, e.g. `gemini-3.8-flash`, `gpt-4.1-mini`, or `Qwen/Qwen2.5-Coder-3B-Instruct` on the HF router |
-| `AI_BASE_URL` | No | `https://api.openai.com/v1` | OpenAI-compatible base URL. Trailing slashes are stripped, and requests go to `{AI_BASE_URL}/chat/completions` |
+| `AI_BASE_URL` | **Yes** | — | OpenAI-compatible base URL (for OpenAI itself: `https://api.openai.com/v1`). Requests go to `{AI_BASE_URL}/chat/completions`. **If unset, AI features are off** |
 | `AI_PROVIDER` | No | `openai` | Label only, used as the prefix of error messages (e.g. `gemini error: ...`). It does **not** change the request format |
-| `AI_REASONING_EFFORT` | No | — (not sent) | Sent as `reasoning_effort` when set. Gemini flash models "think" by default, which can make one call take 30–90 s (Query felt stuck). `low` cuts that to a few seconds, and `none` turns thinking off where the model allows it. Leave unset for models that reject the parameter (e.g. `gpt-4.1-mini`, Qwen) |
-| `AI_FALLBACK_MODEL` | No | — | Another model on the same provider, tried once when `AI_MODEL` still answers "busy" (429/5xx, e.g. Gemini's 503 "high demand") after the retries. Busy answers are retried after 1 s and 3 s first; if they stay busy, callers get "The AI model is busy right now…" (Query shows it as is) |
+| `AI_FALLBACK_MODEL` | No | — | Another model on the same provider, tried when `AI_MODEL` still answers "busy" (429/5xx, e.g. Gemini's 503 "high demand") after the retries. Busy answers are retried twice with backoff by the OpenAI SDK under aisuite; if they stay busy, callers get "The AI model is busy right now…" (Query shows it as is) |
 
-Current configuration (since November 2026): Hugging Face Inference Providers router, with the team lead's account (needs prepaid credits or PRO: Hugging Face stopped giving Free accounts monthly credits in October 2026, and without them every call fails with "You have no remaining credits"). `AI_MODEL` can be any chat model the router serves; append `:provider` (e.g. `:fastest`) to pin one. Leave `AI_REASONING_EFFORT` and `AI_FALLBACK_MODEL` **unset** unless the model supports them: Qwen rejects `reasoning_effort`, and a fallback model from another provider would 404.
+`AI_REASONING_EFFORT` is **no longer read** (aisuite drops `reasoning_effort`). Models that "think" by default (Gemini flash, gpt-oss) use their default effort, so calls can be slower than before.
+
+Current configuration (since November 2026): Hugging Face Inference Providers router, with the team lead's account (needs prepaid credits or PRO: Hugging Face stopped giving Free accounts monthly credits in October 2026, and without them every call fails with "You have no remaining credits"). `AI_MODEL` can be any chat model the router serves; append `:provider` (e.g. `:fastest`) to pin one. Leave `AI_FALLBACK_MODEL` **unset** unless the provider serves it: a fallback model from another provider would 404.
 
 ```
 AI_PROVIDER=huggingface
@@ -1331,35 +1351,34 @@ AI_MODEL=Qwen/Qwen2.5-Coder-3B-Instruct
 AI_API_KEY=hf_...
 ```
 
-Small models (3B) follow instructions loosely: in Query they may write the explanation in Chinese or get complex SQL wrong. A larger one (`Qwen/Qwen2.5-Coder-32B-Instruct`, `meta-llama/Llama-3.3-70B-Instruct`) is more reliable, if the router's providers support strict `json_schema` for it.
+Small models (3B) follow instructions loosely: in Query they may write the explanation in Chinese or get complex SQL wrong. A larger one (`Qwen/Qwen2.5-Coder-32B-Instruct`, `meta-llama/Llama-3.3-70B-Instruct`) is more reliable, if the router's providers support forced tool calls for it.
 
-Previous configuration, Google Gemini through its OpenAI-compatible endpoint, on the free tier (rate-limited; the limits per project are in Google AI Studio). Key from https://aistudio.google.com → Get API key. `AI_REASONING_EFFORT=low` keeps Query answers to a few seconds; `none` may not be accepted by Gemini 3 models.
+Previous configuration, Google Gemini through its OpenAI-compatible endpoint, on the free tier (rate-limited; the limits per project are in Google AI Studio). Key from https://aistudio.google.com → Get API key. (It used `AI_REASONING_EFFORT=low` to keep Query answers to a few seconds; that variable is no longer read.)
 
 ```
 AI_PROVIDER=gemini
 AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 AI_MODEL=gemini-3.8-flash
-AI_REASONING_EFFORT=low
 AI_FALLBACK_MODEL=gemini-2.5-flash
 AI_API_KEY=AIza...
 ```
 
 On Gemini's free tier, Google may use what's sent (prompts) to improve its products. For Query that means questions and database structure, never rows. Consider a paid tier before using it with client databases.
 
-> **Migration note:** before SPA-514 the debounce analyzers read `OPENAI_API_KEY` and hardcoded `gpt-4.1-mini` against OpenAI's `/v1/responses` endpoint, and `generateSuggestion.ts` was hardcoded to Hugging Face. `OPENAI_API_KEY` is **no longer read by anything**. To keep the previous behavior, set `AI_API_KEY` to the old OpenAI key and `AI_MODEL=gpt-4.1-mini` (leave `AI_BASE_URL` unset).
+> **Migration note:** before SPA-514 the debounce analyzers read `OPENAI_API_KEY` and hardcoded `gpt-4.1-mini` against OpenAI's `/v1/responses` endpoint, and `generateSuggestion.ts` was hardcoded to Hugging Face. `OPENAI_API_KEY` is **no longer read by anything**. To keep the previous behavior, set `AI_API_KEY` to the old OpenAI key and `AI_MODEL=gpt-4.1-mini`, with `AI_BASE_URL=https://api.openai.com/v1`.
 
 ### 12.2 How it works
 
 `requestJson<T>(prompt, { name, schema })`:
 
-1. Throws immediately if `AI_API_KEY` or `AI_MODEL` is missing. No network call is made.
-2. `POST {AI_BASE_URL}/chat/completions` with `model`, a single `user` message containing the prompt, and `response_format: { type: "json_schema", json_schema: { name, strict: true, schema } }`.
-3. On a non-2xx response it throws `"{AI_PROVIDER} error: {body}"`, and on an empty completion it throws `"{AI_PROVIDER} returned no content"`.
-4. Parses `choices[0].message.content` (`parseJsonContent`) and returns it typed as `T`. Some Hugging Face providers wrap the JSON in ```` ```json ```` fences or add a `<think>…</think>` block before it; both are stripped.
+1. Throws immediately if `AI_API_KEY`, `AI_BASE_URL` or `AI_MODEL` is missing. No network call is made.
+2. Calls `client.chat.completions.create` from the `aisuite` package (`npm:aisuite@0.1.1`, its `openai` provider with `baseURL: AI_BASE_URL`), model `openai:{AI_MODEL}`, a single `user` message containing the prompt, and one tool `respond` with `strict: true` and `parameters: schema`, forced with `tool_choice`.
+3. On a provider error it throws `"{AI_PROVIDER} error: {message}"` (or `AiBusyError` when it stays busy), and on an empty completion it throws `"{AI_PROVIDER} returned no content"`.
+4. Parses the `respond` call's arguments (or `message.content` if the model ignored the tool) with `parseJsonContent` and returns it typed as `T`. Some Hugging Face providers wrap the JSON in ```` ```json ```` fences or add a `<think>…</think>` block before it; both are stripped.
 
-`aiEnabled()` returns whether `AI_API_KEY` is set, for callers that want to check up front.
+`aiEnabled()` returns whether `AI_API_KEY` and `AI_BASE_URL` are set, for callers that want to check up front.
 
-It calls the endpoint with a raw `fetch` in the OpenAI Chat Completions format rather than using the `aisuite` package: aisuite's OpenAI adapter drops `response_format`, and every caller depends on strict schema-enforced JSON. The chosen model/provider must therefore support `json_schema` structured outputs.
+Why a forced tool call instead of `response_format`: aisuite's OpenAI adapter only forwards a fixed list of fields and drops `response_format` and `reasoning_effort`, but it passes `tools` and `tool_choice` through, and every caller depends on strict schema-enforced JSON. The chosen model/provider must therefore support tool calling with a forced `tool_choice`. aisuite's `anthropic` provider drops `tool_choice`, so only the `openai` provider is used, with any OpenAI-compatible endpoint.
 
 ### 12.3 Behavior when AI is disabled or fails
 

@@ -8,7 +8,6 @@ import { SCHEMAS_BUCKET } from "../data-sources/columns.ts";
 import { findDataSource, storedPassword } from "../data-sources/manageDataSources.ts";
 import { configFor, engineFor } from "../data-sources/engines.ts";
 import { generateQuery } from "./prompt.ts";
-import { checkSql } from "./checkSql.ts";
 import type { StoredQuery } from "./historyEntry.ts";
 
 const CONCURRENCY = 3;
@@ -45,15 +44,15 @@ async function loadDataSource(dataSourceId: string) {
   }
 }
 
-// Checks the SQL and runs it. Never throws: what goes wrong is the answer's
-// `error`.
+// Checks the query (SQL, or a Firestore query: each engine its own) and runs
+// it. Never throws: what goes wrong is the answer's `error`.
 async function runSql(dataSource: any, sql: string, answer: any) {
-  const checked = checkSql(sql);
+  const engine = engineFor(dataSource.type);
+  const checked = engine.check(sql);
   if ("error" in checked) {
     return { ...answer, sql, error: checked.error };
   }
 
-  const engine = engineFor(dataSource.type);
   try {
     const config = configFor(dataSource, await storedPassword(dataSource.id));
     try {

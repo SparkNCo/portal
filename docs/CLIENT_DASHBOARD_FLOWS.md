@@ -78,6 +78,7 @@ The portal is dark by default. **Light mode** in the sidebar (`components/theme-
 - **The OS / browser preference isn't followed** (`enableSystem={false}`); only the toggle changes it.
 - **Colors** (`app/globals.css`, `html.light`): the brand black and cream swap places (`#111111` ↔ `#f7f4f0`), and the neutrals built on them (muted, border, sidebar, the `--surface-*` depth layers, chart grid / axis / tooltip) invert with them. The primary orange, the chart series and destructive / warning / success stay the same.
 - **Form fields and menus are white** with dark text in light mode: inputs, textareas, select triggers and inline pickers take `FIELD_LIGHT_CLASSES`, dropdown lists `MENU_LIGHT_CLASSES` (`components/ui/field-classes.ts`, `[.light_&]:` Tailwind variants). New fields should use them too.
+- **Dropdowns scroll with the mouse wheel inside modals.** Popovers (`components/ui/popover.tsx`, used by `InlineSelect` and every picker) are portaled to `<body>`, outside an open Dialog, whose scroll lock would swallow wheel/touch scrolling there; `PopoverContent` stops those events from reaching it. Select and DropdownMenu handle their own scroll lock and never had the problem.
 - **Ticket cards** (`.light-card*` in `globals.css`) are built on the `--surface-*` tokens, so they follow the theme without changes.
 - The toggle only renders once mounted (the theme is only known in the browser), so the server's label can't differ from the client's.
 

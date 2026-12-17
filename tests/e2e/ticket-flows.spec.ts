@@ -318,8 +318,15 @@ test.describe('Creating tickets', () => {
     await form.getByLabel('Project').click();
     await page.getByRole('option', { name: 'E2E With releases' }).click();
     await expect(release).toBeEnabled();
+    await expect(release).toContainText('No release');
     await release.click();
-    await expect(page.getByRole('option', { name: 'E2E Release' })).toBeVisible();
+    await page.getByRole('option', { name: 'E2E Release' }).click();
+    await expect(release).toContainText('E2E Release');
+
+    // A ticket doesn't need a release: back to none (SPA-756).
+    await release.click();
+    await page.getByRole('option', { name: 'No release', exact: true }).click();
+    await expect(release).toContainText('No release');
   });
 
   for (const kind of ['Request a Feature', 'Report a Bug'] as const) {
@@ -817,9 +824,9 @@ test('release cards: in date order with their status, past ones hidden, and one 
   // Renaming releases isn't the client's: no warning.
   await expect(region.getByText(/has no number/)).toHaveCount(0);
 
-  await region.getByRole('button', { name: 'Show past releases (1)' }).click();
-  await expect(cards).toHaveCount(5);
-  await expect(cards.nth(0)).toContainText(/1\.8\s*Released/);
+  // Released ones show, but can't be picked: not a button (SPA-757).
+  await expect(region.getByText('Released', { exact: true })).toBeVisible();
+  await expect(cards.filter({ hasText: '1.8' })).toHaveCount(0);
 
   // Both projects' milestones, in one list.
   await cards.filter({ hasText: '2.1' }).click();
