@@ -21,6 +21,8 @@ import {
   FileCheck2,
   FileX,
   ArrowRightLeft,
+  Rocket,
+  Undo2,
   Maximize2,
   Minimize2,
   Search,
@@ -65,6 +67,8 @@ const ACTION_PHRASES: Record<string, string> = {
   document_request_completed: "delivered the document request",
   document_shared: "shared a document with you",
   status_changed: "changed the status",
+  release_approved: "approved",
+  release_approval_removed: "removed the approval of",
 };
 
 // Notifications whose preview is something someone wrote, shown under the
@@ -78,6 +82,8 @@ const MESSAGE_ACTIONS = new Set([
   "decision_answered",
   "demo_comment_added",
   "demo_comment_edited",
+  // "Deploy on Dec 20".
+  "release_approved",
 ]);
 
 // Status changes carry the from/to in the preview ("from QA to UAT").
@@ -131,6 +137,8 @@ const ACTION_ICONS: Record<string, typeof MessageCircle> = {
   document_request_completed: FileCheck2,
   document_shared: FileText,
   status_changed: ArrowRightLeft,
+  release_approved: Rocket,
+  release_approval_removed: Undo2,
 };
 
 function formatRelativeTime(iso: string): string {

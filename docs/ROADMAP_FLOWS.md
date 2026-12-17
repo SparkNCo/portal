@@ -31,6 +31,16 @@ Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releas
 
 **Admins and Spark & Co developers** (not the ones a customer added, `developerType: "internal"`, nor clients) also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project (no link to Linear or Jira: nobody gets one, so no role check is needed); not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
 
+### Approve Release (SPA-771)
+
+For customers with `customers.release_approval_required` (on by default; migration `20261217140000_customers_release_approval.sql`), the client approves a release before it's deployed.
+
+- **The button**: in the header (`components/headerDashboard.tsx` → `components/roadmap/approve-release-button.tsx`), left of the bell, on every `/{slug}/…` page. Shown to the customer, its stakeholders, and admins previewing it; never to developers. While a release is **Ready to deploy** (the table above) and not approved: an orange **Approve Release** button. Clicking it opens a "Congratulations!" modal with what's being deployed (the release's milestones and their finished tickets) and a **Deployment date**, defaulting to the release's target date (the latest of its milestones'), never before today.
+- **Approved**: the button becomes a quieter **Remove Approval** (ghost, gray) until the release is released (its target date passes with every ticket finished). Removing it brings back "Approve Release".
+- **Stored on the customer**: `approved_release` (the number, "2.1"), `approved_release_deploy_date`, `approved_release_by`, `approved_release_at`. One approval at a time: when the next release is ready, its number differs, so the button shows "Approve Release" again.
+- **For the developers**: the release cards (Monitor and the Developer Dashboard) show a green notice above the row, "Release 2.1 approved by … on …. Deploy it on Dec 20.", and the card says **Approved** with "Deploy on Dec 20". A ready release still waiting for the client says **Awaiting approval**. Approving or removing notifies the initiative's developers (linked to their dashboard), admins and the rest of the client's team (linked to Monitor): "approved "Release 2.1"" with "Deploy on …", or "removed the approval of "Release 2.1"".
+- **API** (`supabase/functions/roadmap`, `releaseApproval.ts`): `GET /roadmap?slug=&releases=1` also answers `approval: { required, release, deployDate, approvedAt, approvedBy }`. `POST /roadmap?slug=&approval=1 { email, release, deployDate }` approves; `DELETE /roadmap?slug=&approval=1 { email }` removes it. Both check that the caller is the customer, one of its stakeholders or an admin (403 otherwise) and that the customer uses approvals (400). The backend doesn't recheck that the release is the ready one; the button only offers that one.
+
 Creating a ticket (Request a Feature, Report a Bug, Bulk Import) in a release without a number asks first (`components/shared/release-number-warning.tsx`): Go back, or Create anyway.
 
 ---

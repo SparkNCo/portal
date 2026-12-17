@@ -9,7 +9,11 @@
 //       → { projectId: [ids of those cycles it has tickets in] }
 //   ?slug=&releases=1      → { releases: milestones that start with a number,
 //                             with their ticket counts (the release cards),
-//                             others: the rest, in projects that aren't over }
+//                             others: the rest, in projects that aren't over,
+//                             approval: the client's release approval (SPA-771) }
+//   POST   ?slug=&approval=1 { email, release, deployDate } → approves a release
+//   DELETE ?slug=&approval=1 { email }                      → removes the approval
+//       (both answer the new approval; releaseApproval.ts)
 //   ?milestoneIds={ids}[&after=]                    → issues of several milestones
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
 //   ?cycleId=&slug=[&after=]                        → a whole cycle: the
@@ -18,6 +22,7 @@
 import { corsHeaders } from "../utils/headers.ts";
 import { TicketError } from "../lib/tickets/errors.ts";
 import { customerBySlug, roadmapForCustomer, roadmapForId } from "../lib/tickets/provider.ts";
+import { ApprovalError, approveRelease, getReleaseApproval, removeReleaseApproval } from "./releaseApproval.ts";
 
 const EMPTY_PAGE = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
 
@@ -83,7 +88,11 @@ async function projects(searchParams: URLSearchParams) {
   }
 
   if (searchParams.has("releases")) {
-    return json(await roadmapForCustomer(customer).releases());
+    const [releases, approval] = await Promise.all([
+      roadmapForCustomer(customer).releases(),
+      getReleaseApproval(customer.customer_id),
+    ]);
+    return json({ ...releases, approval });
   }
 
   const projectsAfter = searchParams.get("projectsAfter");
@@ -100,6 +109,27 @@ async function projects(searchParams: URLSearchParams) {
   return json({ ...data, cycles });
 }
 
+// SPA-771: approving a release (POST) or removing the approval (DELETE).
+async function approval(req: Request, searchParams: URLSearchParams) {
+  const rawSlug = searchParams.get("slug");
+  const slug = rawSlug ? decodeURIComponent(rawSlug) : null;
+  if (!slug) {
+    return json({ error: "Missing slug" }, 400);
+  }
+  const customer = await customerBySlug(slug);
+  if (!customer) {
+    return json({ error: "Customer not found" }, 404);
+  }
+  const body = await req.json().catch(() => ({}));
+  if (req.method === "POST") {
+    return json(await approveRelease(customer, slug, body));
+  }
+  if (req.method === "DELETE") {
+    return json(await removeReleaseApproval(customer, slug, body));
+  }
+  return json({ error: "Method not allowed" }, 405);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
@@ -107,6 +137,9 @@ Deno.serve(async (req) => {
 
   try {
     const { searchParams } = new URL(req.url);
+    if (searchParams.has("approval")) {
+      return await approval(req, searchParams);
+    }
     if (searchParams.has("projectCycles")) {
       return json(await projectCycles(searchParams));
     }
@@ -115,7 +148,7 @@ Deno.serve(async (req) => {
     }
     return await projects(searchParams);
   } catch (error) {
-    if (error instanceof TicketError) return json({ error: error.message }, error.status);
+    if (error instanceof TicketError || error instanceof ApprovalError) return json({ error: error.message }, error.status);
     console.error("[roadmap] request failed", error.message);
     return json({ error: error.message }, 500);
   }

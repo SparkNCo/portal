@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, Rocket } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Rocket } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useReleases } from "@/hooks/use-releases";
+import { useReleases, type ReleaseApproval } from "@/hooks/use-releases";
 import { useUser } from "context/UserContext";
 import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
 import { cn, formatDay } from "@/lib/utils";
@@ -26,8 +26,23 @@ const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
 // relative: keeps its sr-only text inside the scrolling row.
 const CARD_BOX = "relative flex min-w-48 shrink-0 basis-[calc((100%-3rem)/5)] flex-col gap-1 rounded-lg border p-3 text-left";
 
-function ReleaseCardBody({ release }: Readonly<{ release: Release }>) {
-  const status = STATUS[release.status];
+// SPA-771: the card's label for the client's release approval: "Approved"
+// with the date to deploy on, or, for a ready release of a customer that
+// approves releases, "Awaiting approval" so nobody deploys it yet.
+type CardApproval = { deployDate: string | null } | "awaiting" | null;
+
+function statusLabel(release: Release, approval: CardApproval): string {
+  if (approval === "awaiting") {
+    return "Awaiting approval";
+  }
+  if (approval) {
+    return "Approved";
+  }
+  return STATUS[release.status].label;
+}
+
+function ReleaseCardBody({ release, approval = null }: Readonly<{ release: Release; approval?: CardApproval }>) {
+  const label = statusLabel(release, approval);
   return (
     <>
       <span className="flex w-full items-baseline justify-between gap-2">
@@ -35,7 +50,7 @@ function ReleaseCardBody({ release }: Readonly<{ release: Release }>) {
           <span className="sr-only">Release </span>
           {release.number}
         </span>
-        <span className="smalltext italic whitespace-nowrap text-muted-foreground">{status.label}</span>
+        <span className="smalltext italic whitespace-nowrap text-muted-foreground">{label}</span>
       </span>
       <span className="flex items-center gap-1.5 smalltext text-muted-foreground">
         {release.targetDate ? formatDay(release.targetDate) : "No date"}
@@ -52,6 +67,12 @@ function ReleaseCardBody({ release }: Readonly<{ release: Release }>) {
       </span>
       {release.projectNames.length > 0 && (
         <span className="smalltext truncate text-muted-foreground">{release.projectNames.join(", ")}</span>
+      )}
+      {approval && approval !== "awaiting" && approval.deployDate && (
+        <span className="flex items-center gap-1.5 smalltext font-medium text-foreground">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" aria-hidden="true" />
+          Deploy on {formatDay(approval.deployDate)}
+        </span>
       )}
     </>
   );
@@ -74,11 +95,13 @@ function ReleaseCard({
   release,
   selected,
   pickedMilestoneId,
+  approval,
   onClick,
   onPickMilestone,
 }: Readonly<{
   release: Release;
   selected: boolean;
+  approval: CardApproval;
   // The one milestone it's narrowed to, when one was picked from its list.
   pickedMilestoneId: string | null;
   onClick: () => void;
@@ -90,7 +113,7 @@ function ReleaseCard({
   if (release.status === "released") {
     return (
       <div className={cn(CARD_BOX, status.card)}>
-        <ReleaseCardBody release={release} />
+        <ReleaseCardBody release={release} approval={approval} />
       </div>
     );
   }
@@ -110,7 +133,7 @@ function ReleaseCard({
             selected && "ring-2 ring-primary",
           )}
         >
-          <ReleaseCardBody release={release} />
+          <ReleaseCardBody release={release} approval={approval} />
         </button>
       </TooltipTrigger>
       {/* Its milestones, and why the dates may not match: the project's own
@@ -196,6 +219,32 @@ function UnnumberedWarning({ milestones }: Readonly<{ milestones: UnnumberedMile
   );
 }
 
+// SPA-771: the client approved a release; the developers deploy it on the
+// date they picked.
+function ApprovalNotice({ release, approval }: Readonly<{ release: Release; approval: ReleaseApproval }>) {
+  const by = approval.approvedBy ? ` by ${approval.approvedBy}` : "";
+  // A timestamp: the day in the viewer's time zone.
+  const approvedDay = approval.approvedAt
+    ? new Date(approval.approvedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    : null;
+  const on = approvedDay ? ` on ${approvedDay}` : "";
+  return (
+    <div className="mb-3 flex items-start gap-2 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-2 smalltext text-foreground">
+      <CheckCircle2 className="mt-[5px] h-4 w-4 shrink-0 text-green-500" aria-hidden="true" />
+      <p className="min-w-0">
+        <span className="font-semibold">Release {release.number} approved</span>
+        {by}
+        {on}.
+        {approval.deployDate && (
+          <>
+            {" "}Deploy it on <span className="font-semibold">{formatDay(approval.deployDate)}</span>.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 // At the top of Monitor (and the developer's Dashboard): one card per release
 // number, left to right by date. The row starts at the next upcoming one;
 // past ones (released or past due) are to its left, newest first as it
@@ -211,7 +260,17 @@ export function ReleaseCards({
   onSelect: (release: Release | null) => void;
 }>) {
   const { profile } = useUser();
-  const { releases, unnumbered, query } = useReleases(slug);
+  const { releases, unnumbered, approval, query } = useReleases(slug);
+  // SPA-771: the release the client approved, while it isn't deployed yet.
+  const approvedRelease = approval?.release
+    ? releases.find((r) => r.number === approval.release && r.status !== "released")
+    : undefined;
+  const cardApproval = (release: Release): CardApproval => {
+    if (release === approvedRelease) {
+      return { deployDate: approval?.deployDate ?? null };
+    }
+    return approval?.required && release.status === "ready" ? "awaiting" : null;
+  };
   // Only Spark & Co can rename them: admins and our own developers, not the
   // ones a customer added ("internal", External to admins) nor clients.
   const canRename =
@@ -274,6 +333,7 @@ export function ReleaseCards({
           </p>
         )}
         {!query.isLoading && !query.isError && toNumber.length > 0 && <UnnumberedWarning milestones={toNumber} />}
+        {approvedRelease && approval && <ApprovalNotice release={approvedRelease} approval={approval} />}
         {!query.isLoading && !query.isError && releases.length === 0 && (
           <p className="smalltext text-muted-foreground">No releases yet.</p>
         )}
@@ -290,6 +350,7 @@ export function ReleaseCards({
                     release={release}
                     selected={selected}
                     pickedMilestoneId={pickedMilestoneId}
+                    approval={cardApproval(release)}
                     // Narrowed to one milestone: back to the whole release.
                     // Otherwise it toggles.
                     onClick={() => {
