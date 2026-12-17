@@ -6,8 +6,9 @@ import { corsHeaders } from "../utils/headers.ts";
 import { EMBED_WORDS_PER_CALL, embedTest, upsertTestVector, queryTopTestMatches } from "../lib/vector.ts";
 import { resolveLinearSlug } from "../utils/slug.ts";
 
-// Raised from the original 0.7 (see test-picker.tsx) to 0.8.
-const SIMILARITY_THRESHOLD = 0.8;
+// Raised from the original 0.7 to 0.8, then to 0.85: fewer, closer matches
+// (test-picker.tsx filters at the same value).
+const SIMILARITY_THRESHOLD = 0.85;
 
 const SCHEMA = "portal";
 
