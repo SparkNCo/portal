@@ -54,7 +54,7 @@ export function isClosedIssue(issue: { state?: { name?: string } | null }): bool
 }
 
 // Raw color values (not Tailwind classes) for charts that need an actual
-// `fill`/`stroke` value — shared so "Project Stats" and "Issues by Status"
+// `fill`/`stroke` value — shared so "Project Progress" and "Issues by Status"
 // never disagree on which color a given status is. Keyed by name (not
 // index/position) so a status is always the same color everywhere,
 // regardless of what else is present in a given chart's data.

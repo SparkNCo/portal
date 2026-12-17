@@ -41,7 +41,7 @@ Three independent queries fire when the page mounts:
 
 ### `GET /issues?slug={slug}` (via the shared `fetchIssues` helper)
 
-The same issue-list fetch the Client/Developer dashboards use. Feeds `allIssues`, which is passed straight into `ProgressPieChart` ("Project Stats" — see `app/docs/CLIENT_DASHBOARD_FLOWS.md`, it's the identical donut/legend component). Nothing on this page merges it with the roadmap/milestone data below — it's purely for that one chart.
+The same issue-list fetch the Client/Developer dashboards use. Feeds `allIssues`, which is passed straight into `ProgressPieChart` ("Project Progress" — see `app/docs/CLIENT_DASHBOARD_FLOWS.md`, it's the identical donut/legend component). Nothing on this page merges it with the roadmap/milestone data below — it's purely for that one chart.
 
 ### `GET /roadmap/?slug={slug}`
 
@@ -89,17 +89,17 @@ A second, distinct use of the same `roadmap` function — fetches the *real, com
 
 ## Page Layout
 
-The page renders these stacked sections. Project Stats, SDLC Metrics, the Timeline and Metrics are each individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below).
+The page renders these stacked sections. Project Progress, SDLC Metrics, the Timeline and Metrics are each individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below).
 
-Project Stats and SDLC Metrics sit at the top, under one **"Project Stats & SDLC Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Opened, both panels sit inside that heading's card, side by side (one panel, not two loose cards); each keeps its own pin and expand. Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:stats`), like Suggested Features on Build.
+Project Progress and SDLC Metrics sit at the top, under one **"Delivery Quality Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Opened, both panels sit inside that heading's card, side by side (one panel, not two loose cards); each keeps its own pin and expand. Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:delivery_quality`), like Suggested Features on Build.
 
 ```
 ┌─────────────────────────────────────────────┐
-│  ▸ Project Stats & SDLC Metrics  (minimized) │
+│  ▸ Delivery Quality Metrics      (minimized) │
 └─────────────────────────────────────────────┘
 ┌───────────────────────┬───────────────────────┐   (only when opened)
 │  ProgressPieChart      │  SoftwareKPIs (SDLC)   │
-│  ("Project Stats")     │                       │
+│  ("Project Progress")  │                       │
 └───────────────────────┴───────────────────────┘
 ┌─────────────────────────────────────┐
 │  ReleaseCards  (Releases)            │
@@ -263,7 +263,7 @@ This gives an immediate visual of whether the team is consistently completing wh
 
 **Source:** `components/metrics/issues-metrics.tsx`
 
-A **stacked area chart** showing how issues were distributed across statuses over time for the selected cycle (or across cycles — see "Which control wins" above). Statuses are drawn in a fixed order/color (`STATUS_ORDER`, `CHART_STATUS_COLORS` — the same lookup "Project Stats" uses on the Client Dashboard, so a status is always the same color everywhere) — **except `Backlog`, which is excluded here**: this chart is always scoped to a cycle (or cycles), and Backlog issues never belong to a cycle, so it would only ever render as a flat zero line/legend entry.
+A **stacked area chart** showing how issues were distributed across statuses over time for the selected cycle (or across cycles — see "Which control wins" above). Statuses are drawn in a fixed order/color (`STATUS_ORDER`, `CHART_STATUS_COLORS` — the same lookup "Project Progress" uses on the Client Dashboard, so a status is always the same color everywhere) — **except `Backlog`, which is excluded here**: this chart is always scoped to a cycle (or cycles), and Backlog issues never belong to a cycle, so it would only ever render as a flat zero line/legend entry.
 
 The X axis is time (dates), the Y axis is the count of issues in each status on that day. This lets you see the flow of work through the pipeline — for example, whether issues piled up in QA or moved smoothly into Done.
 
@@ -292,7 +292,7 @@ User lands on /{slug}/monitor
           │
           ├── AuthGate checks Supabase session → if invalid, redirect to /
           │
-          ├── GET /issues?slug={slug}  →  allIssues  →  ProgressPieChart ("Project Stats")
+          ├── GET /issues?slug={slug}  →  allIssues  →  ProgressPieChart ("Project Progress")
           │
           ├── GET /roadmap/?slug={slug}
           │     → initiative.projects.nodes[] + cycles.nodes[] loaded
@@ -324,7 +324,7 @@ User lands on /{slug}/monitor
 | File | Responsibility |
 |---|---|
 | `app/[slug]/(portal)/monitor/page.tsx` | Main roadmap page — fetches issues/roadmap data, renders all sections |
-| `components/client/progress-pie-chart.tsx` | "Project Stats" donut chart, shared with the Client Dashboard |
+| `components/client/progress-pie-chart.tsx` | "Project Progress" donut chart, shared with the Client Dashboard |
 | `components/roadmap/software-kpis.tsx` | Software KPIs — fetches and renders the 9 SDLC metric tiles |
 | `components/roadmap/roadmap-timeline.tsx` | Timeline shell — cycle-column windowing, project grouping, cycle-drill-down fetch/state, issue modals |
 | `components/roadmap/ProjectRow.tsx` | Single project row — toggles between collapsed and expanded view, computes per-milestone cycle membership |

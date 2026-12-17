@@ -62,7 +62,7 @@ Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting 
 
 ### Expanding panels on other pages
 
-The Dashboard's panels have an expand button (full width ↔ half), saved in `pinned_panels.full_width`. The two-column panels on **Monitor** (Project Stats, SDLC Metrics) have the same button, next to their pin, through `PagePanel` (`components/dashboard/page-panel.tsx`). So do the two charts inside **Metrics** (Cycle Scope vs Completed, Issues by Status), on Monitor and when Metrics is pinned to the Dashboard; they can't be pinned on their own, so they have no pin, and their grid only goes two-column from `lg`, so the button shows from there. Panels that already take the full width (Build's ticket panels, the Roadmap, Metrics itself) don't need it.
+The Dashboard's panels have an expand button (full width ↔ half), saved in `pinned_panels.full_width`. The two-column panels on **Monitor** (Project Progress, SDLC Metrics) have the same button, next to their pin, through `PagePanel` (`components/dashboard/page-panel.tsx`). So do the two charts inside **Metrics** (Cycle Scope vs Completed, Issues by Status), on Monitor and when Metrics is pinned to the Dashboard; they can't be pinned on their own, so they have no pin, and their grid only goes two-column from `lg`, so the button shows from there. Panels that already take the full width (Build's ticket panels, the Roadmap, Metrics itself) don't need it.
 
 - Saved per user and **per page** in `portal.user_layout.expanded_panels` as `page:panel` (e.g. `build:build_backlog`), so widening a panel on Build doesn't change it on the Dashboard, and developers (who can't pin) get it too.
 - Like on the Dashboard, the button only shows from the `md` breakpoint up, where the grid has two columns.
@@ -142,7 +142,7 @@ Below it, above the pinned panels, "View your dashboard" with two down arrows (a
 
 The main content area is a **2-column grid** (stacks to 1 column on mobile) with four cards:
 
-### 1. Project Stats — `ProgressPieChart`
+### 1. Project Progress — `ProgressPieChart`
 
 **Source:** `components/client/progress-pie-chart.tsx`
 
@@ -270,7 +270,7 @@ User lands on /{slug}/dashboard
 | `lib/user-layout.ts` / `hooks/use-user-layout.ts` | Each user's screen layout (`portal.user_layout`): menu order and widened panels — how they're applied, and reading/saving them |
 | `components/dashboard/page-panel.tsx` | `PagePanel`: a Build / Monitor panel with the expand button and the pin |
 | `components/headerDashboard.tsx` | Sticky top header with title, subtitle, and mobile menu toggle |
-| `components/client/progress-pie-chart.tsx` | Project Stats donut chart |
+| `components/client/progress-pie-chart.tsx` | Project Progress donut chart |
 | `components/roadmap/software-kpis.tsx` | SDLC Metrics card |
 | `components/dashboard/ask-project.tsx` | "Ask your app anything" panel at the top (global query, `ASK_FLOWS.md`) |
 | `supabase/functions/manual-metrics/` | `PATCH` endpoint for the 2 manually-entered SDLC metrics (Code Coverage, Sonar Quality Gate) |
