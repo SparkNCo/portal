@@ -10,6 +10,7 @@ import { linearRequest } from "./client.ts";
 import {
   CYCLE_ISSUES_QUERY,
   FIRST_PROJECT_QUERY,
+  INITIATIVE_PROJECT_IDS_QUERY,
   MILESTONE_ISSUES_QUERY,
   PROJECT_ISSUES_QUERY,
   PROJECT_TEAM_QUERY,
@@ -165,11 +166,26 @@ export function linearRoadmap(customer: TicketCustomer | null) {
       return Object.fromEntries(Object.entries(found).map(([id, cycles]) => [id, [...cycles]]));
     },
 
-    // A cycle clicked: its issues, optionally narrowed to a project and/or milestone.
+    // A cycle clicked: its issues, optionally narrowed to a project and/or
+    // milestone. A whole cycle (its column header) is narrowed to the
+    // initiative's projects: cycles are the team's, and a team can hold other
+    // clients' projects too.
     async cycleIssues(cycleId: string, after: string | null, projectId: string | null, milestoneId: string | null) {
       const filter: Record<string, unknown> = {};
       if (projectId) filter.project = { id: { eq: projectId } };
       if (milestoneId) filter.projectMilestone = { id: { eq: milestoneId } };
+      if (!projectId && !milestoneId) {
+        const projectIds: string[] = [];
+        let projectsAfter: string | null = null;
+        do {
+          const data = await linearRequest(INITIATIVE_PROJECT_IDS_QUERY, { initiativeId: initiativeId(), after: projectsAfter });
+          const projects = data?.initiative?.projects;
+          for (const project of projects?.nodes ?? []) projectIds.push(project.id);
+          projectsAfter = nextCursor(projects);
+        } while (projectsAfter);
+        if (projectIds.length === 0) return EMPTY_PAGE;
+        filter.project = { id: { in: projectIds } };
+      }
       const data = await linearRequest(CYCLE_ISSUES_QUERY, { cycleId, after, filter: Object.keys(filter).length ? filter : null });
       return data?.cycle?.issues ?? EMPTY_PAGE;
     },

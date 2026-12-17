@@ -12,6 +12,8 @@
 //                             others: the rest, in projects that aren't over }
 //   ?milestoneIds={ids}[&after=]                    → issues of several milestones
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
+//   ?cycleId=&slug=[&after=]                        → a whole cycle: the
+//                                                     customer's issues in it
 //   ?milestoneId= | ?projectId= [&after=]           → issues of a milestone / project
 import { corsHeaders } from "../utils/headers.ts";
 import { TicketError } from "../lib/tickets/errors.ts";
@@ -39,6 +41,14 @@ async function issues(searchParams: URLSearchParams) {
   if (milestoneIds.length > 0) {
     // One customer's milestones: all from the same ticket system.
     return await (await roadmapForId(milestoneIds[0])).milestonesIssues(milestoneIds, after);
+  }
+  if (cycleId && !projectId && !milestoneId) {
+    // A whole cycle (its column header): only this customer's tickets in it,
+    // so the customer is needed (the slug), not just the cycle's id.
+    const rawSlug = searchParams.get("slug");
+    const customer = rawSlug ? await customerBySlug(decodeURIComponent(rawSlug)) : null;
+    if (!customer) throw new TicketError("A whole cycle needs the customer's slug", 400);
+    return await roadmapForCustomer(customer).cycleIssues(cycleId, after, null, null);
   }
   if (cycleId) {
     return await (await roadmapForId(cycleId)).cycleIssues(cycleId, after, projectId, milestoneId);
