@@ -451,7 +451,7 @@ Backlog → Planning → Business Review → Development → QA → UAT → Done
 
 Defined in `STATUS_ORDER` (`components/client/issues.types.ts`) — used for sorting/ordering elsewhere in the app. The Description tab has no generic "advance to next state" control. State only changes at these specific points, available to every role:
 
-- **Business Review → Development**: a **"Complete Review"** button, always available — it doesn't block on open questions (that used to make the button vanish with no explanation). Instead the Clarifications tab shows a warning icon while any question is unanswered; requirement updates don't count toward that.
+- **Business Review → Development**: a **"Complete Review"** button, always available — it doesn't block on open questions (that used to make the button vanish with no explanation). The Clarifications tab shows no count; its orange dot flags changes the user hasn't seen.
 - **UAT → Done / QA**: two buttons appear while the issue is in UAT — **"Approved"** (→ `Done`) and **"Fixes Required"** (→ back to `QA`).
 - **Done → Development**: a **"Move back to Development"** button reopens a completed issue.
 

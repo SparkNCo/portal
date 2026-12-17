@@ -81,7 +81,7 @@ Backlog → Planning → Business Review → Development → QA → UAT → Done
 
 Defined in `STATUS_ORDER` (`components/client/issues.types.ts`) — used for sorting/ordering elsewhere in the app. The Description tab has no generic "advance to next state" control. State only changes at these specific points, available to every role:
 
-- **Business Review → Development**: a **"Complete Review"** button. It stays available even with open questions — blocking it entirely was confusing, since adding a question would make the button vanish with no explanation — but the Clarifications tab itself shows a warning icon while any question is unanswered (`unansweredDecisionsCount`; requirement updates are excluded from that count, since they're statements, not questions).
+- **Business Review → Development**: a **"Complete Review"** button. It stays available even with open questions — blocking it entirely was confusing, since adding a question would make the button vanish with no explanation. The Clarifications tab shows no count; its orange dot (SPA-766) flags new questions, answers and requirement updates the user hasn't seen.
 - **UAT → Done / QA**: two buttons appear while the issue is in UAT — **"Approved"** (→ `Done`) and **"Fixes Required"** (→ back to `QA`).
 - **Done → Development**: a **"Move back to Development"** button reopens a completed issue.
 
@@ -172,7 +172,7 @@ draft → approved → passed
 Data is fetched from Supabase's `decisions` table on modal open. Every row still has one of two `type`s (`20260921190000_add_type_to_decisions.sql`):
 
 - **`question`** — the original ask/answer flow (4a/4b below).
-- **`requirement_update`** — a plain statement, added via the **"Update Requirement"** button. It never gets an answer: no "Submit your decision" form renders for it, it's excluded from `unansweredDecisionsCount` (so it never trips the tab's warning icon or blocks "Complete Review"), and it can't be deleted (the delete button in 4a only ever renders for `question` rows). Available to **every role**, not gated behind `canAsk`/`canAnswer` — anyone can leave a "here's what actually changed" note without it turning into a question someone has to formally answer.
+- **`requirement_update`** — a plain statement, added via the **"Update Requirement"** button. It never gets an answer: no "Submit your decision" form renders for it, it never counts as an unanswered question, and it can't be deleted (the delete button in 4a only ever renders for `question` rows). Available to **every role**, not gated behind `canAsk`/`canAnswer` — anyone can leave a "here's what actually changed" note without it turning into a question someone has to formally answer.
 
 ### 4a. Developer asks a question
 
