@@ -48,6 +48,25 @@ query Projects($initiativeId: String!, $after: String, $filter: ProjectFilter) {
 
 // Any one project of the initiative, regardless of status — used to find the
 // team for cycles when the active group happens to be empty.
+// Every project of the initiative (any status): what a whole cycle's ticket
+// list is narrowed to, since the team's cycle can hold other clients' work.
+export const INITIATIVE_PROJECT_IDS_QUERY = `
+query InitiativeProjectIds($initiativeId: String!, $after: String) {
+  initiative(id: $initiativeId) {
+    id
+    projects(first: 100, after: $after) {
+      nodes {
+        id
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}
+`;
+
 export const FIRST_PROJECT_QUERY = `
 query FirstProject($initiativeId: String!) {
   initiative(id: $initiativeId) {

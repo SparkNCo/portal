@@ -360,6 +360,20 @@ export function RoadmapTimeline({
     return { activeEntries: active, completedEntries: completed, upcomingEntries: upcoming };
   }, [sortedProjectEntries, projectStatusByName]);
 
+  // A whole cycle, picked by its column header: every ticket of the customer
+  // in it, not one project's or release's. Clicking it again closes it.
+  const wholeCycle = (cycleKey: string): CycleSelection => ({
+    projectName: "",
+    projectId: null,
+    milestoneName: null,
+    milestoneId: null,
+    cycleKey,
+  });
+  const wholeCycleKey =
+    selection?.cycleKey && !selection.projectId && !selection.milestoneId && !selection.milestoneIds?.length
+      ? selection.cycleKey
+      : null;
+
   const selectedBucket = useMemo(
     () => (selection ? buckets.find((b) => b.key === selection.cycleKey) ?? null : null),
     [selection, buckets],
@@ -453,7 +467,9 @@ export function RoadmapTimeline({
       selectionSubtitle = "Every issue in this project, across all cycles";
       selectionEmptyText = "No issues found.";
     }
-    selectionSubtitle += ` · opened from ${selection.projectName}`;
+    if (selection.projectName) {
+      selectionSubtitle += ` · opened from ${selection.projectName}`;
+    }
     if (selection.milestoneName) {
       selectionSubtitle += ` · ${selection.milestoneName}`;
     }
@@ -579,7 +595,11 @@ export function RoadmapTimeline({
               </p>
             ) : (
               <>
-                <TimelineBucketsHeader buckets={buckets} />
+                <TimelineBucketsHeader
+                  buckets={buckets}
+                  selectedKey={wholeCycleKey}
+                  onSelect={(key) => setSelection(key === wholeCycleKey ? null : wholeCycle(key))}
+                />
                 {activeEntries.map(renderProjectRow)}
 
                 {hasMoreProjects && (

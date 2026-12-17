@@ -883,7 +883,7 @@ Per-milestone cycle cells, colored by actual completion + due date (not Linear's
 | Open, not yet due | Blue/accent |
 | No issue that cycle | Uncolored |
 
-**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`, where it's edited in place (SPA-758; each save invalidates the `roadmap` query).
+**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone; a cycle's column header opens every ticket of the customer in that cycle, `&slug=`, narrowed to the initiative's projects), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`, where it's edited in place (SPA-758; each save invalidates the `roadmap` query).
 
 ### 7.4 Metrics Panel — `MetricsPanel`
 

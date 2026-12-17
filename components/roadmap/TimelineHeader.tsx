@@ -18,6 +18,10 @@ export type TimeBucket = {
 
 interface TimelineBucketsHeaderProps {
   buckets: TimeBucket[];
+  // The cycle whose whole ticket list is open (its header was clicked).
+  selectedKey?: string | null;
+  // Clicking a cycle's header lists every ticket of the customer in it.
+  onSelect?: (key: string) => void;
 }
 
 /* =========================
@@ -90,7 +94,7 @@ export function TimelineHeader({ onPrev, onNext, canGoBack, canGoForward, classN
   );
 }
 
-export function TimelineBucketsHeader({ buckets }: TimelineBucketsHeaderProps) {
+export function TimelineBucketsHeader({ buckets, selectedKey, onSelect }: Readonly<TimelineBucketsHeaderProps>) {
   return (
     <div className="flex border-b pb-2 mb-4">
       <div className="hidden w-[25ch] shrink-0 sm:block" />
@@ -99,8 +103,21 @@ export function TimelineBucketsHeader({ buckets }: TimelineBucketsHeaderProps) {
         style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}
       >
         {buckets.map((bucket) => {
+          const selected = bucket.key === selectedKey;
           return (
-            <div key={bucket.key} className="flex min-w-0 flex-col items-center gap-1 px-0.5 text-center">
+            <button
+              key={bucket.key}
+              type="button"
+              disabled={!onSelect}
+              onClick={() => onSelect?.(bucket.key)}
+              aria-pressed={onSelect ? selected : undefined}
+              title={onSelect ? `See every ticket in ${cycleName(bucket.label)}` : undefined}
+              className={cn(
+                "flex min-w-0 flex-col items-center gap-1 rounded-md px-0.5 py-1 text-center transition-colors",
+                onSelect && "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                selected && "bg-muted",
+              )}
+            >
               <span
                 className={cn(
                   "smalltext font-semibold break-words max-w-full",
@@ -119,7 +136,7 @@ export function TimelineBucketsHeader({ buckets }: TimelineBucketsHeaderProps) {
                   In progress
                 </span>
               )}
-            </div>
+            </button>
           );
         })}
       </div>

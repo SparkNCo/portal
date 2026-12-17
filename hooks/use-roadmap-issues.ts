@@ -31,7 +31,9 @@ function toIssue(issue: any): Issue {
 // implies one project). The milestone always goes to the network: filtering
 // the project's own (paginated, first: 25) list here would silently miss the
 // ones that aren't on its first page.
-function buildIssuesParams(sel: CycleSelection, after?: string | null) {
+// A whole cycle (its column header clicked: no project or milestone) also
+// sends the slug, so the backend lists only this customer's tickets in it.
+function buildIssuesParams(sel: CycleSelection, slug: string, after?: string | null) {
   const params = new URLSearchParams();
   if (sel.milestoneIds?.length) {
     params.set("milestoneIds", sel.milestoneIds.join(","));
@@ -39,6 +41,7 @@ function buildIssuesParams(sel: CycleSelection, after?: string | null) {
     return params;
   }
   if (sel.cycleKey) params.set("cycleId", sel.cycleKey);
+  if (sel.cycleKey && !sel.projectId && !sel.milestoneId) params.set("slug", slug);
   if (sel.milestoneId) params.set("milestoneId", sel.milestoneId);
   if (sel.projectId) params.set("projectId", sel.projectId);
   if (after) params.set("after", after);
@@ -63,7 +66,7 @@ export function useRoadmapIssues(slug: string, selection: CycleSelection | null,
       selection?.milestoneIds ?? null,
     ],
     queryFn: async ({ pageParam }) => {
-      const params = buildIssuesParams(selection!, pageParam);
+      const params = buildIssuesParams(selection!, slug, pageParam);
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`,
         { headers: API_JSON_HEADERS },
