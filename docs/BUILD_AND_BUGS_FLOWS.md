@@ -236,6 +236,23 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 **Clear path (marks viewed for that user only):**
 - Opening the full Issue Detail Modal (`components/client/issue-detail-modal.tsx`) fires `POST /issues/seen` with `{ issueId, userId: profile.id }` → `handleMarkIssueSeen` → `markIssueViewed(issueId, userId)`, which upserts *that user's* `issue_views` row and invalidates their `["issue-views", profile.id]` query — the badge disappears only for them. Skipped when the viewer is the author of the latest change (`isOwnUnseenUpdate`), since they never had a badge to clear.
 
+### Unseen dot on the modal's tabs (SPA-766)
+
+Inside the Issue Detail Modal, the **Chat, Tests, Clarifications, Design and Demo** tabs each get an **orange dot in their top-right corner** while they have a change this user hasn't seen: a new chat message, test, question / answer / requirement update, design link, or demo video / comment. Description has none (its changes are on screen as soon as the modal opens). The card's badge above opens the ticket; the dots then say which tabs changed.
+
+`issue_updates` / `issue_views` only know the ticket's *last* change and when the user opened the *ticket*, so the dots have their own two tables (migration `20261217120000_issue_tab_updates_and_views.sql`):
+
+| Table | Key | Notes |
+|---|---|---|
+| `portal.issue_tab_updates` | `issue_id`, `tab` | `updated_at`, `updated_by` (email): the last change in that tab. Written by `markIssueUpdated` with every change, next to `issue_updates` |
+| `portal.issue_tab_views` | `issue_id`, `user_id`, `tab` | `viewed_at`: when this user last opened that tab. Written by `POST /issues/seen` with `{ issueId, userId, tab }` → `markIssueTabViewed` |
+
+Only the edge functions write them (service role); the page only reads them.
+
+- `useIssueTabUpdates(issueId, activeTab)` (`components/client/use-issue-tab-updates.ts`) reads both for the open ticket (the updates every 30 s, so a change made while the modal is open shows up) and tells `TabButton` which tabs are unseen: changed by someone else after this user last opened the tab. Your own changes never give you a dot.
+- The tab on screen never shows a dot. When it has something unseen it's marked seen right away, and again if a new change arrives while it's open.
+- Both tables start empty: changes from before SPA-766 show no dot.
+
 ---
 
 ## File Map
@@ -253,7 +270,8 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal: title, description, cycle and release pickers (SPA-758); triggers the Recently Updated flag |
 | `components/shared/create-issue.tsx` | Create Issue dialog (both pages, different `defaultType`/`label`) |
 | `components/client/use-issue-update-badge.ts` | Reads `portal.issue_updates` + `portal.issue_views`, exposes `hasUnseenUpdate(issue)` per viewer |
-| `supabase/functions/utils/issueUpdates.ts` | `markIssueUpdated()` (writes `issue_updates`) / `markIssueViewed()` (writes `issue_views`) |
+| `components/client/use-issue-tab-updates.ts` | The modal's per-tab orange dots (SPA-766): reads `portal.issue_tab_updates` + `portal.issue_tab_views`, marks the open tab seen |
+| `supabase/functions/utils/issueUpdates.ts` | `markIssueUpdated()` (writes `issue_updates` and `issue_tab_updates`) / `markIssueViewed()` (writes `issue_views`) / `markIssueTabViewed()` (writes `issue_tab_views`) |
 | `supabase/functions/issues/updateIsste.ts` | `handleUpdateIssue`, `handleAddComment`, `handleSetDecision` (write the update flag), `handleMarkIssueSeen` (clears it per-user). Also exports `GET_PROJECTS_BY_IDS_QUERY` / `GET_MILESTONES_QUERY`, which the suggestion project/milestone overrides reuse |
 | `components/build/suggested-features-row.tsx` | Suggested Features row: role gate (admin/customer/stakeholder), fetches pending suggestions |
 | `components/build/suggested-feature-card.tsx` | Suggestion card: project/milestone pickers, enlarge dialog, Decline, Accept-by-priority |

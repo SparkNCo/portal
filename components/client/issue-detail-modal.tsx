@@ -74,6 +74,7 @@ import {
   type TicketEditDraft,
 } from "./issue-inline-edit";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
+import { useIssueTabUpdates } from "./use-issue-tab-updates";
 import { useVisualViewportFit } from "@/hooks/use-visual-viewport-fit";
 import { TestPicker } from "@/components/shared/test-picker";
 import { useProxiedImageUrl, LINEAR_UPLOAD_HOST } from "@/hooks/use-proxied-image-url";
@@ -416,6 +417,9 @@ function TabButton({
   // count — a lightweight "something here needs attention" flag without
   // needing its own separate warning banner elsewhere in the modal.
   warning,
+  // SPA-766: an orange dot in its top-right corner while it has a change this
+  // user hasn't seen (use-issue-tab-updates.ts).
+  unseen,
   className,
 }: {
   label: string;
@@ -424,12 +428,13 @@ function TabButton({
   onClick: () => void;
   badge?: number;
   warning?: boolean;
+  unseen?: boolean;
   className?: string;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`py-2.5 px-1 smalltext font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${className ?? ""} ${
+      className={`relative py-2.5 px-1 smalltext font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${className ?? ""} ${
         activeTab === tab
           ? "border-primary text-foreground"
           : "border-transparent text-muted-foreground hover:text-foreground"
@@ -444,6 +449,15 @@ function TabButton({
         >
           {badge}
         </span>
+      )}
+      {unseen && (
+        <>
+          <span
+            className="absolute top-1.5 -right-1.5 h-2 w-2 rounded-full bg-orange-500"
+            aria-hidden="true"
+          />
+          <span className="sr-only">(new updates)</span>
+        </>
       )}
     </button>
   );
@@ -2201,6 +2215,8 @@ export function IssueDetailModal({
 
   const queryClient = useQueryClient();
   const { isOwnUnseenUpdate } = useIssueUpdateBadge();
+  // SPA-766: the orange dot on a tab with a change this user hasn't seen.
+  const isTabUnseen = useIssueTabUpdates(issue.id, activeTab);
   const seenMarkedForIssueRef = useRef<string | null>(null);
 
   // Fires once per issue.id (not on every render): isOwnUnseenUpdate is
@@ -2537,12 +2553,14 @@ export function IssueDetailModal({
             tab="chat"
             activeTab={activeTab}
             onClick={() => setActiveTab("chat")}
+            unseen={isTabUnseen("chat")}
           />
           <TabButton
             label="Tests"
             tab="tests"
             activeTab={activeTab}
             onClick={() => setActiveTab("tests")}
+            unseen={isTabUnseen("tests")}
             badge={executions.length}
           />
           {/* Bug issues have exactly 5 tabs (no Design) — on narrow screens
@@ -2554,6 +2572,7 @@ export function IssueDetailModal({
             tab="decisions"
             activeTab={activeTab}
             onClick={() => setActiveTab("decisions")}
+            unseen={isTabUnseen("decisions")}
             badge={decisions.length}
             warning={unansweredDecisionsCount > 0}
           />
@@ -2563,6 +2582,7 @@ export function IssueDetailModal({
               tab="design"
               activeTab={activeTab}
               onClick={() => setActiveTab("design")}
+              unseen={isTabUnseen("design")}
             />
           )}
           <TabButton
@@ -2570,6 +2590,7 @@ export function IssueDetailModal({
             tab="demo"
             activeTab={activeTab}
             onClick={() => setActiveTab("demo")}
+            unseen={isTabUnseen("demo")}
           />
         </div>
 

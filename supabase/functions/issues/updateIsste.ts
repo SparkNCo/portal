@@ -3,7 +3,7 @@
 // project / milestone / label pickers. Ticket-system calls go through the
 // wrapper (lib/tickets/provider.ts), so they work for Linear and Jira alike.
 import { supabase } from "../client.ts";
-import { markIssueStatusChanged, markIssueUpdated, markIssuesViewed } from "../utils/issueUpdates.ts";
+import { markIssueStatusChanged, markIssueTabViewed, markIssueUpdated, markIssuesViewed } from "../utils/issueUpdates.ts";
 import { notifyProject, resolveIssueDashboardLink } from "../utils/notify.ts";
 import { resolveLinearSlug } from "../utils/slug.ts";
 import { upsertIssueVector, queryTopIssueMatches, deleteIssueVectors, deriveIssueKind } from "../lib/vector.ts";
@@ -156,13 +156,25 @@ export async function handleGetSimilarIssues(req: Request): Promise<Response> {
   }
 }
 
+// The modal's tabs, as markIssueUpdated records them.
+const ISSUE_TABS = new Set(["description", "chat", "decisions", "tests", "design", "demo"]);
+
 export async function handleMarkIssueSeen(req: Request): Promise<Response> {
-  // One ticket (opened) or several (`issueIds`: "Mark all as seen").
-  const { issueId, issueIds, userId } = await req.json();
+  // One ticket (opened) or several (`issueIds`: "Mark all as seen"). With a
+  // `tab`, only that tab of one ticket was opened (SPA-766: its dot).
+  const { issueId, issueIds, userId, tab } = await req.json();
   const ids: string[] = Array.isArray(issueIds) ? issueIds.filter(Boolean) : [issueId].filter(Boolean);
 
   if (ids.length === 0 || !userId) {
     return Response.json({ error: "Missing issueId or userId" }, { status: 400 });
+  }
+
+  if (tab != null) {
+    if (!issueId || !ISSUE_TABS.has(tab)) {
+      return Response.json({ error: "A tab is marked seen for one issueId, and must be a modal tab" }, { status: 400 });
+    }
+    await markIssueTabViewed(issueId, userId, tab);
+    return Response.json({ success: true });
   }
 
   await markIssuesViewed(ids, userId);
