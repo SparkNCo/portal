@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Menu } from "lucide-react"
 import { useSidebar } from "@/lib/sidebar-context";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { ApproveReleaseButton } from "@/components/roadmap/approve-release-button";
 
 interface HeaderProps {
   title: string
@@ -34,9 +35,11 @@ export function Header({ title, subtitle, subtitleClassName, actions }: HeaderPr
           )}
         </div>
       </div>
-      {/* Right side: the bell, then the page's own buttons (e.g. "New
-          Project Request" on the Dashboard). */}
+      {/* Right side: "Approve Release" when a release is ready (SPA-771),
+          the bell, then the page's own buttons (e.g. "New Project Request"
+          on the Dashboard). */}
       <div className="flex shrink-0 items-center gap-2">
+        <ApproveReleaseButton />
         <NotificationBell />
         {actions}
       </div>
