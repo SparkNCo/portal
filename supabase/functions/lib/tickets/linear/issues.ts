@@ -68,7 +68,7 @@ query Issues($filter: IssueFilter) {
         }
       }
       dueDate
-      projectMilestone { name targetDate }
+      projectMilestone { id name targetDate }
       estimate
       priorityLabel
       prioritySortOrder
@@ -93,6 +93,8 @@ const GET_ISSUE_BY_ID_QUERY = `
       labels { nodes { id name color } }
       attachments(first: 1) { nodes { id } }
       project { id name }
+      cycle { id number name isActive }
+      projectMilestone { id name targetDate }
       createdAt
     }
   }
@@ -413,8 +415,8 @@ export function linearTickets(customer: TicketCustomer | null) {
       return { result: updateData.issueUpdate, previousState: issueData.issue?.state?.name ?? null };
     },
 
-    // `fields`: title, description, priority ("urgent"…"none"), and cycleId
-    // when present (null takes the ticket out of its cycle).
+    // `fields`: title, description, priority ("urgent"…"none"), and cycleId /
+    // projectMilestoneId when present (null takes the ticket out of it).
     async updateIssue(issueId: string, fields: Record<string, any>) {
       const input: Record<string, any> = {};
       if (fields.title !== undefined && fields.title !== null) input.title = String(fields.title).trim();
@@ -423,6 +425,7 @@ export function linearTickets(customer: TicketCustomer | null) {
         input.priority = EDIT_PRIORITY_MAP[String(fields.priority).toLowerCase()] ?? 0;
       }
       if ("cycleId" in fields) input.cycleId = fields.cycleId ?? null;
+      if ("projectMilestoneId" in fields) input.projectMilestoneId = fields.projectMilestoneId ?? null;
 
       if (Object.keys(input).length === 0) throw new TicketError("No fields to update", 400);
 

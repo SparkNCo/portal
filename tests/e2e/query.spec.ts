@@ -185,6 +185,30 @@ test.describe('Query — page (mocked functions)', () => {
     await expect(dialog.getByLabel('Port')).toHaveValue('3306');
   });
 
+  test('Firestore asks for a service account key instead of host and password', async ({ page }) => {
+    const calls = await mockDataSources(page, []);
+    await openQueryPage(page);
+
+    await page.getByRole('button', { name: 'Connect database' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Connect database' });
+    await dialog.getByRole('combobox', { name: 'Database type' }).click();
+    await page.getByRole('option', { name: 'Firestore' }).click();
+
+    await expect(dialog.getByLabel('Host')).toHaveCount(0);
+    await expect(dialog.getByLabel('Password')).toHaveCount(0);
+    await expect(dialog.getByLabel('Connect with SSL')).toHaveCount(0);
+    const testButton = dialog.getByRole('button', { name: 'Test connection' });
+    await expect(testButton).toBeDisabled();
+
+    const key = JSON.stringify({ type: 'service_account', project_id: 'shop-prod', client_email: 'reader@shop-prod.iam.gserviceaccount.com' });
+    await dialog.getByLabel('Service account key (JSON)').fill(key);
+    await testButton.click();
+    await expect(dialog.getByText('Connected successfully.')).toBeVisible();
+    // The key travels as the secret; the database id defaults to (default).
+    const sent = calls.find((c) => c.path === '/test')!.body;
+    expect(sent).toMatchObject({ type: 'firestore', password: key, database: '(default)', ssl: true });
+  });
+
   test('a connection shows its structure, tables first and columns on demand', async ({ page }) => {
     await mockDataSources(page, [SHOP]);
     await openQueryPage(page);

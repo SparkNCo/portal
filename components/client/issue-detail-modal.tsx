@@ -63,7 +63,16 @@ import {
   statusColors,
   isClosedIssue,
 } from "./issues.types";
-import { EditIssueModal } from "@/components/build/edit-issue-modal";
+import {
+  IssueCyclePicker,
+  IssueDescriptionEditor,
+  IssueMilestonePicker,
+  IssueTitleField,
+  saveTicketEdit,
+  ticketEditChanged,
+  useIssueFieldSave,
+  type TicketEditDraft,
+} from "./issue-inline-edit";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
 import { useVisualViewportFit } from "@/hooks/use-visual-viewport-fit";
 import { TestPicker } from "@/components/shared/test-picker";
@@ -442,7 +451,21 @@ function TabButton({
 
 // ── Tab components ──────────────────────────────────────────────────────────
 
-function DescriptionTab({ issue }: { issue: Issue }) {
+function DescriptionTab({
+  issue,
+  edit,
+}: {
+  issue: Issue;
+  // While the ticket's being edited (the pencil in its header, SPA-758): the
+  // editor in place of the description, with the Save and Cancel of the edit.
+  edit: {
+    description: string;
+    onChange: (description: string) => void;
+    onSave: () => void;
+    onCancel: () => void;
+    saving: boolean;
+  } | null;
+}) {
   // Markdown, text and CSV files (attached, or linked in the description)
   // open in a preview instead of a new tab.
   const [preview, setPreview] = useState<FilePreview | null>(null);
@@ -454,7 +477,16 @@ function DescriptionTab({ issue }: { issue: Issue }) {
 
   return (
     <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 min-h-[320px]">
-      {issue.description ? (
+      {edit && (
+        <IssueDescriptionEditor
+          value={edit.description}
+          onChange={edit.onChange}
+          onSave={edit.onSave}
+          onCancel={edit.onCancel}
+          saving={edit.saving}
+        />
+      )}
+      {!edit && issue.description && (
         <div
           className="smalltext text-foreground rounded-lg bg-muted/40 px-4 py-3 prose prose-sm prose-invert max-w-none leading-relaxed
           [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-5 [&_h1]:mb-2 [&_h1:first-child]:mt-0
@@ -496,7 +528,8 @@ function DescriptionTab({ issue }: { issue: Issue }) {
             {issue.description}
           </ReactMarkdown>
         </div>
-      ) : (
+      )}
+      {!edit && !issue.description && (
         <p className="smalltext text-muted-foreground italic">
           No description yet.
         </p>
@@ -790,6 +823,9 @@ function DecisionsTab({
               onChange={setQuestionText}
               minHeight="80px"
               resizable
+              // Enter asks it (not when blank: handleCreateEntry skips it);
+              // Shift+Enter is a new line.
+              submitOnEnter
               onSubmitShortcut={() => handleCreateEntry(questionText, "question")}
             />
             <div className="flex gap-2 justify-end">
@@ -2029,10 +2065,13 @@ export function IssueDetailModal({
   // whole reason it linked to them.
   initialTab?: IssueDetailTab;
 }) {
-  // What was saved from the edit modal while this one is open (the list
-  // behind refetches, but the ticket passed in is a copy from before).
+  // What was edited here while it's open (the list behind refetches, but the
+  // ticket passed in is a copy from before).
   const [editChanges, setEditChanges] = useState<Partial<Issue>>({});
   const issue = useMemo(() => ({ ...issueProp, ...editChanges }), [issueProp, editChanges]);
+  const saveField = useIssueFieldSave(issue, slug ?? issueProp._project, (changes) =>
+    setEditChanges((prev) => ({ ...prev, ...changes })),
+  );
   const { profile } = useUser();
   const role = profile?.role;
   // "Requested by … on …": lists that don't carry who requested the ticket
@@ -2057,15 +2096,11 @@ export function IssueDetailModal({
   // Admins can do anything a customer can, on top of their own powers below.
   const canAnswer = role === "customer" || role === "stakeholder" || role === "admin";
   const canAsk = role === "developer" || role === "admin";
-  // The pencil, the same on every page: admins and developers can always
-  // edit a ticket; customers and stakeholders only while it's open (not
-  // Done, Approved or Canceled).
+  // Title and description, edited in place (SPA-758), the same on every
+  // page: admins and developers can always edit them; customers and
+  // stakeholders only while the ticket is open (not Done, Approved or Canceled).
   const canEditTicket =
     role === "admin" || role === "developer" || ((role === "customer" || role === "stakeholder") && !isClosedIssue(issue));
-  // The pencil opens the edit modal over this one, wherever the ticket was
-  // opened from; Cancel or Save comes back here (see editChanges above).
-  const [editingHere, setEditingHere] = useState(false);
-  const handleEdit = () => setEditingHere(true);
   const canDeleteDecision = role === "admin" || role === "developer";
   // QA Evidence (developer, during QA) and UAT Result (customer/stakeholder, during UAT)
   // are two distinct recording steps — see TestsTab.
@@ -2077,8 +2112,28 @@ export function IssueDetailModal({
     role === "customer" || role === "stakeholder" || role === "developer" || role === "admin";
   // Freely changing status from the header plate is a developer/admin
   // power-tool — customers and stakeholders only move tickets through the
-  // guided flow in the Description tab.
+  // guided flow in the Description tab. Cycle and release are planning work,
+  // the same people's.
   const canEditStatus = role === "developer" || role === "admin";
+
+  // The pencil turns the title and the description into fields (SPA-758),
+  // until Save or Cancel under the description; Save sends both at once.
+  const [editDraft, setEditDraft] = useState<TicketEditDraft | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const cancelEdit = () => setEditDraft(null);
+  const saveEdit = async () => {
+    if (!editDraft || savingEdit) return;
+    setSavingEdit(true);
+    const done = await saveTicketEdit(issue, editDraft, saveField);
+    setSavingEdit(false);
+    // Kept open on failure, so what was typed isn't lost.
+    if (done) setEditDraft(null);
+  };
+  // What the pencil does when clicked: edit, or — while editing — save the
+  // changes, or cancel when there are none.
+  let pencilLabel = "Edit title and description";
+  if (savingEdit) pencilLabel = "Saving…";
+  else if (editDraft) pencilLabel = ticketEditChanged(issue, editDraft) ? "Save changes" : "Cancel editing";
 
   const [isExpanded, setIsExpanded] = useState(false);
   // On phones, keeps the modal (and the chat input at its bottom) above the
@@ -2279,6 +2334,11 @@ export function IssueDetailModal({
         )}
         style={visibleAreaStyle}
         aria-describedby={undefined}
+        // Escape while editing the title or the description closes that
+        // field (its own handler), not the ticket.
+        onEscapeKeyDown={(e) => {
+          if ((e.target as HTMLElement | null)?.closest?.("[data-inline-edit]")) e.preventDefault();
+        }}
       >
         <ExpandableDialogChrome
           isExpanded={isExpanded}
@@ -2287,12 +2347,34 @@ export function IssueDetailModal({
         {canEditTicket && (
           <button
             type="button"
-            onClick={handleEdit}
-            className="absolute right-10 top-4 lg:right-16 text-muted-foreground hover:text-primary transition-colors"
-            aria-label="Edit ticket"
-            title="Edit"
+            onClick={() => {
+              // Clicking it again while editing saves if the title or the
+              // description changed, and cancels if nothing did.
+              if (editDraft) {
+                if (ticketEditChanged(issue, editDraft)) void saveEdit();
+                else cancelEdit();
+                return;
+              }
+              // The description's editor and its Save and Cancel are there.
+              setActiveTab("description");
+              setEditDraft({ title: issue.title, description: issue.description ?? "" });
+            }}
+            disabled={savingEdit}
+            aria-busy={savingEdit}
+            aria-pressed={editDraft !== null}
+            className={cn(
+              "absolute right-10 top-4 lg:right-16 transition-colors",
+              editDraft ? "text-primary" : "text-muted-foreground hover:text-primary",
+            )}
+            aria-label={pencilLabel}
+            title={pencilLabel}
           >
-            <Pencil className="h-4 w-4" />
+            {/* A spinner while saving (Save, Enter or the pencil itself). */}
+            {savingEdit ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Pencil className="h-4 w-4" />
+            )}
           </button>
         )}
         {shareSlug && (
@@ -2356,11 +2438,27 @@ export function IssueDetailModal({
                   {currentStateName}
                 </Badge>
               )}
+              {/* Cycle and release, next to status (SPA-758). The release is
+                  anyone's to change, like priority (SPA-756). */}
+              <IssueCyclePicker issue={issue} canEdit={canEditStatus} save={saveField} />
+              <IssueMilestonePicker issue={issue} canEdit={canEditPriority} save={saveField} />
             </div>
             {/* Hidden only visually on the phone's Chat tab: screen readers
-                still announce the dialog by its title. */}
-            <DialogTitle className={cn("text-base font-semibold leading-snug", compactChatHeader && "max-sm:sr-only")}>
-              {issue.title}
+                still announce the dialog by its title. A field while editing. */}
+            <DialogTitle
+              className={cn("text-base font-semibold leading-snug", compactChatHeader && "max-sm:sr-only")}
+            >
+              {editDraft ? (
+                <IssueTitleField
+                  value={editDraft.title}
+                  onChange={(title) => setEditDraft((d) => d && { ...d, title })}
+                  onSave={() => void saveEdit()}
+                  onCancel={cancelEdit}
+                  disabled={savingEdit}
+                />
+              ) : (
+                issue.title
+              )}
             </DialogTitle>
             {origin.requestedBy !== undefined && (
               <p className={cn("smalltext italic text-muted-foreground", compactChatHeader && "max-sm:hidden")}>
@@ -2475,7 +2573,20 @@ export function IssueDetailModal({
           />
         </div>
 
-        {activeTab === "description" && <DescriptionTab issue={issue} />}
+        {activeTab === "description" && (
+          <DescriptionTab
+            issue={issue}
+            edit={
+              editDraft && {
+                description: editDraft.description,
+                onChange: (description) => setEditDraft((d) => d && { ...d, description }),
+                onSave: () => void saveEdit(),
+                onCancel: cancelEdit,
+                saving: savingEdit,
+              }
+            }
+          />
+        )}
 
         {activeTab === "chat" && (
           // No minimum height on phones: with the keyboard open the visible
@@ -2526,22 +2637,6 @@ export function IssueDetailModal({
         )}
         </div>
       </DialogContent>
-      {editingHere && (
-        <EditIssueModal
-          issue={issue}
-          slug={slug ?? (issue as any)._project ?? ""}
-          onClose={() => setEditingHere(false)}
-          onChanged={(changes) => {
-            setEditChanges((prev) => ({ ...prev, ...changes }));
-            if (changes.priorityLabel) {
-              setCurrentPriorityLabel(changes.priorityLabel);
-            }
-            if (changes.state?.name) {
-              setCurrentStateName(changes.state.name);
-            }
-          }}
-        />
-      )}
     </Dialog>
   );
 }

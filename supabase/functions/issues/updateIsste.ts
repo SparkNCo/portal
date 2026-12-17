@@ -85,8 +85,9 @@ export async function handleUpdateIssue(req: Request): Promise<Response> {
       title,
       description,
       priority,
-      // null takes the ticket out of its cycle; absent leaves it.
+      // null takes the ticket out of its cycle / release; absent leaves it.
       ...("cycleId" in body && { cycleId: body.cycleId ?? null }),
+      ...("projectMilestoneId" in body && { projectMilestoneId: body.projectMilestoneId ?? null }),
     });
   } catch (err) {
     return ticketErrorResponse(err);

@@ -10,14 +10,52 @@ import { cn, formatDay } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 // The status colors the whole card, background and border; its text stays
-// grey. Planned and released ones keep the plain card.
+// grey. Released and ready to deploy are both green (the label tells them
+// apart); planned ones keep the plain card.
+// Released ones can't be picked (SPA-757), so no hover.
 const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
   "past-due": { label: "Past due", card: "border-red-500/60 bg-red-500/15 hover:bg-red-500/25" },
   ready: { label: "Ready to deploy", card: "border-green-500/60 bg-green-500/15 hover:bg-green-500/25" },
   "in-progress": { label: "In progress", card: "border-yellow-400/60 bg-yellow-400/15 hover:bg-yellow-400/25" },
   planned: { label: "Planned", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
-  released: { label: "Released", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
+  released: { label: "Released", card: "border-green-500/60 bg-green-500/15" },
 };
+
+// Same size as the others, so the row lines up. About five fit the row
+// (gap-3 between them); more scroll sideways. Never narrower than 12rem.
+// relative: keeps its sr-only text inside the scrolling row.
+const CARD_BOX = "relative flex min-w-48 shrink-0 basis-[calc((100%-3rem)/5)] flex-col gap-1 rounded-lg border p-3 text-left";
+
+function ReleaseCardBody({ release }: Readonly<{ release: Release }>) {
+  const status = STATUS[release.status];
+  return (
+    <>
+      <span className="flex w-full items-baseline justify-between gap-2">
+        <span className="text-lg font-semibold text-foreground">
+          <span className="sr-only">Release </span>
+          {release.number}
+        </span>
+        <span className="smalltext italic whitespace-nowrap text-muted-foreground">{status.label}</span>
+      </span>
+      <span className="flex items-center gap-1.5 smalltext text-muted-foreground">
+        {release.targetDate ? formatDay(release.targetDate) : "No date"}
+        {release.datesDiffer && (
+          // The card's tooltip explains it.
+          <span className="inline-flex">
+            <AlertCircle className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="sr-only">Dates differ, latest shown</span>
+          </span>
+        )}
+      </span>
+      <span className="smalltext text-muted-foreground tabular-nums">
+        {release.total === 0 ? "No tickets" : `${release.closed} of ${release.total} done`}
+      </span>
+      {release.projectNames.length > 0 && (
+        <span className="smalltext truncate text-muted-foreground">{release.projectNames.join(", ")}</span>
+      )}
+    </>
+  );
+}
 
 // The release narrowed to one of its milestones (one project's), picked from
 // the card's list: the pages filter by milestoneIds, so it lists only those
@@ -47,6 +85,15 @@ function ReleaseCard({
   onPickMilestone: (m: Release["milestones"][number]) => void;
 }>) {
   const status = STATUS[release.status];
+  // Released: shipped and done, nothing left to look at (SPA-757). Just the
+  // green card, not a button and without the milestone list.
+  if (release.status === "released") {
+    return (
+      <div className={cn(CARD_BOX, status.card)}>
+        <ReleaseCardBody release={release} />
+      </div>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -55,10 +102,7 @@ function ReleaseCard({
           onClick={onClick}
           aria-pressed={selected}
           className={cn(
-            // relative: keeps its sr-only text inside the scrolling row.
-            // About five fit the row (gap-3 between them); more scroll
-            // sideways. Never narrower than 12rem.
-            "relative flex min-w-48 shrink-0 basis-[calc((100%-3rem)/5)] flex-col gap-1 rounded-lg border p-3 text-left",
+            CARD_BOX,
             status.card,
             // Hover: a bit brighter and lifted.
             "transition duration-200 hover:shadow-lg hover:shadow-black/10 dark:hover:shadow-black/40 motion-safe:hover:-translate-y-1",
@@ -66,31 +110,7 @@ function ReleaseCard({
             selected && "ring-2 ring-primary",
           )}
         >
-          <span className="flex w-full items-baseline justify-between gap-2">
-            <span className="text-lg font-semibold text-foreground">
-              <span className="sr-only">Release </span>
-              {release.number}
-            </span>
-            <span className="smalltext italic whitespace-nowrap text-muted-foreground">{status.label}</span>
-          </span>
-          <span className="flex items-center gap-1.5 smalltext text-muted-foreground">
-            {release.targetDate ? formatDay(release.targetDate) : "No date"}
-            {release.datesDiffer && (
-              // The card's tooltip explains it.
-              <span className="inline-flex">
-                <AlertCircle className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="sr-only">Dates differ, latest shown</span>
-              </span>
-            )}
-          </span>
-          <span className="smalltext text-muted-foreground tabular-nums">
-            {release.total === 0 ? "No tickets" : `${release.closed} of ${release.total} done`}
-          </span>
-          {release.projectNames.length > 0 && (
-            <span className="smalltext truncate text-muted-foreground">
-              {release.projectNames.join(", ")}
-            </span>
-          )}
+          <ReleaseCardBody release={release} />
         </button>
       </TooltipTrigger>
       {/* Its milestones, and why the dates may not match: the project's own

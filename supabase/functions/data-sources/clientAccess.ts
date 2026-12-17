@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Who may use a client's databases: everyone who can open its pages asks them,
-// sees and adds connections. Changing one (edit, delete, refresh its
-// structure) is for admins and whoever added it.
+// sees, adds and changes connections (edit, delete, refresh the structure,
+// test with the stored password).
 import { supabase } from "../client.ts";
 import { escapeIlike } from "../utils/slug.ts";
 import { canAsk } from "../ask/access.ts";
@@ -38,9 +38,4 @@ export async function accessibleCustomerId(caller, slug: string): Promise<string
     return null;
   }
   return customerId;
-}
-
-// Edit, delete, refresh the structure, test with the stored password.
-export function canManage(caller, dataSource): boolean {
-  return caller.role === "admin" || (!!dataSource.created_by && dataSource.created_by === caller.id);
 }

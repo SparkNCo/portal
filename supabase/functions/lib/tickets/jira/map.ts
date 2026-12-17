@@ -135,7 +135,7 @@ export function mapIssue(issue: any, ctx: JiraMapContext) {
     dueDate: f.duedate ?? null,
     // Its first version, like the roadmap.
     projectMilestone: f.fixVersions?.[0]
-      ? { name: f.fixVersions[0].name, targetDate: f.fixVersions[0].releaseDate ?? null }
+      ? { id: jiraId(ctx.customerId, `version:${f.fixVersions[0].id}`), name: f.fixVersions[0].name, targetDate: f.fixVersions[0].releaseDate ?? null }
       : null,
     estimate: storyPoints(f, ctx),
     priorityLabel: priority?.label ?? "No priority",

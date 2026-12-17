@@ -71,15 +71,20 @@ No priority tiering — this is a flat sort over the filtered list.
 
 ### Editing an issue
 
-Clicking the edit action on an issue card opens `EditIssueModal` (`components/build/edit-issue-modal.tsx`), which lets you change **title**, **description**, and **priority**, then `PATCH /issues/edit`. On success the `linear-issues` query is invalidated so the list refreshes. Editing also flags the issue as recently updated — see [Recently Updated badge](#recently-updated-badge) below.
+There's no edit modal (SPA-758): a ticket is edited in `IssueDetailModal` itself (`components/client/issue-inline-edit.tsx`). Each save goes through `PATCH /issues/edit`, refreshes every list the ticket can be in, and flags it as recently updated — see [Recently Updated badge](#recently-updated-badge) below.
 
-**Who can change what from the ticket header** (the priority/status plates in `IssueDetailModal` and `EditIssueModal`):
+- **Title and description**: the pencil in the header's top right, next to the copy-link icon, opens the Description tab and turns both into fields: the title into a text field, the description into the editor. The Save under the description (or Enter in the title) saves both in one request, only what changed; Cancel (or Escape, which doesn't close the ticket) drops both. Clicking the pencil again saves if the title or the description changed and cancels if nothing did (its tooltip says which: "Save changes" or "Cancel editing"). While saving, the pencil turns into a spinner. An empty title isn't saved, and a failed save keeps what was typed.
+- **Priority, status, cycle, release**: badges in the header; click one, pick a value, it saves. Cycle and release load their options when opened. Release is the ticket's Linear milestone (of its project) or Jira fix version; a ticket without a project shows no release picker. The release picker only offers upcoming releases: dated today or later, or undated (`isUpcomingRelease` in `lib/issues-api.ts`). One whose target date passed — released or past due — isn't listed, except the ticket's own release, which stays. Jira already leaves out released fix versions.
 
-| Plate | Customer | Stakeholder | Developer | Admin |
+**Who can change what:**
+
+| Field | Customer | Stakeholder | Developer | Admin |
 |---|---|---|---|---|
-| Priority (picker, saves on pick via `PATCH /issues/edit`) | ✅ | ✅ | ✅ | ✅ |
+| Title, description | ✅ while the ticket is open (not Done, Approved or Canceled) | ✅ same | ✅ | ✅ |
+| Priority | ✅ | ✅ | ✅ | ✅ |
 | Status (free picker) | — read-only badge; they move tickets through the guided Business Review / UAT buttons | — same | ✅ | ✅ |
-| Cycle (`EditIssueModal` only) | — | — | ✅ | ✅ |
+| Release (or "No release", SPA-756) | ✅ | ✅ | ✅ | ✅ |
+| Cycle | — read-only badge (when set) | — same | ✅ | ✅ |
 
 Front-end only, like the rest of the role rules: `issues/edit` doesn't check who calls it.
 
@@ -222,7 +227,7 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `issue_id` / `user_id` | Composite primary key |
 | `viewed_at` | When this user last opened the issue |
 
-**Write path (produces an update):** every create/answer handler across the four panels — plus the Edit Ticket flow — calls `markIssueUpdated(issueId, actorEmail)` (`supabase/functions/utils/issueUpdates.ts`) after its insert succeeds, upserting the `issue_updates` row (`on_conflict=issue_id`, so repeated changes just refresh the timestamp): `handleUpdateIssue`, `handleAddComment`, `handleSetDecision` (`supabase/functions/issues/updateIsste.ts`), `handleCreateTest` (`supabase/functions/tests/index.ts`), `createDesignResource` (`supabase/functions/design-resources/createDesignResource.ts`), `createDemoVideoFromUpload`/`createDemoVideoFromEmbed`/`createComment` (`supabase/functions/demo-videos/`).
+**Write path (produces an update):** every create/answer handler across the four panels — plus the ticket's in-place edits (title, description, cycle, release) — calls `markIssueUpdated(issueId, actorEmail)` (`supabase/functions/utils/issueUpdates.ts`) after its insert succeeds, upserting the `issue_updates` row (`on_conflict=issue_id`, so repeated changes just refresh the timestamp): `handleUpdateIssue`, `handleAddComment`, `handleSetDecision` (`supabase/functions/issues/updateIsste.ts`), `handleCreateTest` (`supabase/functions/tests/index.ts`), `createDesignResource` (`supabase/functions/design-resources/createDesignResource.ts`), `createDemoVideoFromUpload`/`createDemoVideoFromEmbed`/`createComment` (`supabase/functions/demo-videos/`).
 
 **Read path (shows the badge):**
 - `useIssueUpdateBadge()` (`components/client/use-issue-update-badge.ts`) reads all of `issue_updates` plus the current user's own rows from `issue_views` (`eq("user_id", profile.id)`), and exposes `hasUnseenUpdate(issue, currentUserEmail)` / `isOwnUnseenUpdate(issue, currentUserEmail)`. An issue is unseen for a viewer when its latest `updated_at` is newer than that viewer's `viewed_at` (or they have no view row at all) and they weren't the one who made the change.
@@ -245,7 +250,7 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `components/client/priority-tasks.tsx` | Shared filter dropdown + issue list/grid rendering |
 | `components/client/issues.types.ts` | `Issue` and `FilterState` shared types, `STATUS_ORDER` |
 | `components/client/issue-cards.tsx` | `IssueCard` / `IssueListRow` |
-| `components/build/edit-issue-modal.tsx` | Edit Title/Description/Priority modal (Build only); triggers the Recently Updated flag |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal: title, description, cycle and release pickers (SPA-758); triggers the Recently Updated flag |
 | `components/shared/create-issue.tsx` | Create Issue dialog (both pages, different `defaultType`/`label`) |
 | `components/client/use-issue-update-badge.ts` | Reads `portal.issue_updates` + `portal.issue_views`, exposes `hasUnseenUpdate(issue)` per viewer |
 | `supabase/functions/utils/issueUpdates.ts` | `markIssueUpdated()` (writes `issue_updates`) / `markIssueViewed()` (writes `issue_views`) |

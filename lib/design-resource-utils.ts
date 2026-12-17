@@ -26,6 +26,21 @@ const V0_DEPLOY_URL_REGEX = /^https?:\/\/v0-[a-zA-Z0-9-]+\.vercel\.app(\/|$)/;
 
 const isV0DesignOrDeployUrl = (url: string) => V0_URL_REGEX.test(url) || V0_DEPLOY_URL_REGEX.test(url);
 
+/**
+ * Any other web page can be attached too. It is stored as a "v0" resource (the
+ * table only allows "figma" and "v0") and shown as a link card with an
+ * "Open site" button. Only http(s) URLs with a real host name are accepted, so
+ * a javascript: or data: URL can never be opened from the card.
+ */
+const isWebUrl = (url: string) => {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (protocol === "https:" || protocol === "http:") && hostname.includes(".");
+  } catch {
+    return false;
+  }
+};
+
 export type ValidationResult = {
   valid: boolean;
   error?: string;
@@ -58,14 +73,14 @@ export function validateDesignResourceUrl(url: string): ValidationResult {
     return { valid: true, type: "figma" };
   }
 
-  // Check if it's a v0 URL
-  if (isV0DesignOrDeployUrl(trimmedUrl)) {
+  // A v0 link or any other web page
+  if (isWebUrl(trimmedUrl)) {
     return { valid: true, type: "v0" };
   }
 
   return {
     valid: false,
-    error: "URL must be a valid Figma or v0 link",
+    error: "URL must be a web page link (https://...)",
   };
 }
 
@@ -122,16 +137,21 @@ export function getFigmaEmbedUrl(url: string): string {
 }
 
 /**
- * Gets a display title for a v0 URL
+ * Gets a display title for a v0 URL, or for any other web page
  * Examples:
  * - https://v0.app/chat/abc-123 -> "v0 Chat: abc-123"
  * - https://v0-my-app.vercel.app -> "v0 App: my-app"
+ * - https://www.example.com/page -> "example.com"
  */
 export function getV0DisplayTitle(url: string): string {
   try {
     const urlObj = new URL(url);
 
-    if (urlObj.hostname.endsWith(".vercel.app")) {
+    if (!isV0DesignOrDeployUrl(url)) {
+      return urlObj.hostname.replace(/^www\./, "");
+    }
+
+    if (V0_DEPLOY_URL_REGEX.test(url)) {
       return `v0 App: ${urlObj.hostname.replace(/^v0-/, "").replace(/\.vercel\.app$/, "")}`;
     }
 

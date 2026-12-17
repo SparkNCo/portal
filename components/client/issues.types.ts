@@ -184,6 +184,9 @@ export type Issue = {
   // undefined when the list it came from doesn't include this.
   requestedBy?: { name: string; email: string } | null;
   project?: { id: string; name: string; slugId?: string };
+  // The release it's in (Linear milestone / Jira fix version). Lists from
+  // before SPA-758 may have it without an id.
+  projectMilestone?: { id?: string; name?: string; targetDate?: string | null } | null;
   // Client-side tag (not from the API) added by pages that merge issues
   // across multiple customers, e.g. the developer dashboard — holds the
   // owning customer's `clientName`.
@@ -191,9 +194,8 @@ export type Issue = {
 };
 
 // ── Priority / status quick-change menus ────────────────────────────────────
-// Shared by issue-detail-modal.tsx and build/edit-issue-modal.tsx's own
-// header priority/status "plates" (click a badge, pick a value, saves
-// immediately) — one definition so the two editors can't drift apart.
+// The ticket modal's header priority/status "plates" (click a badge, pick a
+// value, saves immediately).
 
 export const PRIORITY_MENU_OPTIONS: { value: string; label: Issue["priorityLabel"] }[] = [
   { value: "urgent", label: "Urgent" },

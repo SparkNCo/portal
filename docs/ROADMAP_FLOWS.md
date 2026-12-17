@@ -21,7 +21,7 @@ The status colors the whole card (background and border); its text is gray and i
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
-| Past | Yes (or no tickets) | Released, plain card (left of the start) |
+| Past | Yes (or no tickets) | Released, green card (left of the start); can't be picked, no tooltip (SPA-757) |
 | Past | No | Past due, red card (left of the start) |
 | The next upcoming one | Yes | Ready to deploy, green card |
 | The next upcoming one | No (or no tickets) | In progress, yellow card |
@@ -89,20 +89,27 @@ A second, distinct use of the same `roadmap` function — fetches the *real, com
 
 ## Page Layout
 
-The page renders four stacked sections. Every one of them is individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below):
+The page renders these stacked sections. Project Stats, SDLC Metrics, the Timeline and Metrics are each individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below).
+
+Project Stats and SDLC Metrics sit at the top, under one **"Project Stats & SDLC Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Opened, both panels sit inside that heading's card, side by side (one panel, not two loose cards); each keeps its own pin and expand. Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:stats`), like Suggested Features on Build.
 
 ```
-┌───────────────────────┬───────────────────────┐
+┌─────────────────────────────────────────────┐
+│  ▸ Project Stats & SDLC Metrics  (minimized) │
+└─────────────────────────────────────────────┘
+┌───────────────────────┬───────────────────────┐   (only when opened)
 │  ProgressPieChart      │  SoftwareKPIs (SDLC)   │
 │  ("Project Stats")     │                       │
 └───────────────────────┴───────────────────────┘
+┌─────────────────────────────────────┐
+│  ReleaseCards  (Releases)            │
+└─────────────────────────────────────┘
 ┌─────────────────────────────────────┐
 │  Projects Timeline  (RoadmapTimeline)│
 │   Cycle-column nav + project rows   │
 │   └── Cycle details panel           │
 │       (team-wide issues, filterable)│
 │           └── IssueDetailModal      │
-│           └── EditIssueModal        │
 └─────────────────────────────────────┘
 ┌─────────────────────────────────────┐
 │  MetricsPanel                        │
@@ -214,7 +221,7 @@ Clicking any cycle cell (project-level or milestone-level) opens a panel below t
 
 ### Opening an issue from the timeline
 
-Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). The **pencil** in that modal (cards have none; who sees it: `FEATURES_FLOWS.md`, Roles) opens `EditIssueModal`, and on save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
+Clicking an issue card opens the full **IssueDetailModal** — Description, Chat, Tests, Clarifications, Demo, and (for non-bug issues) Design tabs too, same as everywhere else in the app (see `app/docs/FEATURES_FLOWS.md`). The ticket is edited in that modal itself (SPA-758; who can: `FEATURES_FLOWS.md`, Roles), and each save invalidates the `["roadmap", slug]` query so the timeline reflects the change. The drill-down's issues live under that same key (`["roadmap", slug, "issues", …]`), so a status or priority change made in either modal refreshes the cards without reloading the page, keeping the search and filters.
 
 ---
 
@@ -330,7 +337,7 @@ User lands on /{slug}/monitor
 | `components/metrics/cycle-metrics.tsx` | CycleBarChart, CycleHistoryChart, CycleTable, UncompletedIssuesList |
 | `components/metrics/issues-metrics.tsx` | Issues by Status stacked area chart |
 | `components/client/issue-detail-modal.tsx` | Issue detail modal opened from the cycle drill-down panel |
-| `components/build/edit-issue-modal.tsx` | Edit modal opened from the same drill-down panel's pencil button |
+| `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal (SPA-758) |
 | `context/CustomerSlugContext.tsx` | Provides the active customer slug when admin is previewing |
 | `supabase/functions/roadmap/index.ts` | Backend: `GET ?slug=` (initiative + projects + milestones + team cycles) and `GET ?cycleId=` / `?milestoneId=` / `?projectId=` (paginated issues). Routes through the ticket-system wrapper |
 | `supabase/functions/lib/tickets/linear/roadmap.ts`, `roadmapQueries.ts` | Linear adapter and its GraphQL queries (moved from `roadmap/query.ts`) |

@@ -30,6 +30,8 @@ import {
   isProjectRequired,
   recallLastProject,
   rememberLastProject,
+  isUpcomingRelease,
+  localToday,
 } from "@/lib/issues-api";
 
 // Sends the file to our backend, which uploads it to Linear's storage server-side
@@ -130,6 +132,9 @@ export function FeatureRequestPanel({
     queryKey: ["milestones", selectedProjectId],
     queryFn: () => fetchMilestones(selectedProjectId),
     enabled: !!selectedProjectId,
+    // Only releases still ahead: a past one is no place for a new ticket.
+    // (Here, not in the fetch: Bulk Import shares this query.)
+    select: (data) => data.filter((m) => isUpcomingRelease(m, localToday())),
   });
 
   // A milestone from a previously-selected project shouldn't linger once the
