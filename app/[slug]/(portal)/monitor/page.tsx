@@ -23,15 +23,16 @@ import { usePanelExpanded } from "@/hooks/use-user-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart3, ChevronDown } from "lucide-react";
 
-// SPA-759: Project Stats and SDLC Metrics at the top of the page, above
-// Releases, minimized until opened. Only the heading shows until it's
-// clicked; the two panels aren't rendered (or fetched) until then. Opened,
-// they sit inside the heading's own card, as one panel — each can still be
-// pinned on its own. Open or
-// closed is kept per user (portal.user_layout), like Suggested Features on
-// Build. "stats" is its own key: the panels' widen toggles use theirs.
+// SPA-759: "Delivery Quality Metrics" (Project Progress and SDLC Metrics) at
+// the top of the page, above Releases, minimized until opened. Only the
+// heading shows until it's clicked; the two panels aren't rendered (or
+// fetched) until then. Opened, they sit inside the heading's own card, as one
+// panel — each can still be pinned on its own. Open or closed is kept per user
+// (portal.user_layout), like Suggested Features on Build. "delivery_quality"
+// is its own key (the panels' widen toggles use theirs); it replaced "stats"
+// when the heading was renamed, so everyone starts closed again.
 function MonitorStats({ slug, issues }: Readonly<{ slug: string; issues: any[] }>) {
-  const { expanded: open, toggle } = usePanelExpanded("monitor", "stats");
+  const { expanded: open, toggle } = usePanelExpanded("monitor", "delivery_quality");
   return (
     <section aria-labelledby="monitor-stats-heading">
       <Card className="-mx-4 sm:mx-0 bg-surface text-foreground border-transparent sm:border-surface-line rounded-none sm:rounded-xl">
@@ -45,7 +46,7 @@ function MonitorStats({ slug, issues }: Readonly<{ slug: string; issues: any[] }
               className="flex w-full items-center gap-2 text-left"
             >
               <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
-              Project Stats & SDLC Metrics
+              Delivery Quality Metrics
               <ChevronDown
                 className={`ml-auto h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
                 aria-hidden="true"

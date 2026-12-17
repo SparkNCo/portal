@@ -25,7 +25,7 @@ export const PINNABLE_PANELS: Record<
   PinnablePanelId,
   { label: string; sourceDashboard: "monitor" | "build"; fullWidth: boolean }
 > = {
-  progress_pie_chart: { label: "Project Status", sourceDashboard: "monitor", fullWidth: false },
+  progress_pie_chart: { label: "Project Progress", sourceDashboard: "monitor", fullWidth: false },
   software_kpis: { label: "SDLC Metrics", sourceDashboard: "monitor", fullWidth: false },
   roadmap_timeline: { label: "Roadmap Timeline", sourceDashboard: "monitor", fullWidth: false },
   metrics_panel: { label: "Cycle & Issue Metrics", sourceDashboard: "monitor", fullWidth: false },

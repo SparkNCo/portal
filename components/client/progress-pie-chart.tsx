@@ -108,7 +108,7 @@ export function ProgressPieChart({
         <CardTitle className="body font-semibold flex items-center justify-between gap-2">
           <span className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-primary" />
-            Project Stats
+            Project Progress
           </span>
           {projectNames.length > 1 && (
             <Select value={selectedProject} onValueChange={setSelectedProject}>
