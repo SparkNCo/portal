@@ -181,7 +181,11 @@ Data is fetched from Supabase's `decisions` table on modal open. Every row still
 3. `POST /issues` is called with `{ issueId, question, ownerEmail, type: "question" }` (`handleAddComment`, `supabase/functions/issues/updateIsste.ts`).
 4. The new question appears in the list with no answer yet. Notifies the project as `decision_requested`.
 
-**Deleting a question** (admin/developer only, and only while it has no answer yet — `handleDeleteDecision` enforces both server-side): a trash icon next to the question. `DELETE /issues/decision` with `{ decisionId, requesterEmail }`; `409` if it's already been answered.
+**Editing and deleting a clarification** (`handleEditClarification`, `handleDeleteDecision` in `supabase/functions/issues/updateIsste.ts` enforce the same rules server-side): a pencil and a trash icon next to it.
+- **Its creator** (`decisions.owner_email`, compared ignoring case) edits and deletes their own: a question while it has no answer yet, a requirement update (no answer flow) any time.
+- **Admins and developers** also delete any question with no answer yet (not someone else's requirement update).
+- **An answered question** is part of the record: nobody edits or deletes it (`409`).
+- Edit: `PATCH /issues/clarification` with `{ decisionId, question, requesterEmail }` rewrites its text and flags the ticket updated (`markIssueUpdated(…, "decisions")`: the card's badge and the Clarifications tab's dot). Delete: `DELETE /issues/decision` with `{ decisionId, requesterEmail }`. Neither touches Linear / Jira: a clarification only goes there as a comment once a question is answered.
 
 ### 4b. Customer answers
 
