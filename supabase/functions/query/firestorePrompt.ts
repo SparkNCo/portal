@@ -4,6 +4,7 @@
 // joins and no grouping, so questions that need them are "unanswerable".
 // Only plain imports, so the unit tests can load it.
 import { MAX_ROWS, type Structure } from "./describeStructure.ts";
+import { omittedNote } from "./relevantStructure.ts";
 
 type Collection = Structure["tables"][number] & { collection?: string };
 
@@ -37,12 +38,19 @@ function columnsRule(columns: string[] | undefined): string {
   return `- The result columns are exactly these, in this order: ${columns.join(", ")}. Use them as the keys of "fields" (or of "aggregate" for totals), each mapped to the field it comes from. If one can't come from this collection, leave it out.`;
 }
 
-export function buildFirestorePrompt(structure: Structure, question: string, today: string, columns?: string[]): string {
+export function buildFirestorePrompt(
+  structure: Structure,
+  question: string,
+  today: string,
+  columns?: string[],
+  // Collections left out of `structure` (relevantStructure.ts), by name.
+  omitted: string[] = [],
+): string {
   return `You write Firestore queries for a business user who asks questions in plain language (in any language).
 
 The database has exactly these collections and fields (sampled from its documents) — use no others:
 
-${describeFirestoreStructure(structure)}
+${describeFirestoreStructure(structure)}${omittedNote(omitted, "collections")}
 
 Write the query as a JSON object with this shape (only "collection" is required):
 {

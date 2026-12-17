@@ -16,11 +16,9 @@
 | Past queries | The client's, with who asked | The client's, with who asked |
 | Connect a database, see the connections and their structure | Yes | Yes |
 | What they get of a connection | Everything but the password | Everything but the password |
-| Edit, delete, refresh the structure | Any connection | Only the ones they added |
+| Edit, delete, refresh the structure, test with the stored password | Any connection | Any connection |
 
-The backend checks it, not only the page: both functions resolve the caller from the **session token** (`resolveCaller`), and `canQueryCustomer` (`data-sources/clientAccess.ts`, the same rule as Ask's `canAsk`) decides about the client **the connections belong to**, never one named in the body. Changing a connection also needs `canManage` (admin, or `data_sources.created_by` is the caller). Anything else answers `403`; for anyone but an admin, the same for what doesn't exist and what isn't theirs. The list marks each connection with `can_manage`, which shows or hides its Refresh / Edit / Delete buttons.
-
-Connections added before this change, or whose creator was removed, have no `created_by`: only admins change them.
+The backend checks it, not only the page: both functions resolve the caller from the **session token** (`resolveCaller`), and `canQueryCustomer` (`data-sources/clientAccess.ts`, the same rule as Ask's `canAsk`) decides about the client **the connections belong to**, never one named in the body. Changing a connection needs nothing more: every role that can open the client's pages sees Refresh / Edit / Delete on every connection, whoever added it (`created_by` is only recorded). Anything else answers `403`; for anyone but an admin, the same for what doesn't exist and what isn't theirs.
 
 **Editing the SQL means whoever asks can read whatever the connection's database user can.** Connect with a user that only reads the tables meant to be seen.
 
@@ -252,7 +250,7 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 1. Checks the caller may query the client the connections belong to, all of them the same one (`401` / `403`), and that AI is configured (`503` "AI isn't configured…" when `AI_API_KEY` is unset). `dataSourceIds` must have 1–10 ids (`400`).
 2. **Several connections: the result is planned first** (`planResult` in `prompt.ts`, prompt in `buildColumnsPrompt`). One short AI call that sees **only the question** — no structure, no data — returns the answer's column names (snake_case, at most 8, e.g. `product_name, total_quantity_sold`). `cleanColumns` keeps only safe identifiers. Every connection's prompt then says "return exactly these columns, in this order, named exactly so; `NULL AS` the name for one this database can't compute", so the rows line up in one table instead of `total_quantity` next to `total_quantity_sold`. No rank/position columns unless the question asks for one (the row order already shows it). The same call also returns how the combined table is ordered and cut — `orderBy` (one of the planned columns), `descending`, `limit` (e.g. "top 10" → 10), checked by `cleanPlan` — because each database returns its own top 10: `combineAnswers` re-sorts every connection's rows together (numbers, including numeric text, as numbers; empty cells last) and keeps `limit` rows in total. If this call fails, it's skipped: each connection names its columns freely and the rows are just stacked. With one connection it isn't made.
 3. Steps 4–6 run **once per connection**, 3 at a time (`answerFrom`). Each connection's failure becomes that connection's `error`, so one bad database doesn't sink the others. It loads the connection and its structure JSON; if the structure was never read, that connection's error is "Use Refresh structure first".
-4. **Writes the SQL** (`prompt.ts` → `generateQuery`): `describeStructure` turns the JSON into compact text, one line per column (`- customer_id integer not null → public.customers.id`), plus the enum values. `buildPrompt` adds the rules, and `requestJson` (`lib/aiClient.ts`) asks for `{ answerable, sql, explanation }`. The rules:
+4. **Writes the SQL** (`prompt.ts` → `generateQuery`): `describeStructure` turns the JSON into compact text, one line per column (`- customer_id integer not null → public.customers.id`), plus the enum values. On a large database only part of it goes (see "Large databases" below). `buildPrompt` adds the rules, and `requestJson` (`lib/aiClient.ts`) asks for `{ answerable, sql, explanation }`. The rules:
    - one read-only `SELECT` (CTEs allowed), never writes or several statements;
    - only the listed tables, schema-qualified;
    - clear column names (or exactly the planned ones, step 2), and order that answers the question;
@@ -286,6 +284,17 @@ Each card shows the name, `user@host:port/database`, SSL, and the structure's st
 | `25006` write in read-only | The query tried to change data, and Query only reads. It wasn't run. |
 | `42501` | The database user isn't allowed to read one of the tables this needs. |
 | Anything else | The query failed: … |
+
+### Large databases — `relevantStructure.ts`
+
+The whole structure goes in every prompt, and providers limit a request's size: Groq's free tier refuses one over **8,000 tokens a minute** (`413 Request too large`), which a Firestore project with dozens of collections passes on its own. So `relevantStructure` runs before each prompt, SQL and Firestore alike:
+
+- **Small structure** (its text, as the prompt writes it, up to `MAX_STRUCTURE_CHARS` = 12,000 characters, about 3,500 tokens): sent whole, as before.
+- **Larger:** each table / collection is scored against the question's words: 10 for a word in its name, 1 for a word in a column name. Matching ignores case, accents, `camelCase` / `snake_case` / dots, and plurals ("business" finds `businesses`), and skips filler words ("show", "first", "id"…). A table linked by a foreign key / reference to a matching one gets 2 more. Tables go in by score until the 12,000 characters are reached, and the prompt keeps the structure's order. Enum types go only with the columns that use them.
+- **The rest are listed by name only**, with the rule: if the question needs one of them, `answerable: false` naming it, so the user can ask again naming it, and then it's included.
+- If the table the question names is too long by itself, its columns the question names go first, then its key, then the others while they fit.
+
+Words are matched literally, so a question in another language than the table names ("negocios" for `businesses`) matches nothing: the first tables of the structure go, and the AI may answer that it needs another one. Naming the table or collection as it is in the database always works.
 
 ---
 
@@ -355,7 +364,7 @@ RLS is on with no policies: only the service role (edge functions) reads or writ
 
 Query uses the same shared client as suggested features and the debounce analyzers: `lib/aiClient.ts`, configured by `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` (see `PORTAL_DOCS.md` §12). Changing them changes all four.
 
-The model must support forced tool calls (`tool_choice`), which `lib/aiClient.ts` uses to get strict JSON through aisuite. Writing correct SQL with joins needs a capable model; a very small model (e.g. a 3B one) often gets multi-table questions wrong.
+The model must support forced tool calls (`tool_choice`), which `lib/aiClient.ts` uses to get strict JSON through aisuite. Groq checks that call itself and refuses the answer when the model wrote one that doesn't parse (`400 Parsing failed … failed_generation`; gpt-oss does now and then, e.g. on open questions, or with a Firestore query inside `sql`). Then `requestJson` asks once more without the tool, for plain JSON in the content, and logs what the model wrote (`failedGeneration`). A Firestore query that comes back as an object there is turned into text before the check. Writing correct SQL with joins needs a capable model; a very small model (e.g. a 3B one) often gets multi-table questions wrong.
 
 ---
 
@@ -443,6 +452,7 @@ The pure helpers live in files with no Deno-only imports (`connectionInput.ts`, 
 | `supabase/functions/query/index.ts` | Question → SQL → rows |
 | `supabase/functions/query/describeStructure.ts` | Structure as prompt text, the prompt, `MAX_ROWS` |
 | `supabase/functions/query/prompt.ts` | The AI call (`generateQuery`) |
+| `supabase/functions/query/relevantStructure.ts` | On a large database, only the tables related to the question go in the prompt |
 | `supabase/functions/query/checkSql.ts` | Single-SELECT guard |
 | `supabase/functions/query/runQuery.ts` | Read-only run with timeout and row cap; query errors in plain words |
 | `supabase/migrations/20261014120000_add_data_sources.sql` | Table, Vault functions, bucket |

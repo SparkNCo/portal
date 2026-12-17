@@ -73,6 +73,38 @@ function complete(model: string, prompt: string, spec: JsonSchemaSpec) {
   });
 }
 
+// Groq checks the forced tool call itself and refuses the whole answer when
+// the model didn't write one that parses ("400 Parsing failed … see
+// 'failed_generation'", code tool_use_failed): gpt-oss does now and then,
+// e.g. answering an open question in prose, or putting an object where the
+// schema wants text.
+function badToolCall(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : "";
+  return /API error: 400\b/.test(text) && /parsing failed|failed_generation|tool_use_failed|tool call validation/i.test(text);
+}
+
+// What the model wrote, when the provider sent it back with the error.
+function failedGeneration(error: any): string | undefined {
+  for (const source of [error, error?.cause, error?.error, error?.cause?.error]) {
+    const found = source?.failed_generation ?? source?.error?.failed_generation;
+    if (typeof found === "string") return found.slice(0, 2000);
+  }
+  return undefined;
+}
+
+// The same request without the tool: the JSON asked for in the prompt and
+// read from the content (parseJsonContent copes with fences and extra text).
+function completePlainJson(prompt: string, spec: JsonSchemaSpec) {
+  const content = `${prompt}
+
+Reply with only a JSON object that matches this JSON schema, and nothing else (no prose, no code fences). String fields hold plain text: if a field holds JSON, write it as an escaped string.
+${JSON.stringify(spec.schema)}`;
+  return client.chat.completions.create({
+    model: `openai:${AI_MODEL}`,
+    messages: [{ role: "user", content }],
+  });
+}
+
 // AI_MODEL (with the SDK's retries); if it's still busy and AI_FALLBACK_MODEL is set
 async function completeWithFallback(prompt: string, spec: JsonSchemaSpec) {
   try {
@@ -113,7 +145,15 @@ export async function requestJson<T>(prompt: string, spec: JsonSchemaSpec): Prom
 
   let response;
   try {
-    response = await completeWithFallback(prompt, spec);
+    try {
+      response = await completeWithFallback(prompt, spec);
+    } catch (error) {
+      if (!badToolCall(error)) throw error;
+      console.warn(`[ai] ${AI_MODEL} wrote a tool call that didn't parse; asking for plain JSON instead`, {
+        failedGeneration: failedGeneration(error),
+      });
+      response = await completePlainJson(prompt, spec);
+    }
   } catch (error) {
     const status = busyStatus(error);
     if (status) {
