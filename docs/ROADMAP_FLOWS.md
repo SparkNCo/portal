@@ -21,7 +21,7 @@ The status colors the whole card (background and border); its text is gray and i
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
-| Past | Yes (or no tickets) | Released, green card (left of the start); can't be picked, no tooltip (SPA-757) |
+| Past | Yes (or no tickets) | Released, green card (left of the start); can be picked to see its tickets, like the others (SPA-757) |
 | Past | No | Past due, red card (left of the start) |
 | The next upcoming one | Yes | Ready to deploy, green card |
 | The next upcoming one | No (or no tickets) | In progress, yellow card |
@@ -40,6 +40,8 @@ For customers with `customers.release_approval_required` (on by default; migrati
 - **Stored on the customer**: `approved_release` (the number, "2.1"), `approved_release_deploy_date`, `approved_release_by`, `approved_release_at`. One approval at a time: when the next release is ready, its number differs, so the button shows "Approve Release" again.
 - **For the developers**: the release cards (Monitor and the Developer Dashboard) show a green notice above the row, "Release 2.1 approved by … on …. Deploy it on Dec 20.", and the card says **Approved** with "Deploy on Dec 20". A ready release still waiting for the client says **Awaiting approval**. Approving or removing notifies the initiative's developers (linked to their dashboard), admins and the rest of the client's team (linked to Monitor): "approved "Release 2.1"" with "Deploy on …", or "removed the approval of "Release 2.1"".
 - **API** (`supabase/functions/roadmap`, `releaseApproval.ts`): `GET /roadmap?slug=&releases=1` also answers `approval: { required, release, deployDate, approvedAt, approvedBy }`. `POST /roadmap?slug=&approval=1 { email, release, deployDate }` approves; `DELETE /roadmap?slug=&approval=1 { email }` removes it. Both check that the caller is the customer, one of its stakeholders or an admin (403 otherwise) and that the customer uses approvals (400). The backend doesn't recheck that the release is the ready one; the button only offers that one.
+
+Past releases (released or past due) can't be picked for a **new** ticket: Request a Feature, Report a Bug, Bulk Import and a suggested feature's release picker list only releases dated today or later, or undated (`isUpcomingRelease`, `lib/issues-api.ts`). A suggestion keeps the release it already has.
 
 Creating a ticket (Request a Feature, Report a Bug, Bulk Import) in a release without a number asks first (`components/shared/release-number-warning.tsx`): Go back, or Create anyway.
 

@@ -12,13 +12,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 // The status colors the whole card, background and border; its text stays
 // grey. Released and ready to deploy are both green (the label tells them
 // apart); planned ones keep the plain card.
-// Released ones can't be picked (SPA-757), so no hover.
+// Every card can be picked, released ones too, to see their tickets (SPA-757).
 const STATUS: Record<ReleaseStatus, { label: string; card: string }> = {
   "past-due": { label: "Past due", card: "border-red-500/60 bg-red-500/15 hover:bg-red-500/25" },
   ready: { label: "Ready to deploy", card: "border-green-500/60 bg-green-500/15 hover:bg-green-500/25" },
   "in-progress": { label: "In progress", card: "border-yellow-400/60 bg-yellow-400/15 hover:bg-yellow-400/25" },
   planned: { label: "Planned", card: "border-surface-line bg-surface-raised hover:bg-surface-hover dark:hover:bg-[hsl(0_0%_18%)]" },
-  released: { label: "Released", card: "border-green-500/60 bg-green-500/15" },
+  released: { label: "Released", card: "border-green-500/60 bg-green-500/15 hover:bg-green-500/25" },
 };
 
 // Same size as the others, so the row lines up. About five fit the row
@@ -108,15 +108,6 @@ function ReleaseCard({
   onPickMilestone: (m: Release["milestones"][number]) => void;
 }>) {
   const status = STATUS[release.status];
-  // Released: shipped and done, nothing left to look at (SPA-757). Just the
-  // green card, not a button and without the milestone list.
-  if (release.status === "released") {
-    return (
-      <div className={cn(CARD_BOX, status.card)}>
-        <ReleaseCardBody release={release} approval={approval} />
-      </div>
-    );
-  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
