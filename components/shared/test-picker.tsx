@@ -128,15 +128,16 @@ export function TestPicker({
   // when clicked.
   const isAttached = (testId: string) => !!attachedTestIds?.has(testId);
 
-  // Once there's enough text to have actually checked for similar tests, the
-  // user can't just create a new one — either the check is still running, or
-  // it already found something to reuse (or, if already attached, to edit)
-  // instead, per the ticket: "only one instance of each test case per ticket
-  // max". Below the min length, no check has run yet, so creating stays
-  // blocked rather than let someone dodge the check with a too-short query.
+  // Creating waits for the similar-tests check, so the matches are seen first
+  // and can be reused. Once it's done, a new test can always be created, even
+  // next to similar ones: a test is shared by every ticket that uses it, so
+  // reusing one and editing its steps changes it for all of them, while a new
+  // one changes nothing else. "One instance of each test case per ticket"
+  // still holds: a test already attached here is inert in the list. Below the
+  // min length no check has run yet, so creating stays blocked.
   const belowMinLength = query.trim().length < MIN_QUERY_LENGTH;
-  const mustPickExisting = !belowMinLength && (searchingSimilar || similarResults.length > 0);
-  const createDisabled = !query.trim() || belowMinLength || mustPickExisting;
+  const hasSimilar = !belowMinLength && !searchingSimilar && similarResults.length > 0;
+  const createDisabled = !query.trim() || belowMinLength || searchingSimilar;
 
   async function handleSelectSimilar(match: SimilarTestMatch) {
     const testId = match.metadata?.test_id;
@@ -260,7 +261,7 @@ export function TestPicker({
                       return `Type at least ${MIN_QUERY_LENGTH} characters to check for similar tests first`;
                     }
                     if (searchingSimilar) return "Checking for similar tests…";
-                    if (mustPickExisting) return "Select or edit a similar test above";
+                    if (hasSimilar) return `Create new test "${query.trim()}" anyway`;
                     return `Create new test "${query.trim()}"`;
                   })()}
                 </span>
