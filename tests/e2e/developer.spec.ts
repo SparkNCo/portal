@@ -279,7 +279,7 @@ test.describe('Developer — panels', () => {
   });
 
   // Read-only: no form is submitted.
-  test('Bugs is part of Build: both forms, the Bugs row first and one search for every panel', async ({ page }) => {
+  test('Bugs is part of Build: both forms, the Bugs row after the client\'s panels and one search for every panel', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Bugs', exact: true })).toHaveCount(0);
     const slug = new URL(page.url()).pathname.split('/')[1];
     // Old links keep working, with their query string.
@@ -288,8 +288,8 @@ test.describe('Developer — panels', () => {
 
     await expect(page.getByRole('tab', { name: 'Request a Feature' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('tab', { name: 'Report a Bug' })).toBeVisible();
-    const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Clarification Needed)$/ });
-    await expect(panelTitles).toHaveText(['Bugs', 'Clarification Needed'], { timeout: 15_000 });
+    const panelTitles = page.getByRole('main').getByRole('heading', { level: 3, name: /^(Bugs|Input Required)$/ });
+    await expect(panelTitles).toHaveText(['Input Required', 'Bugs'], { timeout: 15_000 });
     await expect(page.getByPlaceholder('Search by title or code...')).toHaveCount(1);
   });
 

@@ -214,10 +214,10 @@ export function dashboardTicketPanels(allIssues: any[], loading: boolean): Ticke
   // Each id is also the key the panel's "View all" is saved under
   // (user_layout, "dashboard:<id>:all").
   return [
-    { panelId: "bugs_list", title: "Bugs", issues: bugs, loading },
-    { panelId: "build_product_decisions", title: "Clarification Needed", issues: inStatus("Business Review"), loading },
-    { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: inStatus("UAT").sort(newestUpdatedFirst), loading },
+    { panelId: "build_product_decisions", title: "Input Required", issues: inStatus("Business Review"), loading },
+    { panelId: "build_acceptance_testing", title: "Verification Required", issues: inStatus("UAT").sort(newestUpdatedFirst), loading },
     { panelId: "build_done", title: "Awaiting Deployment", issues: inStatus("Approved").sort(newestUpdatedFirst), loading },
+    { panelId: "bugs_list", title: "Bugs", issues: bugs, loading },
     {
       panelId: "build_recently_created",
       title: "Recently Created",

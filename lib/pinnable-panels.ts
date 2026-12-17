@@ -5,9 +5,10 @@ export type PinnablePanelId =
   | "metrics_panel"
   // Build's ticket panels, each pinned on its own (BUILD_TICKET_PANEL_IDS).
   | "bugs_list"
-  // Shown as "Clarification Needed" (Business Review tickets); the id
-  // predates the rename and stays, so panels people already pinned keep working.
+  // Shown as "Input Required" (Business Review tickets); the id predates the
+  // renames and stays, so panels people already pinned keep working.
   | "build_product_decisions"
+  // Shown as "Verification Required" (UAT tickets); same reason.
   | "build_acceptance_testing"
   // Shown as "Awaiting Deployment" (Approved tickets); same reason.
   | "build_done"
@@ -30,8 +31,8 @@ export const PINNABLE_PANELS: Record<
   roadmap_timeline: { label: "Roadmap Timeline", sourceDashboard: "monitor", fullWidth: false },
   metrics_panel: { label: "Cycle & Issue Metrics", sourceDashboard: "monitor", fullWidth: false },
   bugs_list: { label: "Bugs", sourceDashboard: "build", fullWidth: true },
-  build_product_decisions: { label: "Clarification Needed", sourceDashboard: "build", fullWidth: true },
-  build_acceptance_testing: { label: "Acceptance Testing", sourceDashboard: "build", fullWidth: true },
+  build_product_decisions: { label: "Input Required", sourceDashboard: "build", fullWidth: true },
+  build_acceptance_testing: { label: "Verification Required", sourceDashboard: "build", fullWidth: true },
   build_done: { label: "Awaiting Deployment", sourceDashboard: "build", fullWidth: true },
   build_recently_created: { label: "Recently Created", sourceDashboard: "build", fullWidth: true },
   build_deployed: { label: "Deployed", sourceDashboard: "build", fullWidth: true },
@@ -40,10 +41,10 @@ export const PINNABLE_PANELS: Record<
 
 // Build's ticket panels, in Build's order.
 export const BUILD_TICKET_PANEL_IDS: PinnablePanelId[] = [
-  "bugs_list",
   "build_product_decisions",
   "build_acceptance_testing",
   "build_done",
+  "bugs_list",
   "build_recently_created",
   "build_deployed",
   "build_backlog",

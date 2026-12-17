@@ -162,13 +162,15 @@ function BuildPageContent() {
   const panels: TicketPanelSpec[] = [
     // Each also its pin's id (lib/pinnable-panels.ts) and the key its "View
     // all" is saved under (user_layout).
-    { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
-    // "Clarification Needed": Business Review tickets (id from when it was
-    // "Business Reviews").
-    { panelId: "build_product_decisions", title: "Clarification Needed", issues: businessReviewIssues, loading: issuesLoading },
-    { panelId: "build_acceptance_testing", title: "Acceptance Testing", issues: uatIssues, loading: issuesLoading },
+    // SPA-767: what needs the client first. "Input Required": Business
+    // Review tickets (id from when it was "Business Reviews", then
+    // "Clarification Needed").
+    { panelId: "build_product_decisions", title: "Input Required", issues: businessReviewIssues, loading: issuesLoading },
+    // "Verification Required": UAT (it was "Acceptance Testing").
+    { panelId: "build_acceptance_testing", title: "Verification Required", issues: uatIssues, loading: issuesLoading },
     // "Awaiting Deployment" (id from when it also listed Done tickets).
     { panelId: "build_done", title: "Awaiting Deployment", issues: approvedIssues, loading: approvedLoading },
+    { panelId: "bugs_list", title: "Bugs", issues: bugIssues, loading: everyIssueLoading },
     // The last two weeks, at most 20: of the selected project, so it's
     // narrowed before the limit.
     {

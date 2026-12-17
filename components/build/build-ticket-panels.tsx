@@ -26,6 +26,20 @@ export type TicketPanelSpec = {
 // first, at most 20 (any status but finished ones: Done, and Approved, which
 // has its own "Awaiting Deployment" panel). Give it the tickets already
 // narrowed to the selected project, so the 20 are that project's.
+// SPA-767: what each panel is for, in italics under its title (on Build and
+// pinned on the Dashboard). Keyed by panel id.
+export const TICKET_PANEL_DESCRIPTIONS: Record<string, string> = {
+  build_product_decisions:
+    "Please review any outstanding questions and design documents for this ticket and provide the required clarification. Once complete we will schedule this item for development",
+  build_acceptance_testing:
+    "The work for this ticket has been completed. Please review the attached test results and demos. With your approval, we will schedule this item for release",
+  build_done: "These tickets have been approved and are awaiting the next release deployment",
+  bugs_list: "Open bugs reported for this initiative, highest priority first",
+  build_recently_created: "Open tickets created in the last two weeks, newest first",
+  build_deployed: "These tickets have been deployed and are live",
+  build_backlog: "These tickets are in the backlog and haven't been scheduled for development yet",
+};
+
 const RECENT_DAYS = 14;
 const RECENT_LIMIT = 20;
 export function recentlyCreated(issues: any[], now = Date.now()): any[] {
@@ -189,6 +203,7 @@ export function TicketPanel({
         filterState={noopFilterState}
         onOpenChat={() => {}}
         title={panel.title}
+        subtitle={TICKET_PANEL_DESCRIPTIONS[panel.panelId] && <span className="italic">{TICKET_PANEL_DESCRIPTIONS[panel.panelId]}</span>}
         icon={TICKET_PANEL_ICONS[panel.panelId]}
         slug={slug}
         lightCard
