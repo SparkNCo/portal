@@ -260,7 +260,7 @@ test.describe('Creating tickets', () => {
     await page.goto(`/${slug}/build`);
 
     const panel = (name: string) => page.getByRole('main').getByRole('heading', { level: 3, name, exact: true });
-    const names = ['Bugs', 'Clarification Needed', 'Acceptance Testing', 'Awaiting Deployment', 'Recently Created', 'Deployed', 'Unscheduled'];
+    const names = ['Input Required', 'Verification Required', 'Awaiting Deployment', 'Bugs', 'Recently Created', 'Deployed', 'Unscheduled'];
     const expectPanels = async (shown: string[]) => {
       for (const name of names) {
         await expect(panel(name)).toBeVisible({ visible: shown.includes(name), timeout: 15_000 });
@@ -271,7 +271,7 @@ test.describe('Creating tickets', () => {
 
     const search = page.getByPlaceholder('Search by title or code...');
     await search.fill('spa-22');
-    await expectPanels(['Acceptance Testing', 'Recently Created']);
+    await expectPanels(['Verification Required', 'Recently Created']);
     // In two panels, but one ticket.
     await expect(page.getByText('1 ticket in 2 panels')).toBeVisible();
 
