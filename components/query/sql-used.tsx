@@ -6,6 +6,15 @@ import { Button } from "@/components/components/ui/button";
 
 type RunSql = (sql: string) => Promise<boolean>;
 
+// What the query is called: SQL, or a Firestore query (JSON — SQL never
+// starts with "{").
+function wordsFor(query: string) {
+  const firestore = query.trim().startsWith("{");
+  return firestore
+    ? { noun: "query", label: "Query", used: "Query used", run: "Run query", hint: "One Firestore query (JSON), read-only." }
+    : { noun: "SQL", label: "SQL", used: "SQL used", run: "Run SQL", hint: "Only one SELECT, read-only." };
+}
+
 // Editing and running SQL: `onRun` resolves to whether it ran, and the editor
 // stays open with the draft if it didn't.
 function useSqlDraft(onRun: RunSql | undefined, disabled: boolean) {
@@ -45,10 +54,11 @@ function SqlEditor({
   onCancel: () => void;
 }>) {
   const editorId = useId();
+  const words = wordsFor(draft);
   return (
     <div className="mt-2 space-y-2">
       <label htmlFor={editorId} className="sr-only">
-        {name ? `SQL for ${name}` : "SQL"}
+        {name ? `${words.label} for ${name}` : words.label}
       </label>
       <textarea
         id={editorId}
@@ -74,12 +84,12 @@ function SqlEditor({
           ) : (
             <Play className="h-4 w-4" aria-hidden="true" />
           )}
-          {running ? "Running…" : "Run SQL"}
+          {running ? "Running…" : words.run}
         </Button>
         <Button type="button" size="sm" variant="outline" className="smalltext" onClick={onCancel} disabled={running}>
           Cancel
         </Button>
-        <span className="smalltext text-muted-foreground">Only one SELECT, read-only.</span>
+        <span className="smalltext text-muted-foreground">{words.hint}</span>
       </div>
     </div>
   );
@@ -92,7 +102,7 @@ const sqlClass =
 // with "Edit SQL" in sight next to the label (it opens the editor right away).
 export function SqlUsed({
   sql,
-  label = "SQL used",
+  label,
   name,
   onRun,
   disabled = false,
@@ -108,6 +118,7 @@ export function SqlUsed({
   const { draft, setDraft, running, run } = useSqlDraft(onRun, disabled);
   const [open, setOpen] = useState(false);
   const editing = draft !== null;
+  const words = wordsFor(sql);
 
   const startEditing = () => {
     setDraft(sql);
@@ -124,7 +135,7 @@ export function SqlUsed({
           className="inline-flex items-center gap-1 smalltext font-medium text-primary hover:underline"
         >
           <ChevronRight className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />
-          {label}
+          {label ?? words.used}
         </button>
         {onRun && !editing && (
           <Button
@@ -134,10 +145,10 @@ export function SqlUsed({
             className="smalltext"
             onClick={startEditing}
             disabled={disabled}
-            aria-label={name ? `Edit the SQL for ${name}` : "Edit the SQL"}
+            aria-label={name ? `Edit the ${words.noun} for ${name}` : `Edit the ${words.noun}`}
           >
             <Pencil className="h-4 w-4" aria-hidden="true" />
-            Edit SQL
+            Edit {words.noun}
           </Button>
         )}
       </div>

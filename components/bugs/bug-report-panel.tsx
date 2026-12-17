@@ -23,6 +23,8 @@ import {
   isProjectRequired,
   recallLastProject,
   rememberLastProject,
+  isUpcomingRelease,
+  localToday,
 } from "@/lib/issues-api";
 import { SimilarTicketsWarning } from "@/components/shared/similar-tickets-warning";
 import { type SimilarTickets, findSimilarTickets } from "@/components/shared/similar-issues-hint";
@@ -123,6 +125,9 @@ export function BugReportPanel({ slug }: { slug: string }) {
     queryKey: ["milestones", selectedProjectId],
     queryFn: () => fetchMilestones(selectedProjectId),
     enabled: !!selectedProjectId,
+    // Only releases still ahead: a past one is no place for a new ticket.
+    // (Here, not in the fetch: Bulk Import shares this query.)
+    select: (data) => data.filter((m) => isUpcomingRelease(m, localToday())),
   });
 
   // A milestone from a previously-selected project shouldn't linger once the

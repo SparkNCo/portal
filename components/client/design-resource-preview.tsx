@@ -9,6 +9,7 @@ import {
   getFigmaEmbedUrl,
   extractFigmaFileName,
   getV0DisplayTitle,
+  isV0Url,
 } from "@/lib/design-resource-utils";
 
 type DesignResourcePreviewProps = {
@@ -94,8 +95,13 @@ function FigmaPreview({ resource }: { resource: DesignResource }) {
   );
 }
 
+// v0 links and any other web page (both stored as "v0"): a card with a button
+// to open the page, labeled for v0 when the URL is a v0 one.
 function V0Preview({ resource }: { resource: DesignResource }) {
   const displayName = resource.title || getV0DisplayTitle(resource.url);
+  const isV0 = isV0Url(resource.url);
+  // noopener: the opened page can't reach back into the portal tab.
+  const openSite = () => window.open(resource.url, "_blank", "noopener,noreferrer");
 
   return (
     <div className="border border-border rounded-lg overflow-hidden bg-background">
@@ -120,7 +126,8 @@ function V0Preview({ resource }: { resource: DesignResource }) {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => window.open(resource.url, "_blank")}
+          onClick={openSite}
+          aria-label={isV0 ? "Open in v0" : "Open site"}
         >
           <ExternalLink className="h-4 w-4" />
         </Button>
@@ -137,18 +144,20 @@ function V0Preview({ resource }: { resource: DesignResource }) {
             <path d="M12 22V12" opacity="0.3" />
           </svg>
           <div>
-            <p className="text-sm font-medium mb-1">v0 Design</p>
+            <p className="text-sm font-medium mb-1">{isV0 ? "v0 Design" : "Website"}</p>
             <p className="text-xs text-muted-foreground max-w-sm mb-3">
-              v0 designs cannot be embedded directly. Click below to view in v0.
+              {isV0
+                ? "v0 designs cannot be embedded directly. Click below to view in v0."
+                : "Click below to open this page in a new tab."}
             </p>
           </div>
           <Button
             variant="default"
             size="sm"
-            onClick={() => window.open(resource.url, "_blank")}
+            onClick={openSite}
           >
             <ExternalLink className="h-4 w-4 mr-2" />
-            Open in v0
+            {isV0 ? "Open in v0" : "Open site"}
           </Button>
         </div>
       </div>

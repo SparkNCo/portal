@@ -1,6 +1,8 @@
 // @ts-nocheck
 // The prompt the AI writes SQL from (SPA-492): the database's structure as
-// compact text, plus the rules. No imports, so the unit tests can load it.
+// compact text, plus the rules. Only plain imports, so the unit tests can
+// load it.
+import { omittedNote } from "./relevantStructure.ts";
 
 export const MAX_ROWS = 500;
 
@@ -101,13 +103,15 @@ export function buildPrompt(
   today: string,
   engine = "postgres",
   columns?: string[],
+  // Tables left out of `structure` (relevantStructure.ts), by name.
+  omitted: string[] = [],
 ): string {
   const dialect = DIALECTS[engine] ?? DIALECTS.postgres;
   return `You write ${dialect.name} queries for a business user who asks questions in plain language (in any language).
 
 The database has exactly these tables and columns — use no others:
 
-${describeStructure(structure)}
+${describeStructure(structure)}${omittedNote(omitted, "tables")}
 
 Rules:
 - Write ONE read-only query: a single SELECT (CTEs with WITH are fine). Never INSERT, UPDATE, DELETE, DDL, or more than one statement.

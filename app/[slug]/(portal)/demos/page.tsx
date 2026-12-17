@@ -452,23 +452,29 @@ function UploadDemoForm({
 // rows sharing the same content (see groupDemosByContent) collapse into one
 // card here, listing every ticket that content is attached to instead of
 // showing up once per ticket.
-// Placeholder for the Demos card while it loads: its heading, the search
-// row, and a grid of demo cards (rounded icon and demo id, title, ticket chips) —
-// the same shape that's about to appear.
-function DemosSkeleton() {
+// Placeholder for the Demos card while it loads: its heading (with Upload
+// Demo in the top right, for those who can upload), the search just below it
+// on the right, and a grid of demo cards (rounded icon and demo id, title,
+// ticket chips) — the same shape that's about to appear.
+function DemosSkeleton({ withUpload }: { withUpload: boolean }) {
   const bar = "rounded bg-muted-foreground/20";
   return (
     <Card role="status" aria-live="polite" className="bg-surface border-surface-line text-foreground">
       <span className="sr-only">Loading demos…</span>
-      <CardHeader className="flex flex-col gap-2 animate-pulse">
-        <div className="flex items-center gap-3">
-          <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
-          <div className="space-y-2">
-            <div className={`${bar} h-5 w-28`} />
-            <div className={`${bar} h-4 w-72`} />
+      <CardHeader className="flex flex-col gap-2 space-y-0 animate-pulse">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className={`${bar} h-10 w-10 shrink-0 rounded-lg`} />
+            <div className="min-w-0 space-y-2">
+              <div className={`${bar} h-5 w-28`} />
+              <div className={`${bar} h-4 w-48 sm:w-72`} />
+            </div>
           </div>
+          {withUpload && <div className={`${bar} h-10 w-36 shrink-0 rounded-md`} />}
         </div>
-        <div className={`${bar} h-7 w-full sm:w-80`} />
+        <div className="flex justify-end">
+          <div className={`${bar} h-7 w-full sm:w-80`} />
+        </div>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
@@ -591,7 +597,7 @@ function DemosList({
   onOpen: (group: DemoGroup) => void;
 }>) {
   if (isLoading) {
-    return <DemosSkeleton />;
+    return <DemosSkeleton withUpload={Boolean(uploadButton)} />;
   }
   if (isError) {
     return <p className="smalltext text-destructive">Failed to load demos.</p>;
@@ -609,28 +615,35 @@ function DemosList({
   }
   return (
     <Card className="bg-surface border-surface-line text-foreground">
-      <CardHeader className="flex flex-col gap-2">
-        {/* Same header as the Test Environments panel above. */}
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
-            aria-hidden="true"
-          >
-            <Video className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <CardTitle className="body font-semibold flex items-center gap-2">
-              Demos
-              <span className="smalltext font-normal text-muted-foreground tabular-nums">
-                {total}
-              </span>
-            </CardTitle>
-            <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+      <CardHeader className="flex flex-col gap-2 space-y-0">
+        {/* Same header as the Test Environments panel above, with Upload Demo
+            in its top right (SPA-755). */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+              aria-hidden="true"
+            >
+              <Video className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              {/* An h2 like Test Environments' title, and its line height and
+                  letter spacing — not CardTitle's tighter defaults. */}
+              <CardTitle level={2} className="body font-semibold leading-relaxed tracking-normal flex items-center gap-2">
+                Demos
+                <span className="smalltext font-normal text-muted-foreground tabular-nums">
+                  {total}
+                </span>
+              </CardTitle>
+              <p className="smalltext text-muted-foreground">Demo videos for this initiative&apos;s features and bugs</p>
+            </div>
           </div>
+          {uploadButton}
         </div>
-        {/* Search on the left, Upload Demo on the right. */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-80">
+        {/* The search, just below Upload Demo: on the right, the whole width
+            on phones. */}
+        <div className="flex justify-end">
+          <div className="relative w-full sm:w-80">
             <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <Input
               type="text"
@@ -644,7 +657,6 @@ function DemosList({
               className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
             />
           </div>
-          {uploadButton}
         </div>
       </CardHeader>
       <CardContent>

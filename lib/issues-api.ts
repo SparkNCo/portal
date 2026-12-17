@@ -92,6 +92,29 @@ export async function postCreateIssue(payload: CreateIssuePayload) {
   return res.json();
 }
 
+// Moves a ticket to another status (PATCH /issues), the same call as the
+// ticket modal's status picker. With a slug and actorEmail the backend also
+// marks the change and notifies the initiative. Rejects when it didn't move
+// (e.g. a Jira workflow with no step to that status), with the server's reason.
+export async function patchIssueState(payload: {
+  issueId: string;
+  stateName: string;
+  actorEmail?: string;
+  slug?: string;
+  issueCode?: string;
+  issueType?: string | null;
+}): Promise<void> {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues`, {
+    method: "PATCH",
+    headers: API_HEADERS,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error ?? `Failed to move ticket to "${payload.stateName}"`);
+  }
+}
+
 // One ticket by its id (Linear or `jira:…`), whatever its status — for
 // tickets a project's list doesn't include (it returns at most 100, so older
 // Done ones are often missing). Rejects when it's gone (e.g. purged).
@@ -133,6 +156,21 @@ export function releaseLabel(milestone: { name: string; targetDate?: string | nu
   const date = localDay(milestone.targetDate);
   const monthName = date.toLocaleDateString("en-US", { month: "short" });
   return `${milestone.name} (${monthName} ${date.getDate()} ${date.getFullYear()})`;
+}
+
+// A release still open to tickets: its target date is today or later, or it
+// has none. One whose date passed is done (released) or late (past due), and
+// isn't offered in the ticket's release picker. `today` is the local day,
+// "YYYY-MM-DD".
+export function isUpcomingRelease(milestone: { targetDate?: string | null }, today: string): boolean {
+  return !milestone.targetDate || milestone.targetDate.slice(0, 10) >= today;
+}
+
+/** Today's local day as "YYYY-MM-DD" (not UTC's, which can be a day off). */
+export function localToday(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 // A project's milestones, for the pickers. Shown as "Releases" in the UI;

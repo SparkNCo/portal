@@ -8,7 +8,7 @@ import {
 } from '../../supabase/functions/lib/tickets/ticketSystem';
 import { ticketSettingsBody, ticketSettingsComplete, ticketSettingsFrom } from '../../lib/ticket-systems';
 import { jiraId, parseTicketId } from '../../supabase/functions/lib/tickets/ids';
-import { isProjectRequired, pickRememberedProject, sortByTargetDate } from '../../lib/issues-api';
+import { isProjectRequired, isUpcomingRelease, localToday, pickRememberedProject, sortByTargetDate } from '../../lib/issues-api';
 
 // Per-customer ticket system (Linear / Jira) — no network, no browser.
 
@@ -155,5 +155,22 @@ test.describe('releases in the pickers', () => {
     ];
     expect(sortByTargetDate(items).map((i) => i.name)).toEqual(['December', 'March', 'Undated A', 'Undated B']);
     expect(items[0]!.name).toBe('Undated A');
+  });
+});
+
+test.describe('SPA-756 release picker: only upcoming releases', () => {
+  test('a release dated today or later, or undated, is offered; one whose date passed is not', () => {
+    const today = '2026-12-14';
+    expect(isUpcomingRelease({ targetDate: '2026-12-14' }, today)).toBe(true);
+    expect(isUpcomingRelease({ targetDate: '2027-01-10' }, today)).toBe(true);
+    expect(isUpcomingRelease({ targetDate: null }, today)).toBe(true);
+    expect(isUpcomingRelease({}, today)).toBe(true);
+    expect(isUpcomingRelease({ targetDate: '2026-12-11' }, today)).toBe(false);
+    // A full timestamp counts by its day.
+    expect(isUpcomingRelease({ targetDate: '2026-12-14T00:00:00.000Z' }, today)).toBe(true);
+  });
+
+  test("today is the local day, as YYYY-MM-DD", () => {
+    expect(localToday()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
