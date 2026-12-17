@@ -255,6 +255,17 @@ Only the edge functions write them (service role); the page only reads them.
 
 ---
 
+## Urgent ticket email (SPA-652, SLA)
+
+When an **urgent** ticket is created in the portal, in any initiative, everyone with **`portal.users.sla_alerts = true`** gets an email: the customer must get a response within **24 hours** of the ticket's creation.
+
+- **Who gets it:** a flag per user (migration `20261217130000_users_sla_alerts.sql`), off by default and not tied to a role, so a developer account can get it and an admin account with a placeholder email doesn't have to. It goes to the email of their portal account. Turned on in the database: `UPDATE portal.users SET sla_alerts = true WHERE email = '...'`.
+- **When:** `handleCreateIssue` (`supabase/functions/issues/createIssue.ts`, the Build page's forms) when `priority` is `urgent`, and `handleAcceptSuggestion` (`supabase/functions/suggested-features/acceptSuggestion.ts`) when a suggestion is accepted as urgent. Tickets made urgent later, or created straight in Linear / Jira, don't send it.
+- **What it says** (`supabase/functions/utils/slaAlerts.ts` → `notifyUrgentTicket`): who created it in the portal (name and email), when (the ticket system's creation time, in UTC), the deadline (creation + 24 h), the initiative (`customers.clientName`) and project, the ticket's code, title and description, and a link to it in Linear / Jira. The project is read back with `getIssue`, so it works for Linear and Jira customers alike.
+- **Best-effort:** sent in the background (`EdgeRuntime.waitUntil`); a failure is logged and never blocks creating the ticket. With nobody flagged, it only logs a warning.
+
+---
+
 ## File Map
 
 | File | Responsibility |
