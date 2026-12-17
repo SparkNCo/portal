@@ -29,7 +29,8 @@ type SimilarTestMatch = {
 // The semantic search needs real text to match against — too short and it's
 // just noise, same reasoning as the "similar issue" hint on Request a Feature.
 const MIN_QUERY_LENGTH = 7;
-const SIMILARITY_THRESHOLD = 0.7;
+// Same as the backend (tests/index.ts), so it holds whichever deploys first.
+const SIMILARITY_THRESHOLD = 0.85;
 // Long on purpose — every firing embeds the query and runs a vector search, so this waits for the user to
 // actually pause typing rather than re-querying on every short break in typing.
 const SIMILAR_DEBOUNCE_MS = 3000;
