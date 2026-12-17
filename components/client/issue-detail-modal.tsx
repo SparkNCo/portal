@@ -413,10 +413,6 @@ function TabButton({
   activeTab,
   onClick,
   badge,
-  // Turns the badge itself orange — e.g. Decisions' unanswered-question
-  // count — a lightweight "something here needs attention" flag without
-  // needing its own separate warning banner elsewhere in the modal.
-  warning,
   // SPA-766: an orange dot in its top-right corner while it has a change this
   // user hasn't seen (use-issue-tab-updates.ts).
   unseen,
@@ -427,7 +423,6 @@ function TabButton({
   activeTab: string;
   onClick: () => void;
   badge?: number;
-  warning?: boolean;
   unseen?: boolean;
   className?: string;
 }) {
@@ -442,11 +437,7 @@ function TabButton({
     >
       {label}
       {badge != null && badge > 0 && (
-        <span
-          className={`rounded-full smalltext px-1.5 py-0.5 font-medium ${
-            warning ? "bg-warning/20 text-warning" : "bg-muted text-muted-foreground"
-          }`}
-        >
+        <span className="rounded-full smalltext px-1.5 py-0.5 font-medium bg-muted text-muted-foreground">
           {badge}
         </span>
       )}
@@ -2265,16 +2256,6 @@ export function IssueDetailModal({
   // Approved / Fixes Required) are hidden. Every other tab shows them.
   const compactChatHeader = activeTab === "chat";
 
-  // "Complete Review" stays available even with open questions (blocking it
-  // entirely was confusing — adding a question made the button vanish with
-  // no explanation). The count instead flags the Clarifications tab itself
-  // with an orange X (see the "warning" prop on its TabButton below).
-  // Requirement updates are statements, not questions — they never get a
-  // `decision` and shouldn't count as "unanswered".
-  const unansweredDecisionsCount = loadingDecisions
-    ? 0
-    : decisions.filter((d) => d.decision == null && d.type !== "requirement_update").length;
-
   // Bug tickets don't go through design — the Design tab isn't relevant for them.
   const isBugIssue =
     issue.labels?.nodes?.some((l) => l.name?.toLowerCase() === "bug") ?? false;
@@ -2667,8 +2648,6 @@ export function IssueDetailModal({
             activeTab={activeTab}
             onClick={() => setActiveTab("decisions")}
             unseen={isTabUnseen("decisions")}
-            badge={decisions.length}
-            warning={unansweredDecisionsCount > 0}
           />
           {!isBugIssue && (
             <TabButton
