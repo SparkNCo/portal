@@ -363,8 +363,26 @@ export async function handleSetDecision(req: Request): Promise<Response> {
   return Response.json(row);
 }
 
-// Admins/developers only, and only while the question is unanswered — once
-// answered it's part of the record. Questions only, not requirement updates.
+// Who may change a clarification (a question or a requirement update):
+// - its creator (owner_email) edits or deletes it: a question while it's
+//   unanswered, a requirement update (no answer flow) any time;
+// - admins and developers also delete any unanswered question.
+// An answered question is part of the record: nobody changes it.
+const sameEmail = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+async function loadClarification(schema: string, decisionId: string) {
+  const { data, error } = await supabase.schema(schema)
+    .from("decisions")
+    .select("id, issue_id, owner_email, decision, type")
+    .eq("id", decisionId)
+    .maybeSingle();
+  return error ? null : data;
+}
+
+const isAnsweredQuestion = (row: { type?: string | null; decision?: string | null }) =>
+  row.type !== "requirement_update" && row.decision != null;
+
 export async function handleDeleteDecision(req: Request): Promise<Response> {
   const schema = "portal";
   const { decisionId, requesterEmail } = await req.json();
@@ -376,45 +394,98 @@ export async function handleDeleteDecision(req: Request): Promise<Response> {
     );
   }
 
-  const { data: requester, error: requesterError } = await supabase.schema(schema)
-    .from("users")
-    .select("role")
-    .eq("email", requesterEmail)
-    .maybeSingle();
-  if (requesterError || !requester || !["admin", "developer"].includes(requester.role)) {
-    return Response.json(
-      { error: "Only admins or developers can delete a question" },
-      { status: 403 },
-    );
+  const existing = await loadClarification(schema, decisionId);
+  if (!existing) {
+    return Response.json({ error: "Clarification not found" }, { status: 404 });
   }
-
-  const { data: existing, error: existingError } = await supabase.schema(schema)
-    .from("decisions")
-    .select("id, decision")
-    .eq("id", decisionId)
-    .maybeSingle();
-  if (existingError || !existing) {
-    return Response.json({ error: "Question not found" }, { status: 404 });
-  }
-  if (existing.decision != null) {
+  if (isAnsweredQuestion(existing)) {
     return Response.json(
       { error: "Can't delete a question that's already been answered" },
       { status: 409 },
     );
   }
 
+  if (!sameEmail(existing.owner_email, requesterEmail)) {
+    const { data: requester, error: requesterError } = await supabase.schema(schema)
+      .from("users")
+      .select("role")
+      .eq("email", requesterEmail)
+      .maybeSingle();
+    const isQuestion = existing.type !== "requirement_update";
+    if (requesterError || !requester || !isQuestion || !["admin", "developer"].includes(requester.role)) {
+      return Response.json(
+        { error: "Only its creator can delete this (admins and developers can delete unanswered questions)" },
+        { status: 403 },
+      );
+    }
+  }
+
+  // Still unanswered: an answer that lands meanwhile keeps the question.
   const { error: deleteError } = await supabase.schema(schema)
     .from("decisions")
     .delete()
-    .eq("id", decisionId);
+    .eq("id", decisionId)
+    .is("decision", null);
   if (deleteError) {
     return Response.json(
-      { error: "Failed to delete question", details: deleteError.message },
+      { error: "Failed to delete clarification", details: deleteError.message },
       { status: 500 },
     );
   }
 
   return Response.json({ success: true, decisionId });
+}
+
+// PATCH /issues/clarification — { decisionId, question, requesterEmail }: its
+// creator rewrites a question (while unanswered) or a requirement update.
+export async function handleEditClarification(req: Request): Promise<Response> {
+  const schema = "portal";
+  const { decisionId, question, requesterEmail } = await req.json();
+  const text = typeof question === "string" ? question.trim() : "";
+
+  if (!decisionId || !text || !requesterEmail) {
+    return Response.json(
+      { error: "Missing decisionId, question, or requesterEmail" },
+      { status: 400 },
+    );
+  }
+
+  const existing = await loadClarification(schema, decisionId);
+  if (!existing) {
+    return Response.json({ error: "Clarification not found" }, { status: 404 });
+  }
+  if (!sameEmail(existing.owner_email, requesterEmail)) {
+    return Response.json({ error: "Only its creator can edit this" }, { status: 403 });
+  }
+  if (isAnsweredQuestion(existing)) {
+    return Response.json(
+      { error: "Can't edit a question that's already been answered" },
+      { status: 409 },
+    );
+  }
+
+  const { data: row, error: updateError } = await supabase.schema(schema)
+    .from("decisions")
+    .update({ question: text })
+    .eq("id", decisionId)
+    .is("decision", null)
+    .select()
+    .maybeSingle();
+  if (updateError) {
+    return Response.json(
+      { error: "Failed to edit clarification", details: updateError.message },
+      { status: 500 },
+    );
+  }
+  if (!row) {
+    return Response.json(
+      { error: "Can't edit a question that's already been answered" },
+      { status: 409 },
+    );
+  }
+
+  await markIssueUpdated(existing.issue_id, requesterEmail, "decisions");
+  return Response.json(row);
 }
 
 // ─── Projects, Milestones & Labels ───────────────────────────────────────────

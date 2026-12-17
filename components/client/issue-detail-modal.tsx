@@ -575,9 +575,10 @@ function DecisionsTab({
   ownerEmail: string | undefined;
   canAnswer: boolean;
   canAsk: boolean;
-  // Admin/developer only, and only while a question has no decision yet —
-  // see handleDeleteDecision on the backend, which enforces the same rule
-  // server-side rather than trusting this prop alone.
+  // Admins and developers delete any question with no decision yet. Apart
+  // from it, a clarification's creator edits and deletes their own (a
+  // question while unanswered, a requirement update any time). The backend
+  // (handleDeleteDecision, handleEditClarification) enforces the same rules.
   canDelete: boolean;
   decisions: Decision[];
   setDecisions: React.Dispatch<React.SetStateAction<Decision[]>>;
@@ -592,6 +593,45 @@ function DecisionsTab({
   const [answerText, setAnswerText] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // The clarification being rewritten by its creator, and its new text.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const isOwn = (d: Decision) =>
+    !!ownerEmail && d.owner_email?.trim().toLowerCase() === ownerEmail.trim().toLowerCase();
+  // An answered question is part of the record: nobody changes it.
+  const isAnsweredQuestion = (d: Decision) => d.type !== "requirement_update" && d.decision != null;
+  const canEditEntry = (d: Decision) => isOwn(d) && !isAnsweredQuestion(d);
+  const canDeleteEntry = (d: Decision) =>
+    !isAnsweredQuestion(d) && (isOwn(d) || (canDelete && d.type !== "requirement_update"));
+  const pendingDelete = decisions.find((d) => d.id === pendingDeleteId);
+  const pendingDeleteKind = pendingDelete?.type === "requirement_update" ? "requirement update" : "question";
+
+  async function handleSaveEdit(decisionId: string) {
+    if (!editText.trim() || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/clarification`,
+        {
+          method: "PATCH",
+          headers: API_JSON_HEADERS,
+          body: JSON.stringify({ decisionId, question: editText.trim(), requesterEmail: ownerEmail }),
+        },
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.id) {
+        toast.error(body?.error ?? "Couldn't save the change. Please try again.");
+        return;
+      }
+      setDecisions((prev) => prev.map((d) => (d.id === body.id ? { ...d, ...body } : d)));
+      setEditingId(null);
+      setEditText("");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function handleCreateEntry(text: string, type: "question" | "requirement_update") {
     if (!text.trim() || submitting) return;
@@ -673,7 +713,7 @@ function DecisionsTab({
       );
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        toast.error(body?.error ?? "Failed to delete question. Please try again.");
+        toast.error(body?.error ?? `Failed to delete the ${pendingDeleteKind}. Please try again.`);
         return;
       }
       setDecisions((prev) => prev.filter((d) => d.id !== pendingDeleteId));
@@ -703,21 +743,73 @@ function DecisionsTab({
         return (
           <div key={d.id} className="rounded-lg bg-muted/40 p-3 space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="smalltext font-semibold text-muted-foreground mb-0.5">
                   {isRequirementUpdate ? "Requirement update" : "Question"}
                 </p>
-                <ClarificationText text={d.question} className="text-foreground" />
+                {editingId === d.id ? (
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <RichTextEditor
+                      ariaLabel={isRequirementUpdate ? "Edit requirement update" : "Edit question"}
+                      value={editText}
+                      onChange={setEditText}
+                      minHeight="80px"
+                      resizable
+                      onSubmitShortcut={() => handleSaveEdit(d.id)}
+                    />
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditText("");
+                        }}
+                        disabled={savingEdit}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={!editText.trim() || savingEdit}
+                        onClick={() => handleSaveEdit(d.id)}
+                      >
+                        {savingEdit ? "Saving…" : "Save"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <ClarificationText text={d.question} className="text-foreground" />
+                )}
               </div>
-              {canDelete && !isRequirementUpdate && !d.decision && (
-                <button
-                  type="button"
-                  onClick={() => setPendingDeleteId(d.id)}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-destructive hover:bg-background"
-                  aria-label="Delete question"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+              {editingId !== d.id && (canEditEntry(d) || canDeleteEntry(d)) && (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  {canEditEntry(d) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(d.id);
+                        setEditText(d.question);
+                      }}
+                      className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-background"
+                      aria-label={isRequirementUpdate ? "Edit requirement update" : "Edit question"}
+                      title="Edit"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {canDeleteEntry(d) && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(d.id)}
+                      className="rounded-md p-1 text-muted-foreground hover:text-destructive hover:bg-background"
+                      aria-label={isRequirementUpdate ? "Delete requirement update" : "Delete question"}
+                      title="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -921,7 +1013,9 @@ function DecisionsTab({
               <Trash2 className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <DialogTitle className="truncate text-red-400">Delete Question?</DialogTitle>
+              <DialogTitle className="truncate text-red-400">
+                {pendingDeleteKind === "question" ? "Delete Question?" : "Delete Requirement Update?"}
+              </DialogTitle>
               <p className="smalltext text-muted-foreground">
                 This can't be undone.
               </p>
@@ -931,7 +1025,7 @@ function DecisionsTab({
 
         <div className="space-y-5 pt-4 mt-1 border-t border-border">
           <p className="smalltext text-foreground">
-            Delete this question from the Clarifications tab?
+            Delete this {pendingDeleteKind} from the Clarifications tab?
           </p>
 
           <div className="flex justify-end gap-2">
