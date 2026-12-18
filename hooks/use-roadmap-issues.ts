@@ -33,10 +33,13 @@ function toIssue(issue: any): Issue {
 // ones that aren't on its first page.
 // A whole cycle (its column header clicked: no project or milestone) also
 // sends the slug, so the backend lists only this customer's tickets in it.
+// A release card's milestones can be narrowed by a cycle and a project too.
 function buildIssuesParams(sel: CycleSelection, slug: string, after?: string | null) {
   const params = new URLSearchParams();
   if (sel.milestoneIds?.length) {
     params.set("milestoneIds", sel.milestoneIds.join(","));
+    if (sel.cycleKey) params.set("cycleId", sel.cycleKey);
+    if (sel.projectId) params.set("projectId", sel.projectId);
     if (after) params.set("after", after);
     return params;
   }
