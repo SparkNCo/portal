@@ -122,21 +122,22 @@
     --popover: 0 0% 100%;
     --popover-foreground: 30 9% 13%;
 
-    --muted: 34 15% 88%;
-    /* ~6:1 on the cream background, as 65% is on the dark one. */
-    --muted-foreground: 0 0% 38%;
-    --accent: 34 15% 88%;
+    --muted: 34 14% 83%;
+    /* ~7:1 on the cream background, ~6:1 on a panel. */
+    --muted-foreground: 0 0% 34%;
+    --accent: 34 14% 83%;
     --accent-foreground: 30 9% 13%;
-    --border: 34 10% 82%;
-    --input: 34 10% 82%;
+    --border: 34 10% 77%;
+    --input: 34 10% 77%;
     --ring: 30 9% 13%;
 
-    /* Depth: panels and the cards in them a little lighter than the page,
-       as in the dark look; hover a soft gray. */
-    --surface: 40 39% 97%;
+    /* Depth: panels darker than the page (the other way round from the dark
+       look), with white cards on them. --muted and --border stay darker than
+       the panels, so chips, tracks and dividers show on them. */
+    --surface: 36 20% 90%;
     --surface-raised: 0 0% 100%;
-    /* Hovered cards and rows: a soft neutral gray. */
-    --surface-hover: 0 0% 93%;
+    /* Hovered cards and rows: darker than the panel they're on. */
+    --surface-hover: 36 14% 86%;
     --surface-line: 0 0% 0% / 0.08;
 
     --sidebar: 40 39% 95%;
@@ -148,10 +149,10 @@
     --chart-tooltip-border: oklch(0.86 0 0);
     --chart-tooltip-label: oklch(0.2 0 0);
     --chart-tooltip-text: oklch(0.3 0 0);
-    --chart-grid: oklch(0.88 0 0);
+    --chart-grid: oklch(0.83 0 0);
     --chart-axis: oklch(0.45 0 0);
     --chart-legend: oklch(0.35 0 0);
-    --chart-week-line: oklch(0.86 0 0);
+    --chart-week-line: oklch(0.81 0 0);
     --chart-month-line: oklch(0.72 0 0);
 
     color-scheme: light;
