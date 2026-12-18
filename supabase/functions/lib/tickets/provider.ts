@@ -30,6 +30,18 @@ export async function customerBySlug(slug: string): Promise<TicketCustomer | nul
   return data;
 }
 
+// By the initiative's stable slug (mixed casing in old rows).
+export async function customerByLinearSlug(linearSlug: string): Promise<TicketCustomer | null> {
+  const { data, error } = await supabase
+    .schema("portal")
+    .from("customers")
+    .select(CUSTOMER_COLUMNS)
+    .ilike("linear_slug", escapeIlike(linearSlug))
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function customerById(customerId: string): Promise<TicketCustomer | null> {
   const { data, error } = await supabase.schema("portal").from("customers").select(CUSTOMER_COLUMNS).eq("customer_id", customerId).maybeSingle();
   if (error) throw new Error(error.message);

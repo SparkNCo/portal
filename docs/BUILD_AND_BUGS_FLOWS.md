@@ -134,7 +134,7 @@ A single horizontally scrollable row of **Suggested Feature** cards on the Build
 
 **Accept flow** (`acceptSuggestion.ts`):
 1. Resolves the project's Linear team and that team's **Backlog** state.
-2. Creates the Linear issue with the suggestion's title/description, the chosen priority, its project/milestone, `stateId = Backlog`, and `cycleId: null`. Note: a Linear team's "auto-add to active cycle" setting can still put the issue into a cycle.
+2. Creates the Linear issue with the suggestion's title/description, the chosen priority, its project/milestone, `stateId = Backlog`, and `cycleId: null`. Its estimate and cycle are set right after, in the background (see [Auto-prioritization](#auto-prioritization-spa-760)).
 3. Best-effort `upsertIssueVector` so the new ticket shows up right away in the similar-issues hint.
 4. Marks the row `accepted` with `priority`, `linear_issue_id`, `linear_issue_identifier`.
 5. The frontend toasts `Created {identifier} in Backlog` and invalidates both `["suggested-features", slug]` and `["linear-issues", slug]`, so the ticket appears in the Build page's Backlog panel without a reload.
@@ -255,6 +255,38 @@ Only the edge functions write them (service role); the page only reads them.
 
 ---
 
+## Auto-prioritization (SPA-760)
+
+When a **bug or feature** is created in the portal (the Build page's forms, the bulk import, or an accepted suggestion), the AI estimates its effort and the ticket is put in a cycle. It happens in the background, a few seconds after the ticket is created; if something fails it's logged and the ticket stays as it was created. Works for Linear and Jira (cycle = sprint, points = story points).
+
+**1. Effort** (`supabase/functions/lib/tickets/effortEstimate.ts`), saved as the ticket's estimate. A ticket created with an estimate keeps it.
+
+| Points | 1 | 2 | 3 | 5 | 8 | 13 |
+|---|---|---|---|---|---|---|
+| Work | a few minutes | an hour | a few hours | a day | a few days | a week |
+
+**2. Points per cycle**: the sum over the initiative's developers (`assignments` with role `developer`), by weekly hours (`allocation`).
+
+| Hours | 5 | 10 | 20 | 40 |
+|---|---|---|---|---|
+| Points per cycle | 5 | 8 | 13 | 21 |
+
+Other hours count as the step below (30 h → 13 points); under 5 h, a point per hour. Without developers the ticket gets an estimate but no cycle.
+
+**3. Cycle** (`supabase/functions/lib/tickets/cyclePlanner.ts`). Tickets are ordered by release (soonest date first, then undated; milestones with the same number are one release), then priority, then age; tickets without a release go last. The new ticket gets the first cycle, from the current one, with room after:
+- what's being worked on or finished in that cycle;
+- the tickets that go before it in that order, in the cycle they're in or, without one, the first with room.
+
+Good to know:
+- **Only the new ticket is moved.** Lower tickets that haven't been started don't hold it back, so an urgent ticket gets the current cycle even if that leaves the cycle over its points: moving the others out is up to the team.
+- A ticket without an estimate (old ones, or when the AI is unavailable) counts as 3 points.
+- A ticket bigger than a whole cycle starts in the first empty one.
+- When no existing cycle has room, it's left without one. Linear only has as many upcoming cycles as the team's settings create; Jira's sprints are created by hand.
+- Linear maps the points to the nearest value of the team's estimate scale: 13 needs the extended Fibonacci scale (Linear, team settings, Estimates).
+- Changing a ticket's priority, release or estimate later doesn't recalculate its cycle.
+
+---
+
 ## Urgent ticket email (SPA-652, SLA)
 
 When an **urgent** ticket is created in the portal, in any initiative, everyone with **`portal.users.sla_alerts = true`** gets an email: the customer must get a response within **24 hours** of the ticket's creation.
@@ -297,6 +329,7 @@ When an **urgent** ticket is created in the portal, in any initiative, everyone 
 | `supabase/functions/suggested-features/updateSuggestionProject.ts` | Project override, validated against `customers.linear_projects`; clears the milestone |
 | `supabase/functions/suggested-features/updateSuggestionMilestone.ts` | Milestone override, validated against the suggestion's project |
 | `supabase/functions/suggested-features/authorize.ts` | `requireNonDeveloper`: server-side role gate for all mutations |
+| `supabase/functions/lib/tickets/autoPrioritize.ts` | Auto-prioritization (SPA-760): developer hours, saves the estimate and the cycle. Uses `effortEstimate.ts` (**AI**) and `cyclePlanner.ts` (the rules, no imports) |
 | `supabase/functions/lib/aiClient.ts` | **AI.** Shared config-driven LLM client (see `PORTAL_DOCS.md` §12) |
 | `supabase/migrations/20260909120000_create_suggested_features.sql` | `portal.suggested_features` table |
 | `supabase/migrations/20260929120000_schedule_suggested_features_cron.sql` | Weekly `suggested-features-weekly` pg_cron job (Mon 06:00 UTC) |

@@ -110,6 +110,24 @@ const ISSUES_TRASHED_QUERY = `
   }
 `;
 
+// What the cycle planner needs of each ticket (lib/tickets/cyclePlanner.ts).
+const PLANNING_TICKETS_QUERY = `
+  query PlanningTickets($filter: IssueFilter, $after: String) {
+    issues(first: 100, filter: $filter, after: $after) {
+      nodes {
+        id
+        priority
+        estimate
+        createdAt
+        state { name type }
+        cycle { id }
+        projectMilestone { id name targetDate }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
 const GET_ISSUE_TEAM_QUERY = `
   query GetIssueTeam($id: String!) {
     issue(id: $id) {
@@ -327,6 +345,11 @@ async function autoLabelId(type: string, teamId: string): Promise<string | null>
   }
 }
 
+function planningProgress(state: { name?: string; type?: string } | null): "not-started" | "started" | "finished" {
+  if (state?.type === "completed" || state?.name === "Approved" || state?.name === "Done") return "finished";
+  return state?.type === "started" ? "started" : "not-started";
+}
+
 function requireCustomer(customer: TicketCustomer | null): TicketCustomer {
   if (!customer) throw new TicketError("Missing customer", 400);
   return customer;
@@ -415,8 +438,8 @@ export function linearTickets(customer: TicketCustomer | null) {
       return { result: updateData.issueUpdate, previousState: issueData.issue?.state?.name ?? null };
     },
 
-    // `fields`: title, description, priority ("urgent"…"none"), and cycleId /
-    // projectMilestoneId when present (null takes the ticket out of it).
+    // `fields`: title, description, priority ("urgent"…"none"), estimate, and
+    // cycleId / projectMilestoneId when present (null takes the ticket out of it).
     async updateIssue(issueId: string, fields: Record<string, any>) {
       const input: Record<string, any> = {};
       if (fields.title !== undefined && fields.title !== null) input.title = String(fields.title).trim();
@@ -424,6 +447,7 @@ export function linearTickets(customer: TicketCustomer | null) {
       if (fields.priority !== undefined && fields.priority !== null) {
         input.priority = EDIT_PRIORITY_MAP[String(fields.priority).toLowerCase()] ?? 0;
       }
+      if (fields.estimate !== undefined && fields.estimate !== null) input.estimate = Number(fields.estimate);
       if ("cycleId" in fields) input.cycleId = fields.cycleId ?? null;
       if ("projectMilestoneId" in fields) input.projectMilestoneId = fields.projectMilestoneId ?? null;
 
@@ -437,6 +461,40 @@ export function linearTickets(customer: TicketCustomer | null) {
       const data = await linearRequest(GET_ISSUE_CYCLES_QUERY, { id: issueId });
       const cycles = [...(data.issue?.team?.cycles?.nodes ?? [])].sort((a, b) => a.number - b.number);
       return { currentCycleId: data.issue?.cycle?.id ?? null, cycles };
+    },
+
+    // The customer's open tickets, plus the finished ones of these cycles, as
+    // the cycle planner reads them (PlannedTicket).
+    async planningTickets(activeCycleIds: string[]) {
+      const projectIds: string[] = requireCustomer(customer).linear_projects ?? [];
+      if (!projectIds.length) return [];
+      const filter = {
+        project: { id: { in: projectIds }, status: { type: { nin: ["completed", "canceled"] } } },
+        or: [
+          { state: { type: { nin: ["completed", "canceled"] } } },
+          ...(activeCycleIds.length ? [{ state: { type: { eq: "completed" } }, cycle: { id: { in: activeCycleIds } } }] : []),
+        ],
+      };
+
+      const nodes: any[] = [];
+      let after: string | null = null;
+      do {
+        const { issues } = await linearRequest(PLANNING_TICKETS_QUERY, { filter, after });
+        nodes.push(...(issues?.nodes ?? []));
+        after = issues?.pageInfo?.hasNextPage ? issues.pageInfo.endCursor : null;
+      } while (after);
+
+      return nodes
+        .filter((issue) => issue.state?.type !== "duplicate")
+        .map((issue) => ({
+          id: issue.id,
+          priority: issue.priority ?? 0,
+          estimate: issue.estimate ?? null,
+          createdAt: issue.createdAt ?? null,
+          cycleId: issue.cycle?.id ?? null,
+          milestone: issue.projectMilestone ?? null,
+          progress: planningProgress(issue.state),
+        }));
     },
 
     async addComment(issueId: string, body: string) {
