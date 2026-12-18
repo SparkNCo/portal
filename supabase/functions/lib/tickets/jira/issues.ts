@@ -11,7 +11,7 @@ import type { TicketsAdapter } from "../linear/issues.ts";
 import { markdownToAdf } from "./adf.ts";
 import { jiraSession } from "./client.ts";
 import { JIRA_PRIORITY_NAME, isEpic, mapIssue, portalLabel, sprintToCycle } from "./map.ts";
-import { pickTransition, portalStateName } from "./status.ts";
+import { jiraCategoryOf, pickTransition, portalStateName } from "./status.ts";
 
 // Labels the adapter shows from the issue type; never sent to Jira as labels.
 const TYPE_LABELS = new Set(["bug", "feature"]);
@@ -133,6 +133,10 @@ export function jiraTickets(customer: TicketCustomer, options: { token?: string 
         const versionId = input.projectMilestoneId ? nativeId(input.projectMilestoneId, "version:").split(":")[0] : null;
         fields.fixVersions = versionId ? [{ id: versionId }] : [];
       }
+      if (input.estimate !== undefined && input.estimate !== null) {
+        const { writeStoryPointField } = await jira.fields();
+        if (writeStoryPointField) fields[writeStoryPointField] = Number(input.estimate);
+      }
       const movesSprint = "cycleId" in input;
 
       if (Object.keys(fields).length === 0 && !movesSprint) throw new TicketError("No fields to update", 400);
@@ -177,6 +181,30 @@ export function jiraTickets(customer: TicketCustomer, options: { token?: string 
         .sort((a: any, b: any) => a.number - b.number);
       const current = sprintField ? sprintToCycle(issue?.fields?.[sprintField], jira.customerId) : null;
       return { currentCycleId: current && !current.isPast ? current.id : null, cycles };
+    },
+
+    // The project's open tickets, plus the finished ones of these sprints, as
+    // the cycle planner reads them (PlannedTicket).
+    async planningTickets(activeCycleIds: string[]) {
+      const sprintIds = activeCycleIds.map((id) => nativeId(id, "sprint:"));
+      const finished = sprintIds.length ? ` OR sprint in (${sprintIds.join(", ")})` : "";
+      const ctx = await jira.mapContext();
+      const fields = ["status", "issuetype", "priority", "created", "fixVersions", ...(ctx.sprintField ? [ctx.sprintField] : []), ...ctx.storyPointFields];
+      const issues = await jira.searchAll(`project = "${jira.projectKey}" AND (statusCategory != Done${finished}) ORDER BY created ASC`, fields, 1000);
+
+      return issues
+        .filter((issue) => !isEpic(issue) && !issue.fields?.issuetype?.subtask)
+        .map((issue) => mapIssue(issue, ctx))
+        .filter((ticket) => ticket.state.name !== "Canceled")
+        .map((ticket) => ({
+          id: ticket.id,
+          priority: ticket.prioritySortOrder,
+          estimate: ticket.estimate,
+          createdAt: ticket.createdAt ?? null,
+          cycleId: ticket.cycle?.id ?? null,
+          milestone: ticket.projectMilestone,
+          progress: { new: "not-started", indeterminate: "started", done: "finished" }[jiraCategoryOf(ticket.state.name)],
+        }));
     },
 
     async addComment(issueId: string, body: string) {
