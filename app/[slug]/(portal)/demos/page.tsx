@@ -644,17 +644,16 @@ function DemosList({
             on phones. */}
         <div className="flex justify-end">
           <div className="relative w-full sm:w-80">
-            <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-field-placeholder pointer-events-none" />
             <Input
               type="text"
               aria-label="Search demos by title, demo id, or ticket code"
               placeholder="Search by title, demo id, or ticket code..."
               value={demoFilter}
               onChange={(e) => onDemoFilterChange(e.target.value)}
-              // Same as the ticket lists' search (PriorityTasks):
-              // darker than the panel in dark mode, white in light mode,
-              // edged in the cards' color.
-              className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
+              // Same as the ticket lists' search (PriorityTasks), edged in
+              // the cards' color.
+              className="h-7 pl-8 border-surface-raised smalltext shadow-none"
             />
           </div>
         </div>
