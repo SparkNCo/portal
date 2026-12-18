@@ -9,6 +9,7 @@ import { deleteOwnMessage, editTextMessage, extractChatMessage } from "./chatUti
 import { ChatAttachmentView } from "../ChatAttachmentView";
 import { HoverTime, LastMessageTime } from "../MessageTime";
 import { encodeMentions, splitMentions, type MentionOption } from "../mentions";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 // A message's text with its @mentions set apart — and marked when it's the
 // reader who's mentioned.
@@ -87,7 +88,7 @@ function EditBox({
         }}
         rows={Math.min(6, Math.max(1, draft.split("\n").length))}
         disabled={busy}
-        className="w-full min-w-[12rem] resize-none rounded-lg border border-primary bg-background px-2.5 py-1.5 smalltext text-foreground focus:outline-none"
+        className={`w-full min-w-[12rem] resize-none rounded-lg border border-primary bg-background px-2.5 py-1.5 smalltext text-foreground focus:outline-none ${FIELD_CLASSES}`}
       />
       <div className="flex justify-end gap-1">
         <button type="button" onClick={onCancel} disabled={busy} className={ACTION_BUTTON} aria-label="Cancel edit">

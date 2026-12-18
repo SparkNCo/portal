@@ -84,6 +84,7 @@ import { DemoTab } from "./demo-tab";
 import { FilePreviewModal, docxToHtml, previewFormatOf } from "@/components/documents/document-preview-modal";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { issueCodeOf, issueShareUrl } from "@/hooks/use-issue-deep-link";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
@@ -1295,7 +1296,7 @@ function TestUatSection({
   return (
     <div className="flex flex-col gap-1.5">
       <textarea
-        className="w-full rounded-lg border border-border bg-secondary smalltext p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring text-secondary-foreground placeholder:text-secondary-foreground/40"
+        className={`w-full rounded-lg border border-border bg-secondary smalltext p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring text-secondary-foreground placeholder:text-secondary-foreground/40 ${FIELD_CLASSES}`}
         rows={2}
         placeholder="Describe what actually happened…"
         value={uatForm.result}
@@ -1806,7 +1807,7 @@ function TestsTab({
                   Expected Result
                 </p>
                 <textarea
-                  className="w-full rounded-lg border border-border bg-secondary/30 smalltext text-foreground placeholder:text-muted-foreground p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className={`w-full rounded-lg border border-border bg-secondary/30 smalltext text-foreground placeholder:text-muted-foreground p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring ${FIELD_CLASSES}`}
                   rows={2}
                   placeholder="Expected result…"
                   value={editForm.expected}
@@ -1988,7 +1989,7 @@ function TestsTab({
                   Expected Result
                 </p>
                 <textarea
-                  className="w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className={`w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring ${FIELD_CLASSES}`}
                   rows={2}
                   placeholder="Expected result…"
                   value={testForm.expected}
@@ -2048,7 +2049,7 @@ function TestsTab({
                   Expected Result on This Ticket
                 </p>
                 <textarea
-                  className="w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className={`w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring ${FIELD_CLASSES}`}
                   rows={2}
                   placeholder="Expected result…"
                   value={pendingExisting.expected}

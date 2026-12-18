@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 import { Button } from "@/components/components/ui/button";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { InlineSelect } from "@/components/shared/inline-select";
@@ -123,6 +124,7 @@ export function IssueTitleField({
       }}
       className={cn(
         "block w-full resize-none overflow-hidden rounded-md bg-muted/40 px-2 py-1 -mx-2 -my-1 outline-none ring-1 ring-primary/50 focus:ring-primary",
+        FIELD_CLASSES,
         className,
       )}
     />

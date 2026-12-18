@@ -124,6 +124,7 @@ function InitiativeSelect({
             on a lighter square. The text is written here rather than through
             SelectValue, which would repeat each option's avatar. */}
         <SelectTrigger
+          field={false}
           aria-label={selected ? `${label}: ${selected.label}` : label}
           className="h-auto w-full cursor-pointer gap-2.5 rounded-lg border-0 bg-sidebar-accent/60 px-2.5 py-2 text-left text-sidebar-foreground shadow-none ring-0 hover:bg-sidebar-accent focus:outline-none focus:ring-2 focus:ring-primary/40"
         >
