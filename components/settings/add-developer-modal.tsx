@@ -22,11 +22,12 @@ import {
 } from "@/components/shared/add-user-modal-fields";
 import { TechStackPicker } from "@/components/shared/tech-stack-picker";
 import { ExpandableDialogChrome } from "@/components/shared/expandable-dialog-chrome";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 type DeveloperKind = "internal" | "spark_fde";
 
 const textareaClass =
-  "w-full rounded-md border-0 bg-secondary p-2 smalltext placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring min-h-[80px] resize-none";
+  "w-full rounded-md border-0 bg-secondary p-2 smalltext placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring min-h-[80px] resize-none " + FIELD_CLASSES;
 
 async function createInternalDeveloper(payload: {
   email: string;

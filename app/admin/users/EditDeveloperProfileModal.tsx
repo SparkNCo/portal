@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/components/ui/button";
 import { ExpandableDialogChrome } from "@/components/shared/expandable-dialog-chrome";
 import { Briefcase, Sparkles } from "lucide-react";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 type Props = {
   userId: string;
@@ -138,7 +139,7 @@ export default function EditDeveloperProfileModal({
                 </p>
                 <textarea
                   ref={bioRef}
-                  className="w-full rounded-lg border-0 bg-muted/40 p-3 smalltext text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring min-h-[44px] max-h-[300px] overflow-y-auto resize-y"
+                  className={`w-full rounded-lg border-0 bg-muted/40 p-3 smalltext text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring min-h-[44px] max-h-[300px] overflow-y-auto resize-y ${FIELD_CLASSES}`}
                   placeholder="Short bio..."
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}

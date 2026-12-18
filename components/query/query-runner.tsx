@@ -18,6 +18,7 @@ import {
 import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { QueryHistory, queryHistoryKey } from "./query-history";
 import { SqlUsed } from "./sql-used";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 // "Ask a question" (SPA-492): ask in plain text and it's asked of every good
 // connection at once — one whose structure was read and whose last read
@@ -327,7 +328,7 @@ export function QueryRunner({
                     submit();
                   }
                 }}
-                className="w-full rounded-lg border border-border bg-background smalltext text-foreground placeholder:text-muted-foreground p-2.5 resize-y focus:outline-none focus:ring-1 focus:ring-ring read-only:cursor-not-allowed read-only:opacity-60"
+                className={`w-full rounded-lg border border-border bg-background smalltext text-foreground placeholder:text-muted-foreground p-2.5 resize-y focus:outline-none focus:ring-1 focus:ring-ring read-only:cursor-not-allowed read-only:opacity-60 ${FIELD_CLASSES}`}
               />
             </div>
 

@@ -90,6 +90,11 @@ const config = {
           foreground: "hsl(var(--sidebar-foreground))",
           accent: "hsl(var(--sidebar-accent))",
         },
+        field: {
+          DEFAULT: "hsl(var(--field))",
+          foreground: "hsl(var(--field-foreground))",
+          placeholder: "hsl(var(--field-placeholder))",
+        },
         donut: "hsl(var(--donut))",
         chart: {
           "1": "hsl(var(--chart-1))",

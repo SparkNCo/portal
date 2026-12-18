@@ -4,56 +4,65 @@
 
 @layer base {
   :root {
-    /* Brand palette (buildwithspark.co). These :root values are the dark
-       look, the default (ThemeProvider in app/layout.tsx, defaultTheme
-       "dark"); there are no .dark overrides. Light mode overrides them in
-       html.light below (SPA-615).
-       Hex sources: background #111111, foreground/secondary/card #f7f4f0,
-       primary #f78035, donut #b5b5b5. */
-    /* 6.7% = exactly #111111. */
-    --background: 0 0% 6.7%;
-    --foreground: 34 30% 95%;
+    /* Brand palette, the marketing site's (marketing-site/src/styles/
+       palette.mjs, SPA-769): "text" #24211E (charcoal) is the dark color,
+       the dark look's background and the light look's text; "neutralOne"
+       #F8F5EF (linen) is the light one, the light look's background and the
+       dark look's text. Primary is its "accentOne" #F98236. These :root
+       values are the dark look, the default (ThemeProvider in
+       app/layout.tsx, defaultTheme "dark"); there are no .dark overrides.
+       Light mode overrides them in html.light below (SPA-615). */
+    --background: 30 9% 13%;
+    --foreground: 40 39% 95%;
 
-    --primary: 23 92% 59%;
-    --primary-foreground: 0 0% 6.7%;
+    --primary: 23 94% 59%;
+    --primary-foreground: 30 9% 13%;
 
-    --secondary: 34 30% 95%;
-    --secondary-foreground: 0 0% 6.7%;
+    --secondary: 40 39% 95%;
+    --secondary-foreground: 30 9% 13%;
 
-    --card: 34 30% 95%;
-    --card-foreground: 0 0% 6.7%;
+    --card: 40 39% 95%;
+    --card-foreground: 30 9% 13%;
 
-    --popover: 34 30% 95%;
-    --popover-foreground: 0 0% 6.7%;
+    --popover: 40 39% 95%;
+    --popover-foreground: 30 9% 13%;
 
     --donut: 0 0% 71%;
 
-    /* Supporting neutrals — not part of the brand spec, tuned to stay
-       legible against the #111111 background. Deviate here because border/
-       input/muted carry structural meaning (dividers, disabled states),
-       not brand identity. */
-    --muted: 0 0% 16%;
+    /* Supporting neutrals: not part of the brand spec. The charcoal
+       background's warm gray a few steps lighter, so they stay legible on
+       it. Deviate here because border/input/muted carry structural meaning
+       (dividers, disabled states), not brand identity. */
+    --muted: 30 7% 22%;
     --muted-foreground: 0 0% 65%;
-    --accent: 0 0% 16%;
-    --accent-foreground: 34 30% 95%;
-    --border: 0 0% 20%;
-    --input: 0 0% 20%;
-    --ring: 34 30% 95%;
+    --accent: 30 7% 22%;
+    --accent-foreground: 40 39% 95%;
+    --border: 30 6% 26%;
+    --input: 30 6% 26%;
+    --ring: 40 39% 95%;
 
     /* Depth for panels and the cards inside them: each layer a little lighter
-       than the one under it (page 7% → panel 9% → card 14%), so they're told
-       apart by their background instead of by a gray outline on the same
-       color. `surface-line` is the faint edge they keep. */
-    --surface: 0 0% 9%;
-    --surface-raised: 0 0% 14%;
+       than the one under it (page 13% → panel 15% → card 20%), so they're
+       told apart by their background instead of by a gray outline on the
+       same color. `surface-line` is the faint edge they keep. */
+    --surface: 30 8% 15%;
+    --surface-raised: 30 7% 20%;
     /* Same as the sidebar's selected item (--sidebar-accent). */
-    --surface-hover: 0 0% 16%;
+    --surface-hover: 30 7% 22%;
     --surface-line: 0 0% 100% / 0.06;
 
-    --sidebar: 0 0% 6.7%;
-    --sidebar-border: 0 0% 20%;
-    --sidebar-foreground: 34 30% 95%;
-    --sidebar-accent: 0 0% 16%;
+    --sidebar: 30 9% 13%;
+    --sidebar-border: 30 6% 26%;
+    --sidebar-foreground: 40 39% 95%;
+    --sidebar-accent: 30 7% 22%;
+
+    /* Form fields (Input, Textarea, SelectTrigger: FIELD_CLASSES in
+       components/ui/field-classes.ts) are white with charcoal text in both
+       looks (SPA-769). */
+    --field: 0 0% 100%;
+    --field-foreground: 30 9% 13%;
+    /* ~4.7:1 on white. */
+    --field-placeholder: 0 0% 45%;
 
     /* Semantic colors — untouched, they carry meaning (error/warn/success)
        rather than brand identity. */
@@ -93,48 +102,46 @@
 
   /* SPA-615 light mode: picked from the sidebar (components/theme-toggle.tsx);
      next-themes puts the "light" class on <html>. The black and white of the
-     brand palette swap places (#111111 ↔ #f7f4f0) and the neutrals built on
-     them invert with them; every other color (primary orange, chart,
-     destructive/warning/success) stays as it is. Inputs keep a white
-     background (--secondary): Input, Textarea and SelectTrigger take it in
-     light mode whatever their own background (their `[.light_&]:` classes),
-     and so do menus (--popover). `html.light` outranks the `:root` defaults
-     above. */
+     brand palette swap places (charcoal #24211E ↔ linen #F8F5EF) and the
+     neutrals built on them invert with them; every other color (primary
+     orange, chart, destructive/warning/success) stays as it is. Form fields
+     are white in both looks (--field, above); menus are white here too
+     (--popover). `html.light` outranks the `:root` defaults above. */
   html.light {
-    --background: 34 30% 95%;
-    --foreground: 0 0% 6.7%;
+    --background: 40 39% 95%;
+    --foreground: 30 9% 13%;
 
     /* Inputs and the other light chips: white, dark text. */
     --secondary: 0 0% 100%;
-    --secondary-foreground: 0 0% 6.7%;
+    --secondary-foreground: 30 9% 13%;
 
-    --card: 0 0% 6.7%;
-    --card-foreground: 34 30% 95%;
+    --card: 30 9% 13%;
+    --card-foreground: 40 39% 95%;
 
     /* Menus, dropdowns and popovers: white, like the inputs. */
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 6.7%;
+    --popover-foreground: 30 9% 13%;
 
     --muted: 34 15% 88%;
     /* ~6:1 on the cream background, as 65% is on the dark one. */
     --muted-foreground: 0 0% 38%;
     --accent: 34 15% 88%;
-    --accent-foreground: 0 0% 6.7%;
+    --accent-foreground: 30 9% 13%;
     --border: 34 10% 82%;
     --input: 34 10% 82%;
-    --ring: 0 0% 6.7%;
+    --ring: 30 9% 13%;
 
     /* Depth: panels and the cards in them a little lighter than the page,
        as in the dark look; hover a soft gray. */
-    --surface: 34 30% 97%;
+    --surface: 40 39% 97%;
     --surface-raised: 0 0% 100%;
     /* Hovered cards and rows: a soft neutral gray. */
     --surface-hover: 0 0% 93%;
     --surface-line: 0 0% 0% / 0.08;
 
-    --sidebar: 34 30% 95%;
+    --sidebar: 40 39% 95%;
     --sidebar-border: 34 10% 82%;
-    --sidebar-foreground: 0 0% 6.7%;
+    --sidebar-foreground: 30 9% 13%;
     --sidebar-accent: 34 20% 89%;
 
     --chart-tooltip-bg: oklch(1 0 0);
@@ -288,8 +295,8 @@
 }
 
 /* Browser autofill (Chrome/Edge/Safari) ignores background-color and forces
-   its own light grey fill, which breaks contrast on dark inputs. Force it
-   back to match the input's own bg-foreground/text-background colors.
+   its own light grey fill. Force it back to the fields' own white and
+   charcoal (--field, --field-foreground).
    `!important` is required here — Chromium's own autofill UA styles (in
    particular -webkit-text-fill-color) otherwise win over a plain author
    override, which is what let autofilled text render white-on-white (e.g.
@@ -299,9 +306,9 @@ input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 1000px hsl(var(--foreground)) inset !important;
-  -webkit-text-fill-color: hsl(var(--background)) !important;
-  caret-color: hsl(var(--background)) !important;
+  -webkit-box-shadow: 0 0 0 1000px hsl(var(--field)) inset !important;
+  -webkit-text-fill-color: hsl(var(--field-foreground)) !important;
+  caret-color: hsl(var(--field-foreground)) !important;
   transition: background-color 9999s ease-in-out 0s;
 }
 

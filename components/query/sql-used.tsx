@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { ChevronRight, Loader2, Pencil, Play } from "lucide-react";
 import { Button } from "@/components/components/ui/button";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 type RunSql = (sql: string) => Promise<boolean>;
 
@@ -75,7 +76,7 @@ function SqlEditor({
             onRun();
           }
         }}
-        className="w-full rounded-md border border-border bg-background p-3 smalltext font-mono text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-ring read-only:opacity-60"
+        className={`w-full rounded-md border border-border bg-background p-3 smalltext font-mono text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-ring read-only:opacity-60 ${FIELD_CLASSES}`}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" className="smalltext" onClick={onRun} disabled={running || disabled || !draft.trim()}>

@@ -17,9 +17,10 @@ import { supabase } from "@/lib/supabase-client";
 import { TechStackPicker } from "@/components/shared/tech-stack-picker";
 import { DialogFooterActions } from "@/components/shared/dialog-footer-actions";
 import type { DeveloperDetails } from "./developer-details-modal";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 const textareaClass =
-  "w-full rounded-md border-0 bg-secondary p-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring min-h-[80px] resize-none";
+  "w-full rounded-md border-0 bg-secondary p-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring min-h-[80px] resize-none " + FIELD_CLASSES;
 
 async function updateInternalDeveloper(payload: {
   userId: string;
