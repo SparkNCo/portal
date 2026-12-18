@@ -14,7 +14,8 @@
 //   POST   ?slug=&approval=1 { email, release, deployDate } → approves a release
 //   DELETE ?slug=&approval=1 { email }                      → removes the approval
 //       (both answer the new approval; releaseApproval.ts)
-//   ?milestoneIds={ids}[&after=]                    → issues of several milestones
+//   ?milestoneIds={ids}[&cycleId=][&projectId=][&after=]
+//                                                   → issues of several milestones
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
 //   ?cycleId=&slug=[&after=]                        → a whole cycle: the
 //                                                     customer's issues in it
@@ -45,7 +46,7 @@ async function issues(searchParams: URLSearchParams) {
 
   if (milestoneIds.length > 0) {
     // One customer's milestones: all from the same ticket system.
-    return await (await roadmapForId(milestoneIds[0])).milestonesIssues(milestoneIds, after);
+    return await (await roadmapForId(milestoneIds[0])).milestonesIssues(milestoneIds, after, cycleId, projectId);
   }
   if (cycleId && !projectId && !milestoneId) {
     // A whole cycle (its column header): only this customer's tickets in it,

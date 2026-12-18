@@ -9,7 +9,7 @@ import { PolicyApprovalModal } from "@/components/ui/PolicyApprovalModal";
 import { LogHoursModal } from "@/components/developer/log-hours-modal";
 import { MyHoursModal } from "@/components/developer/my-hours-modal";
 import { Button } from "@/components/components/ui/button";
-import { Clock, History, RefreshCw, X } from "lucide-react";
+import { Clock, History, RefreshCw } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUser } from "context/UserContext";
 import { useSelectedProject } from "@/lib/selected-project-context";
@@ -23,6 +23,8 @@ import { IssueDetailModal } from "@/components/client/priority-tasks";
 import { DeveloperRoadmap } from "@/components/developer/developer-roadmap";
 import { ReleaseCards } from "@/components/roadmap/release-cards";
 import type { CycleSelection } from "@/components/roadmap/ProjectRow";
+import { RoadmapFilterChips, cycleOnly, roadmapFilterLabel, withRelease } from "@/components/roadmap/roadmap-filters";
+import type { Release } from "@/lib/releases";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { useIssueDeepLink, useDeepLinkedIssueFallback, matchesIssueRef } from "@/hooks/use-issue-deep-link";
@@ -83,11 +85,6 @@ function scrollsToTickets(selection: CycleSelection | null): boolean {
   return !!(selection?.milestoneId || selection?.cycleKey || selection?.milestoneIds?.length);
 }
 
-// A release card picked: its milestones, whatever the project.
-function releaseSelection(milestoneIds: string[]): CycleSelection {
-  return { projectName: "", projectId: null, milestoneName: null, milestoneId: null, cycleKey: null, milestoneIds };
-}
-
 // Nothing to list because of the roadmap, not of the other filters.
 function roadmapEmptyState(label: string | undefined, failed: boolean, count: number): React.ReactNode {
   if (label === undefined) return undefined;
@@ -100,20 +97,18 @@ function roadmapEmptyState(label: string | undefined, failed: boolean, count: nu
   return undefined;
 }
 
-// The ticket list's header buttons: Refresh, and the roadmap pick (if any),
-// which drops it — also the way to drop it with the roadmap minimized.
+// The ticket list's header buttons: Refresh, and the roadmap picks (if any),
+// to take them out — also the way to do it with the roadmap minimized.
 function TicketListActions({
   refreshing,
   loading,
   onRefresh,
-  roadmapLabel,
-  onClearRoadmap,
+  children,
 }: Readonly<{
   refreshing: boolean;
   loading: boolean;
   onRefresh: () => void;
-  roadmapLabel?: string;
-  onClearRoadmap: () => void;
+  children?: React.ReactNode;
 }>) {
   return (
     <>
@@ -131,19 +126,7 @@ function TicketListActions({
         <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
         <span className="hidden sm:inline">{refreshing && !loading ? "Refreshing…" : "Refresh"}</span>
       </Button>
-      {roadmapLabel && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 min-w-0 max-w-full smalltext gap-1.5 border-primary/40 text-primary"
-          onClick={onClearRoadmap}
-          title={`Roadmap: ${roadmapLabel}. Click to show every ticket`}
-          aria-label={`Clear roadmap filter: ${roadmapLabel}`}
-        >
-          <span className="truncate">{roadmapLabel}</span>
-          <X className="h-3 w-3 shrink-0" aria-hidden="true" />
-        </Button>
-      )}
+      {children}
     </>
   );
 }
@@ -246,34 +229,35 @@ function DeveloperDashboardContent() {
     : allIssues;
 
   // What's picked on the roadmap (a project, a release or a cycle of either)
-  // or a release card above it filters the list. Tied to the initiative it was
-  // picked in, so switching initiative drops it.
+  // and a release card above it filter the list, together. Tied to the
+  // initiative they were picked in, so switching initiative drops them.
   const [roadmapPick, setRoadmapPick] = useState<{
     initiative: string;
-    selection: CycleSelection;
-    label: string;
-    // Set when it's a release card.
-    releaseNumber?: string;
+    selection: CycleSelection | null;
+    release: Release | null;
   } | null>(null);
   const ticketsRef = useRef<HTMLDivElement>(null);
   const stopScrollRef = useRef<(() => void) | null>(null);
   useEffect(() => () => stopScrollRef.current?.(), []);
 
-  const pickOnRoadmap = (
-    initiative: string,
-    selection: CycleSelection | null,
-    label: string,
-    releaseNumber?: string,
-  ) => {
-    setRoadmapPick(selection ? { initiative, selection, label, releaseNumber } : null);
-    if (ticketsRef.current && scrollsToTickets(selection)) {
+  const roadmapFilter = roadmapPick && roadmapPick.initiative === selectedProject ? roadmapPick : null;
+  const filterByRoadmap = (selection: CycleSelection | null, release: Release | null) =>
+    setRoadmapPick(selectedProject && (selection || release) ? { initiative: selectedProject, selection, release } : null);
+  const pickOnRoadmap = (selection: CycleSelection | null, release: Release | null) => {
+    filterByRoadmap(selection, release);
+    if (ticketsRef.current && scrollsToTickets(withRelease(selection, release))) {
       stopScrollRef.current?.();
       // 80px: under the sticky header.
       stopScrollRef.current = smoothScrollTo(ticketsRef.current, 80);
     }
   };
-  const roadmapFilter = roadmapPick && roadmapPick.initiative === selectedProject ? roadmapPick : null;
-  const roadmapIssues = useRoadmapIssues(selectedProject ?? "", roadmapFilter?.selection ?? null, true);
+  const roadmapSelection = roadmapFilter?.selection ?? null;
+  const roadmapRelease = roadmapFilter?.release ?? null;
+  const roadmapIssues = useRoadmapIssues(
+    selectedProject ?? "",
+    withRelease(roadmapSelection, roadmapRelease),
+    true,
+  );
 
   // Its open tickets, as this page's own list has them (cycle, project, last
   // update). One that isn't in it (the list is capped) still shows.
@@ -387,19 +371,12 @@ function DeveloperDashboardContent() {
             <ReleaseCards
               key={selectedProject}
               slug={selectedProject}
-              selectedNumber={roadmapFilter?.releaseNumber ?? null}
+              selectedNumber={roadmapRelease?.number ?? null}
+              // The cycle picked on the timeline stays: they add up.
               onSelect={(release) =>
                 release
-                  ? pickOnRoadmap(
-                      selectedProject,
-                      releaseSelection(release.milestoneIds),
-                      // One project's, when picked from the card's list.
-                      [`Release ${release.number}`, release.milestoneIds.length === 1 ? release.projectNames[0] : null]
-                        .filter(Boolean)
-                        .join(" · "),
-                      release.number,
-                    )
-                  : pickOnRoadmap(selectedProject, null, "")
+                  ? pickOnRoadmap(cycleOnly(roadmapSelection), release)
+                  : filterByRoadmap(roadmapSelection, null)
               }
             />
           </div>
@@ -410,9 +387,13 @@ function DeveloperDashboardContent() {
             <DeveloperRoadmap
               key={selectedProject}
               slug={selectedProject}
-              // A release card's pick isn't anything on the timeline.
-              selection={roadmapFilter?.releaseNumber ? null : (roadmapFilter?.selection ?? null)}
-              onSelectionChange={(selection, label) => pickOnRoadmap(selectedProject, selection, label)}
+              selection={roadmapSelection}
+              onSelectionChange={(selection, keepRelease) => {
+                const release = keepRelease ? roadmapRelease : null;
+                // Taken out: nothing new to scroll down to.
+                if (selection) pickOnRoadmap(selection, release);
+                else filterByRoadmap(null, release);
+              }}
             />
           </div>
         )}
@@ -431,7 +412,11 @@ function DeveloperDashboardContent() {
           ) : (
             <PriorityTasks
               loading={issuesLoading || (!!roadmapFilter && roadmapIssues.loading)}
-              emptyState={roadmapEmptyState(roadmapFilter?.label, roadmapIssues.query.isError, projectIssues.length)}
+              emptyState={roadmapEmptyState(
+                roadmapFilter ? roadmapFilterLabel(roadmapSelection, roadmapRelease) : undefined,
+                roadmapIssues.query.isError,
+                projectIssues.length,
+              )}
               issuesData={visibleIssues}
               filterState={filterState}
               onOpenChat={() => {}}
@@ -451,9 +436,18 @@ function DeveloperDashboardContent() {
                   refreshing={issuesFetching}
                   loading={issuesLoading}
                   onRefresh={refreshTickets}
-                  roadmapLabel={roadmapFilter?.label}
-                  onClearRoadmap={() => setRoadmapPick(null)}
-                />
+                >
+                  <RoadmapFilterChips
+                    selection={roadmapSelection}
+                    release={roadmapRelease}
+                    onSelectionChange={(selection) => filterByRoadmap(selection, roadmapRelease)}
+                    onReleaseClear={() => filterByRoadmap(roadmapSelection, null)}
+                    onClearAll={() => {
+                      setRoadmapPick(null);
+                      filterState.onClearFilters();
+                    }}
+                  />
+                </TicketListActions>
               }
             />
           )}

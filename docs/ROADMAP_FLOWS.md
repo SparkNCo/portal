@@ -27,7 +27,7 @@ The status colors the whole card (background and border); its text is gray and i
 | The next upcoming one | No (or no tickets) | In progress, yellow card |
 | Later, or none | Either | Planned, plain card |
 
-Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
+Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=[&cycleId=][&projectId=]`). The card and a cycle **add up**: see "Filters add up" below. No numbered releases: no section.
 
 **Admins and Spark & Co developers** (not the ones a customer added, `developerType: "internal"`, nor clients) also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project (no link to Linear or Jira: nobody gets one, so no role check is needed); not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
 
@@ -225,9 +225,22 @@ This is computed from actual completion + due date, not from Linear's own `statu
 
 ### Cycle drill-down panel
 
-Clicking any cycle cell (project-level or milestone-level) opens a panel below the timeline showing the **real, complete set of issues in that cycle**, fetched fresh from Linear team-wide (`GET /roadmap?cycleId=...`, optionally narrowed by `projectId`/`milestoneId` depending on which cell was clicked) — not just whatever happened to already be loaded via the milestone's own (25-issue-capped) list. Clicking the same cell again, or the panel's ✕, closes it; clicking a different cell switches to it (resetting search/filters).
+Clicking any cycle cell (project-level or milestone-level) opens a panel below the timeline showing the **real, complete set of issues in that cycle**, fetched fresh from Linear team-wide (`GET /roadmap?cycleId=...`, optionally narrowed by `projectId`/`milestoneId` depending on which cell was clicked) — not just whatever happened to already be loaded via the milestone's own (25-issue-capped) list. The panel's ✕ closes it.
 
-Clicking a **cycle's column header** ("Cycle N" and its dates) opens the same panel with **every ticket of the customer in that cycle**, across all its projects (`GET /roadmap?cycleId=...&slug=...`). Cycles are the team's, and a team can hold other clients' projects, so the backend narrows a whole cycle to the initiative's own projects (Linear: `project.id in` the initiative's projects; Jira's sprint query is already limited to the customer's project). The open cycle's header is highlighted; clicking it again closes the panel.
+Clicking a **cycle's column header** ("Cycle N" and its dates) opens the same panel with **every ticket of the customer in that cycle**, across all its projects (`GET /roadmap?cycleId=...&slug=...`). Cycles are the team's, and a team can hold other clients' projects, so the backend narrows a whole cycle to the initiative's own projects (Linear: `project.id in` the initiative's projects; Jira's sprint query is already limited to the customer's project). The picked cycle's header is highlighted; clicking it again takes it out of the filter.
+
+#### Filters add up
+
+What's picked is shown on the panel as chips (`RoadmapFilterChips`, `components/roadmap/roadmap-filters.tsx`), each with its ✕, plus **Clear filters**, which takes everything out and closes the panel.
+
+| Click | What happens to the rest |
+|---|---|
+| A cycle's column header | Added to what's picked (release card, project or timeline release); replaces another cycle |
+| A project's cycle cell | Added to the release card picked |
+| A release card | Keeps the cycle; replaces the project or timeline release |
+| A project, a timeline release, or a cycle of one | Starts over: replaces everything |
+
+The search and the status / priority filters stay while the selection changes, and go when the panel closes.
 
 - **Pagination:** "Load more issues" appends the next page via the cursor Linear returns (`pageInfo.endCursor`/`hasNextPage`).
 - **Search + filters:** a text search (title or identifier) plus status and priority pill filters, all client-side over whatever's currently loaded — options are derived from the loaded issues themselves, so only statuses/priorities actually present in this cycle show up as filter buttons.

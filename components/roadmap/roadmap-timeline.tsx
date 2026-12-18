@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
-import { TimelineHeader, TimelineBucketsHeader } from "./TimelineHeader";
+import { TimelineHeader, TimelineBucketsHeader, cycleName } from "./TimelineHeader";
 import type { TimeBucket } from "./TimelineHeader";
 import { ProjectRow } from "./ProjectRow";
 import type { CycleSelection } from "./ProjectRow";
+import { RoadmapFilterChips, cycleOnly, releaseFilterLabel, withCycle, withRelease } from "./roadmap-filters";
 import { PriorityTasks } from "@/components/client/priority-tasks";
 import { useProjectCycles } from "@/hooks/use-project-cycles";
 import { useRoadmapIssues } from "@/hooks/use-roadmap-issues";
@@ -95,11 +96,12 @@ type RoadmapTimelineProps = {
   headerButtons?: React.ReactNode;
   // What's selected, when the page keeps it: the timeline then only selects
   // (e.g. the Developer page, which filters its own tickets by it) and shows
-  // no ticket panel of its own. `label` names it ("Portal · Beta · #25").
+  // no ticket panel of its own. `keepRelease`: the pick adds to the page's
+  // release card instead of replacing it.
   selection?: CycleSelection | null;
-  onSelectionChange?: (selection: CycleSelection | null, label: string) => void;
+  onSelectionChange?: (selection: CycleSelection | null, keepRelease: boolean) => void;
   // A release picked on the page (Monitor's release cards): the ticket panel
-  // lists its tickets, instead of what's picked on the timeline.
+  // lists its tickets, narrowed by what's picked on the timeline.
   release?: Release | null;
   onReleaseClose?: () => void;
 };
@@ -242,15 +244,17 @@ export function RoadmapTimeline({
     );
   }, [rawCycles]);
 
-  const setSelection = (next: CycleSelection | null) => {
-    if (!onSelectionChange) {
-      setOwnSelection(next);
-      // One or the other: the panel lists the last thing picked.
-      onReleaseClose?.();
+  // A cycle adds to what's already picked (keepRelease: the release card too);
+  // a project or a release of the timeline starts over.
+  const setSelection = (next: CycleSelection | null, keepRelease = false) => {
+    const label = next?.cycleKey ? allBuckets.find((b) => b.key === next.cycleKey)?.label : undefined;
+    const selected = next && { ...next, cycleLabel: label ? cycleName(label) : next.cycleLabel };
+    if (onSelectionChange) {
+      onSelectionChange(selected, keepRelease);
       return;
     }
-    const cycle = next?.cycleKey ? allBuckets.find((b) => b.key === next.cycleKey)?.label : null;
-    onSelectionChange(next, [next?.projectName, next?.milestoneName, cycle].filter(Boolean).join(" · "));
+    setOwnSelection(selected);
+    if (!keepRelease) onReleaseClose?.();
   };
 
   const WINDOW_SIZE = 5; // 2 before + current + 2 after
@@ -360,23 +364,15 @@ export function RoadmapTimeline({
     return { activeEntries: active, completedEntries: completed, upcomingEntries: upcoming };
   }, [sortedProjectEntries, projectStatusByName]);
 
-  // A whole cycle, picked by its column header: every ticket of the customer
-  // in it, not one project's or release's. Clicking it again closes it.
-  const wholeCycle = (cycleKey: string): CycleSelection => ({
-    projectName: "",
-    projectId: null,
-    milestoneName: null,
-    milestoneId: null,
-    cycleKey,
-  });
-  const wholeCycleKey =
-    selection?.cycleKey && !selection.projectId && !selection.milestoneId && !selection.milestoneIds?.length
-      ? selection.cycleKey
-      : null;
+  // A cycle picked by its column header: added to what's picked, or every
+  // ticket of the customer in it when nothing is. Again: taken out.
+  const toggleCycle = (bucket: TimeBucket) =>
+    setSelection(withCycle(selection, bucket.key === selection?.cycleKey ? null : bucket), true);
 
+  // Among all of them: the arrows may have moved it out of sight.
   const selectedBucket = useMemo(
-    () => (selection ? buckets.find((b) => b.key === selection.cycleKey) ?? null : null),
-    [selection, buckets],
+    () => (selection ? allBuckets.find((b) => b.key === selection.cycleKey) ?? null : null),
+    [selection, allBuckets],
   );
 
   const cyclesByProjectId = useProjectCycles(
@@ -386,27 +382,15 @@ export function RoadmapTimeline({
   );
 
   // What the ticket panel lists.
-  const panelSelection: CycleSelection | null = useMemo(
-    () =>
-      release
-        ? {
-            projectName: "",
-            projectId: null,
-            milestoneName: null,
-            milestoneId: null,
-            cycleKey: null,
-            milestoneIds: release.milestoneIds,
-          }
-        : selection,
-    [release, selection],
-  );
+  const panelSelection = useMemo(() => withRelease(selection, release), [release, selection]);
   const panelRef = useRef<HTMLDivElement>(null);
   // Its milestones too: one project's picked from the card's list is a new
   // pick of the same release, and scrolls down again.
   const releaseKey = release ? `${release.number}|${release.milestoneIds.join(",")}` : null;
   useEffect(() => {
     if (!releaseKey) return;
-    setOwnSelection(null);
+    // The cycle stays: the release adds to it.
+    setOwnSelection(cycleOnly);
     // The cards are at the top of the page and the tickets below the timeline.
     // 80px: under the sticky header.
     return panelRef.current ? smoothScrollTo(panelRef.current, 80) : undefined;
@@ -418,13 +402,14 @@ export function RoadmapTimeline({
     isControlled ? null : panelSelection,
   );
 
-  // A different selection starts without the previous one's filters (a
-  // refresh of the same one keeps them). The search is the ticket panel's
-  // own, cleared by its key.
+  // The status and priority filters stay while the selection changes, and go
+  // when the panel closes (like its search, which is the panel's own).
+  const panelOpen = !!panelSelection;
   useEffect(() => {
+    if (panelOpen) return;
     setStatusFilters([]);
     setPriorityFilters([]);
-  }, [selection?.cycleKey, selection?.projectId, selection?.milestoneId, releaseKey]);
+  }, [panelOpen]);
 
   const availableStatuses = useMemo(
     () =>
@@ -447,15 +432,24 @@ export function RoadmapTimeline({
   let selectionTitle = "";
   let selectionSubtitle = "";
   let selectionEmptyText = "";
+  const cycleDates = (bucket: TimeBucket) => {
+    const start = bucket.start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const end = bucket.end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    return `${start} – ${end}`;
+  };
   if (release) {
-    selectionTitle = `Release ${release.number}`;
+    selectionTitle = releaseFilterLabel(release);
     selectionSubtitle = `Every issue in ${release.milestoneNames.join(", ")}`;
     selectionEmptyText = "No issues in this release.";
+    if (selection) {
+      selectionTitle = [selectionTitle, selection.projectName, selection.cycleLabel].filter(Boolean).join(" · ");
+      selectionSubtitle = `Issues in ${release.milestoneNames.join(", ")}`;
+      if (selectedBucket) selectionSubtitle += `, in this cycle (${cycleDates(selectedBucket)})`;
+      selectionEmptyText = "No issues in this release match the roadmap filters.";
+    }
   } else if (selection) {
     if (selectedBucket) {
-      const start = selectedBucket.start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-      const end = selectedBucket.end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-      selectionTitle = `${selectedBucket.label} · ${start} – ${end}`;
+      selectionTitle = `${selectedBucket.label} · ${cycleDates(selectedBucket)}`;
       selectionSubtitle = "All issues in this cycle";
       selectionEmptyText = "No issues in this cycle.";
     } else if (selection.milestoneName) {
@@ -521,8 +515,10 @@ export function RoadmapTimeline({
           }))
         }
         selection={selection}
-        onCycleSelect={(next) => setSelection(next)}
-        onCloseIssues={() => setSelection(null)}
+        // A project's cycle narrows the release card picked; one of the
+        // timeline's own releases replaces it.
+        onCycleSelect={(next) => setSelection(next, !!next.cycleKey && !next.milestoneId)}
+        onCloseIssues={() => setSelection(null, true)}
       />
     );
   }
@@ -597,8 +593,11 @@ export function RoadmapTimeline({
               <>
                 <TimelineBucketsHeader
                   buckets={buckets}
-                  selectedKey={wholeCycleKey}
-                  onSelect={(key) => setSelection(key === wholeCycleKey ? null : wholeCycle(key))}
+                  selectedKey={selection?.cycleKey ?? null}
+                  onSelect={(key) => {
+                    const bucket = buckets.find((b) => b.key === key);
+                    if (bucket) toggleCycle(bucket);
+                  }}
                 />
                 {activeEntries.map(renderProjectRow)}
 
@@ -642,17 +641,9 @@ export function RoadmapTimeline({
       </Card>
 
       {/* The Developer page's ticket panel, with the tickets of what was
-          clicked on the timeline. Keyed by it: another selection starts with
-          an empty search and no ticket open. */}
+          clicked on the timeline. Its search stays while that changes. */}
       {panelSelection && !isControlled && (
-        <div
-          key={
-            releaseKey ??
-            `${panelSelection.cycleKey ?? ""}|${panelSelection.projectId ?? ""}|${panelSelection.milestoneId ?? ""}`
-          }
-          ref={panelRef}
-          className="relative"
-        >
+        <div ref={panelRef} className="relative">
           <button
             type="button"
             onClick={() => setSelection(null)}
@@ -677,6 +668,15 @@ export function RoadmapTimeline({
             expanded={showAll.expanded}
             onExpandedChange={showAll.set}
             reserveTopRight={1}
+            headerAction={
+              <RoadmapFilterChips
+                selection={selection}
+                release={release}
+                onSelectionChange={(next) => setSelection(next, true)}
+                onReleaseClear={() => onReleaseClose?.()}
+                onClearAll={() => setSelection(null)}
+              />
+            }
             emptyState={
               cycleIssues.length === 0 ? (
                 <p className="smalltext text-muted-foreground p-2">{selectionEmptyText}</p>

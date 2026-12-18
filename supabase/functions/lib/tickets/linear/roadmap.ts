@@ -200,12 +200,13 @@ export function linearRoadmap(customer: TicketCustomer | null) {
       return { releases: countReleaseTickets(milestones, tickets), others };
     },
 
-    // A release clicked: the tickets of all its milestones.
-    async milestonesIssues(milestoneIds: string[], after: string | null) {
-      const data = await linearRequest(MILESTONES_ISSUES_QUERY, {
-        filter: { projectMilestone: { id: { in: milestoneIds } } },
-        after,
-      });
+    // A release clicked: the tickets of all its milestones, optionally
+    // narrowed to a cycle and/or project.
+    async milestonesIssues(milestoneIds: string[], after: string | null, cycleId: string | null, projectId: string | null) {
+      const filter: Record<string, unknown> = { projectMilestone: { id: { in: milestoneIds } } };
+      if (cycleId) filter.cycle = { id: { eq: cycleId } };
+      if (projectId) filter.project = { id: { eq: projectId } };
+      const data = await linearRequest(MILESTONES_ISSUES_QUERY, { filter, after });
       return data?.issues ?? EMPTY_PAGE;
     },
 

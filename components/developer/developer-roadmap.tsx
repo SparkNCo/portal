@@ -11,7 +11,7 @@ import { usePanelExpanded } from "@/hooks/use-user-layout";
 type Props = {
   readonly slug: string;
   readonly selection: CycleSelection | null;
-  readonly onSelectionChange: (selection: CycleSelection | null, label: string) => void;
+  readonly onSelectionChange: (selection: CycleSelection | null, keepRelease: boolean) => void;
 };
 
 // The roadmap on the Developer page (developers have no Monitor): what's

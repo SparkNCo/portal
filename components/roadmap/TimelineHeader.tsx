@@ -18,9 +18,9 @@ export type TimeBucket = {
 
 interface TimelineBucketsHeaderProps {
   buckets: TimeBucket[];
-  // The cycle whose whole ticket list is open (its header was clicked).
+  // The cycle the tickets are filtered by.
   selectedKey?: string | null;
-  // Clicking a cycle's header lists every ticket of the customer in it.
+  // Clicking a cycle's header adds it to the filter; again, takes it out.
   onSelect?: (key: string) => void;
 }
 
@@ -38,7 +38,7 @@ function formatDay(d: Date): string {
 }
 
 // "#25" → "Cycle 25"; Jira's sprints keep their own name.
-function cycleName(label: string): string {
+export function cycleName(label: string): string {
   return /^#\d+$/.test(label) ? `Cycle ${label.slice(1)}` : label;
 }
 
@@ -111,7 +111,7 @@ export function TimelineBucketsHeader({ buckets, selectedKey, onSelect }: Readon
               disabled={!onSelect}
               onClick={() => onSelect?.(bucket.key)}
               aria-pressed={onSelect ? selected : undefined}
-              title={onSelect ? `See every ticket in ${cycleName(bucket.label)}` : undefined}
+              title={onSelect ? selected ? `Remove ${cycleName(bucket.label)} from the filter` : `Filter by ${cycleName(bucket.label)}` : undefined}
               className={cn(
                 "flex min-w-0 flex-col items-center gap-1 rounded-md px-0.5 py-1 text-center transition-colors",
                 onSelect && "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
