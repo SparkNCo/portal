@@ -2,15 +2,21 @@
 
 import { Badge } from "@/components/ui/badge";
 import {
+  FileEdit,
+  FlaskConical,
   Gauge,
   Bug,
+  HelpCircle,
   Lightbulb,
   Mail,
+  MessageCircle,
+  Palette,
   RefreshCw,
+  Video,
   type LucideIcon,
 } from "lucide-react";
 import { cn, getIssueCode } from "@/lib/utils";
-import { type Issue, type UnseenUpdate, priorityColors, statusColors } from "./issues.types";
+import { type Issue, type IssueDetailTab, type UnseenUpdate, priorityColors, statusColors } from "./issues.types";
 
 function EstimateBadge({ estimate }: { readonly estimate: number }) {
   return (
@@ -27,8 +33,9 @@ function EstimateBadge({ estimate }: { readonly estimate: number }) {
 // Orange "Recently updated" badge, right of the ticket's code. An envelope for
 // an unseen change (comment, test, decision, design, demo, edit); a plain dot
 // when the only unseen thing is a status change. Opens the ticket like the
-// card does, on the tab the update was made in (the caller's onOpen, see
-// unseenUpdateTab); above the card's own click area.
+// card does, but on the tab the update was made in (updateTab); above the
+// card's own click area. Not shown for a change its tab's own dot already
+// tells (UnseenTabs).
 function UpdateBadge({
   update,
   title,
@@ -61,6 +68,66 @@ function UpdateBadge({
     </button>
   );
 }
+
+const TAB_ICONS: Record<IssueDetailTab, { label: string; Icon: LucideIcon }> = {
+  description: { label: "Description", Icon: FileEdit },
+  chat: { label: "Chat", Icon: MessageCircle },
+  tests: { label: "Tests", Icon: FlaskConical },
+  decisions: { label: "Clarifications", Icon: HelpCircle },
+  design: { label: "Design", Icon: Palette },
+  demo: { label: "Demo", Icon: Video },
+};
+
+// SPA-766: the modal's tabs with a change this user hasn't seen, each with the
+// same orange dot as its tab there. Opens the ticket on that tab; above the
+// card's own click area, like UpdateBadge.
+function UnseenTabs({
+  tabs,
+  title,
+  onOpen,
+  className,
+}: {
+  readonly tabs: IssueDetailTab[];
+  readonly title: string;
+  readonly onOpen: (tab: IssueDetailTab) => void;
+  readonly className?: string;
+}) {
+  if (tabs.length === 0) {
+    return null;
+  }
+  return (
+    <span className={cn("flex shrink-0 items-center gap-1.5", className)}>
+      {tabs.map((tab) => {
+        const { label, Icon } = TAB_ICONS[tab];
+        return (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => onOpen(tab)}
+            className="relative z-10 flex h-6 w-6 items-center justify-center rounded-md bg-primary/15 text-foreground transition-colors hover:bg-primary/30"
+            title={`${label}: new updates`}
+            aria-label={`${title}: new updates in ${label}, open to see them`}
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-orange-500" aria-hidden="true" />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+// What a card or row shows as new, and how it opens the ticket.
+export type IssueUpdateProps = {
+  /** On that tab of the modal; without one, on its usual first tab. */
+  readonly onOpen: (tab?: IssueDetailTab | null) => void;
+  /** The "Recently updated" badge (see UpdateBadge). */
+  readonly update?: UnseenUpdate;
+  /** The tab the badge opens. */
+  readonly updateTab?: IssueDetailTab | null;
+  /** The tabs with something new (see UnseenTabs). */
+  readonly unseenTabs?: IssueDetailTab[];
+};
 
 // Which cycle (sprint) the ticket is in — "C20", highlighted when it's the
 // current one. Nothing when the ticket isn't in a cycle.
@@ -188,18 +255,17 @@ export function IssueCard({
   dueDate,
   completedAt,
   update = null,
+  updateTab = null,
+  unseenTabs = [],
   lightCard = false,
   statusAndCycleOnly = false,
   showProject = false,
-}: {
+}: IssueUpdateProps & {
   readonly issue: Issue;
-  readonly onOpen: () => void;
   /** Only the status and cycle plates — no estimate or label pills (e.g. the board view). */
   readonly statusAndCycleOnly?: boolean;
   readonly dueDate?: string | null;
   readonly completedAt?: string | null;
-  /** The "Recently updated" badge (see UpdateBadge). */
-  readonly update?: UnseenUpdate;
   readonly lightCard?: boolean;
   /** Show the ticket's Linear project next to its code. */
   readonly showProject?: boolean;
@@ -235,7 +301,7 @@ export function IssueCard({
       <button
         type="button"
         className="absolute inset-0 rounded-lg cursor-pointer"
-        onClick={onOpen}
+        onClick={() => onOpen()}
         aria-label={issue.title}
       />
 
@@ -259,7 +325,7 @@ export function IssueCard({
           <UpdateBadge
             update={update}
             title={issue.title}
-            onOpen={onOpen}
+            onOpen={() => onOpen(updateTab)}
             className={cn("shrink-0", update === "status" ? "h-2.5 w-2.5" : "h-4 w-4")}
             iconClassName="h-2.5 w-2.5"
           />
@@ -316,6 +382,7 @@ export function IssueCard({
             otherLabels?.map((l) => (
               <LabelPill key={l.id} label={l} lightCard={lightCard} />
             ))}
+          <UnseenTabs tabs={unseenTabs} title={issue.title} onOpen={onOpen} className="ml-auto" />
         </div>
         {(dueDate || completedAt) && (
           <div className="mt-1.5 space-y-0.5">
@@ -340,13 +407,12 @@ export function IssueListRow({
   issue,
   onOpen,
   update = null,
+  updateTab = null,
+  unseenTabs = [],
   lightCard = false,
   showProject = false,
-}: {
+}: IssueUpdateProps & {
   readonly issue: Issue;
-  readonly onOpen: () => void;
-  /** The "Recently updated" badge (see UpdateBadge). */
-  readonly update?: UnseenUpdate;
   readonly lightCard?: boolean;
   /** Show the ticket's Linear project after its title. */
   readonly showProject?: boolean;
@@ -363,7 +429,7 @@ export function IssueListRow({
       <button
         type="button"
         className="absolute inset-0 rounded-lg cursor-pointer "
-        onClick={onOpen}
+        onClick={() => onOpen()}
         aria-label={issue.title}
       />
       {/* Small screens: the row wraps into two lines — 1) label icon, code,
@@ -409,10 +475,11 @@ export function IssueListRow({
       <UpdateBadge
         update={update}
         title={issue.title}
-        onOpen={onOpen}
+        onOpen={() => onOpen(updateTab)}
         className="order-4 sm:order-none h-3.5 w-3.5 flex-shrink-0"
         iconClassName="h-2 w-2"
       />
+      <UnseenTabs tabs={unseenTabs} title={issue.title} onOpen={onOpen} className="order-4 sm:order-none" />
       <div className="order-5 basis-full sm:hidden" aria-hidden="true" />
       {issue.state?.name &&
         (lightCard && NEUTRAL_STATUS_NAMES.has(issue.state.name) ? (

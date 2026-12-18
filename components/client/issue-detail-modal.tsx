@@ -2623,6 +2623,7 @@ export function IssueDetailModal({
             tab="description"
             activeTab={activeTab}
             onClick={() => setActiveTab("description")}
+            unseen={isTabUnseen("description")}
           />
           <TabButton
             label="Chat"

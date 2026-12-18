@@ -238,7 +238,11 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 
 ### Unseen dot on the modal's tabs (SPA-766)
 
-Inside the Issue Detail Modal, the **Chat, Tests, Clarifications, Design and Demo** tabs each get an **orange dot in their top-right corner** while they have a change this user hasn't seen: a new chat message, test, question / answer / requirement update, design link, or demo video / comment. Description has none (its changes are on screen as soon as the modal opens). The card's badge above opens the ticket; the dots then say which tabs changed.
+Inside the Issue Detail Modal, the **Description, Chat, Tests, Clarifications, Design and Demo** tabs each get an **orange dot in their top-right corner** while they have a change this user hasn't seen: an edit of the ticket (Description: title, description, priority, cycle or release), a new chat message, test, question / answer / requirement update, design link, or demo video / comment. The dots then say which tabs changed.
+
+**On the cards too:** grid, board, row and list cards show a small icon for each of those tabs with something new, with the same dot (`UnseenTabs`, `components/client/issue-cards.tsx`; `useUnseenTabs` reads every ticket's tabs at once). Clicking one opens the ticket on that tab; it goes away once the tab has been opened, not just the ticket. The envelope badge is hidden when the tab it's about already has its dot.
+
+**Where a ticket opens:** clicking the card opens its usual first tab, so the dots can be seen. (It used to jump to the changed tab, which marked it seen at once, so its dot never showed.) The envelope badge still jumps to the change.
 
 `issue_updates` / `issue_views` only know the ticket's *last* change and when the user opened the *ticket*, so the dots have their own two tables (migration `20261217120000_issue_tab_updates_and_views.sql`):
 
@@ -250,7 +254,7 @@ Inside the Issue Detail Modal, the **Chat, Tests, Clarifications, Design and Dem
 Only the edge functions write them (service role); the page only reads them.
 
 - `useIssueTabUpdates(issueId, activeTab)` (`components/client/use-issue-tab-updates.ts`) reads both for the open ticket (the updates every 30 s, so a change made while the modal is open shows up) and tells `TabButton` which tabs are unseen: changed by someone else after this user last opened the tab. Your own changes never give you a dot.
-- The tab on screen never shows a dot. When it has something unseen it's marked seen right away, and again if a new change arrives while it's open.
+- The tab on screen never shows a dot, except **Description**: the ticket usually opens there, so its dot stays until the user goes to another tab or closes the ticket. When it has something unseen it's marked seen right away, and again if a new change arrives while it's open.
 - Both tables start empty: changes from before SPA-766 show no dot.
 
 ---
