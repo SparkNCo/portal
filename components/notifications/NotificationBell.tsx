@@ -39,6 +39,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MultiSelectFilter } from "@/components/ui/multi-select-filter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
 import { cn, safeDecodeURIComponent } from "@/lib/utils";
@@ -292,7 +293,6 @@ const NOTIFICATION_CATEGORIES: { key: string; label: string; actions: string[] }
   { key: "status", label: "Status changes", actions: ["status_changed"] },
 ];
 const OTHER_CATEGORY = { key: "other", label: "Other" };
-const ALL_TYPES = "__all__";
 
 // An action this list doesn't know yet (a new notification type) is "Other".
 function categoryOf(action: string): string {
@@ -350,7 +350,6 @@ function timeRangeStart(rangeKey: string, now: Date): string | null {
 // Same list (and cache key) as the admin sidebar's Initiative dropdown.
 type CustomerSummary = { clientName: string | null; linear_slug: string | null };
 
-const ALL_CUSTOMERS = "__all__";
 // First path segments of event links that aren't a customer slug.
 const NON_CUSTOMER_SEGMENTS = new Set(["admin", "dev", "chat"]);
 
@@ -394,7 +393,7 @@ function customerLabel(key: string, customers: CustomerSummary[]): string {
 // unread one, fetched fresh each time it opens, with a client-side search,
 // a filter by type (chat, decisions, demos…) and a "Seen" tab to find one
 // already opened. Admins get notifications from every customer at once, so
-// they also get a customer filter.
+// they also get a customer filter. Several types and customers can be picked.
 type NotificationsTab = "unread" | "seen";
 
 function AllNotificationsModal({
@@ -429,8 +428,9 @@ function AllNotificationsModal({
   const fetchedCount = useRef(0);
   const [markingAll, setMarkingAll] = useState(false);
   const [query, setQuery] = useState("");
-  const [customerFilter, setCustomerFilter] = useState(ALL_CUSTOMERS);
-  const [typeFilter, setTypeFilter] = useState(ALL_TYPES);
+  // Several can be picked in each; none = all.
+  const [customerFilter, setCustomerFilter] = useState<string[]>([]);
+  const [typeFilter, setTypeFilter] = useState<string[]>([]);
   const [timeFilter, setTimeFilter] = useState(ANY_TIME);
   const [tab, setTab] = useState<NotificationsTab>(startTab);
   // Wider and taller (lg up), like the ticket modal's expand button.
@@ -460,8 +460,8 @@ function AllNotificationsModal({
   // Filters start clear on opening and on switching tab.
   useEffect(() => {
     if (!open) return;
-    setCustomerFilter(ALL_CUSTOMERS);
-    setTypeFilter(ALL_TYPES);
+    setCustomerFilter([]);
+    setTypeFilter([]);
     setTimeFilter(ANY_TIME);
   }, [open, tab]);
 
@@ -545,42 +545,45 @@ function AllNotificationsModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, loading, loadingMore, hasMore, atEnd, tab, timeFilter]);
 
-  // One option per customer that actually has notifications here, by name.
+  // One option per customer that actually has notifications here (or is
+  // picked, so it can be unpicked after the time range changes), by name.
   // Every notification belongs to a customer; the few old ones without one
   // aren't worth an option of their own (they still show under "All customers").
   const customerOptions = useMemo(() => {
     if (!isAdmin) return [];
-    const keys = new Set(
-      all.map((n) => customerKeyOf(n, chatSlugs, customers)).filter((key): key is string => key !== null),
-    );
+    const keys = new Set([
+      ...customerFilter,
+      ...all.map((n) => customerKeyOf(n, chatSlugs, customers)).filter((key): key is string => key !== null),
+    ]);
     return [...keys]
       .map((key) => ({ key, label: customerLabel(key, customers) }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [all, chatSlugs, customers, isAdmin]);
+  }, [all, chatSlugs, customers, isAdmin, customerFilter]);
 
-  // One option per type that actually has notifications here, in the
-  // categories' own order ("Other" last).
+  // One option per type that actually has notifications here (or is picked),
+  // in the categories' own order ("Other" last).
   const typeOptions = useMemo(() => {
-    const present = new Set(all.map((n) => categoryOf(n.event.action)));
+    const present = new Set([...typeFilter, ...all.map((n) => categoryOf(n.event.action))]);
     return [...NOTIFICATION_CATEGORIES, OTHER_CATEGORY].filter((c) => present.has(c.key));
-  }, [all]);
+  }, [all, typeFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all.filter((n) => {
-      if (customerFilter !== ALL_CUSTOMERS && customerKeyOf(n, chatSlugs, customers) !== customerFilter) {
-        return false;
+      if (customerFilter.length > 0) {
+        const customer = customerKeyOf(n, chatSlugs, customers);
+        if (!customer || !customerFilter.includes(customer)) return false;
       }
-      if (typeFilter !== ALL_TYPES && categoryOf(n.event.action) !== typeFilter) return false;
+      if (typeFilter.length > 0 && !typeFilter.includes(categoryOf(n.event.action))) return false;
       return !q || searchableText(n).includes(q);
     });
   }, [all, chatSlugs, customers, query, customerFilter, typeFilter]);
 
   const isFiltering =
-    query.trim() !== "" || customerFilter !== ALL_CUSTOMERS || typeFilter !== ALL_TYPES || timeFilter !== ANY_TIME;
+    query.trim() !== "" || customerFilter.length > 0 || typeFilter.length > 0 || timeFilter !== ANY_TIME;
   const showCustomerFilter = isAdmin && customerOptions.length > 0;
   // Only worth a filter with more than one type to tell apart.
-  const showTypeFilter = typeOptions.length > 1;
+  const showTypeFilter = typeOptions.length > 1 || typeFilter.length > 0;
   // Always there once there's anything to filter (or a range is already on).
   const showTimeFilter = all.length > 0 || timeFilter !== ANY_TIME;
   const filterCount = [showCustomerFilter, showTypeFilter, showTimeFilter].filter(Boolean).length;
@@ -687,40 +690,24 @@ function AllNotificationsModal({
           {filterCount > 0 && (
           <div className={cn("grid grid-cols-1 gap-2", filterCount === 2 && "sm:grid-cols-2", filterCount === 3 && "sm:grid-cols-3")}>
           {showCustomerFilter && (
-            <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger
-                className="h-9 smalltext focus:ring-0 focus-visible:border-primary"
-                aria-label="Filter by customer"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_CUSTOMERS}>All customers</SelectItem>
-                {customerOptions.map((c) => (
-                  <SelectItem key={c.key} value={c.key}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <MultiSelectFilter
+              label="Filter by customer"
+              allLabel="All customers"
+              noun="customers"
+              options={customerOptions}
+              selected={customerFilter}
+              onChange={setCustomerFilter}
+            />
           )}
           {showTypeFilter && (
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger
-                className="h-9 smalltext focus:ring-0 focus-visible:border-primary"
-                aria-label="Filter by type"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_TYPES}>All types</SelectItem>
-                {typeOptions.map((c) => (
-                  <SelectItem key={c.key} value={c.key}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <MultiSelectFilter
+              label="Filter by type"
+              allLabel="All types"
+              noun="types"
+              options={typeOptions}
+              selected={typeFilter}
+              onChange={setTypeFilter}
+            />
           )}
           {showTimeFilter && (
             <Select value={timeFilter} onValueChange={setTimeFilter}>
