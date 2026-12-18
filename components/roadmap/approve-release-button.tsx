@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, PartyPopper, Rocket, Undo2 } from "lucide-react";
+import { CheckCircle2, PackageCheck, Rocket, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useParams } from "next/navigation";
 import { useUser } from "context/UserContext";
 import { useReleaseApprovalMutation, useReleases } from "@/hooks/use-releases";
@@ -138,7 +138,7 @@ function ApproveReleaseDialog({
         <DialogHeader>
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15">
-              <PartyPopper className="h-5 w-5 text-primary" aria-hidden="true" />
+              <PackageCheck className="h-5 w-5 text-primary" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <DialogTitle>Congratulations!</DialogTitle>
@@ -182,21 +182,22 @@ function ApproveReleaseDialog({
           </section>
 
           <div className="space-y-1">
-            <label htmlFor="release-deploy-date" className="smalltext font-semibold text-foreground">
+            <label id="release-deploy-date-label" htmlFor="release-deploy-date" className="smalltext font-semibold text-foreground">
               Deployment date
             </label>
-            <Input
+            <DatePicker
               id="release-deploy-date"
-              type="date"
               value={deployDate}
               min={today}
-              onChange={(e) => setDeployDate(e.target.value)}
-              className="smalltext w-48 bg-surface-raised"
+              onChange={setDeployDate}
+              className="smalltext w-48"
+              aria-labelledby="release-deploy-date-label"
               aria-describedby="release-deploy-date-help"
             />
             <p id="release-deploy-date-help" className="smalltext text-muted-foreground">
-              {release.targetDate ? `The release's target date is ${formatDay(release.targetDate)}.` : "The release has no target date."}{" "}
-              The team will deploy on the date you pick.
+              {release.targetDate
+                ? `Your current target date is ${formatDay(release.targetDate)}. If you pick a different date, the team will be informed.`
+                : "This release has no target date yet. The team will be informed of the date you pick."}
             </p>
           </div>
 
