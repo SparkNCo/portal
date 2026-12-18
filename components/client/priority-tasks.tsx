@@ -600,16 +600,15 @@ export function PriorityTasks({
           <div className={`flex items-center gap-2 ${hasOwnSearch ? "w-full sm:w-auto sm:shrink sm:min-w-0" : "shrink-0"}`}>
             {hasOwnSearch && (
               <div className="relative flex-1 min-w-[120px] sm:flex-none sm:w-52 sm:shrink">
-                <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-field-placeholder pointer-events-none" />
                 <Input
                   type="text"
                   aria-label="Search by title or issue code"
                   placeholder="Search by title or code..."
                   value={titleFilter}
                   onChange={(e) => setTitleFilter(e.target.value)}
-                  // Darker than the panel (like every search box), edged in
-                  // the cards' color.
-                  className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
+                  // Edged in the cards' color.
+                  className="h-7 pl-8 border-surface-raised smalltext shadow-none"
                 />
               </div>
             )}
