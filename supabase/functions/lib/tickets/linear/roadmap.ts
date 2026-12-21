@@ -82,8 +82,8 @@ function sortProjectMilestones(project: any, milestones: UncountedRelease[], oth
 
 // The tickets of these milestones, as countReleaseTickets needs them; trashed
 // ones and those without a milestone left out.
-async function releaseTickets(milestoneIds: string[]): Promise<{ milestoneId: string; state: string; canceled: boolean }[]> {
-  const tickets: { milestoneId: string; state: string; canceled: boolean }[] = [];
+async function releaseTickets(milestoneIds: string[]): Promise<{ id: string; milestoneId: string; state: string; canceled: boolean }[]> {
+  const tickets: { id: string; milestoneId: string; state: string; canceled: boolean }[] = [];
   let after: string | null = null;
   do {
     const data = await linearRequest(RELEASE_TICKETS_QUERY, {
@@ -93,6 +93,7 @@ async function releaseTickets(milestoneIds: string[]): Promise<{ milestoneId: st
     for (const issue of data?.issues?.nodes ?? []) {
       if (issue.trashed || !issue.projectMilestone?.id) continue;
       tickets.push({
+        id: issue.id,
         milestoneId: issue.projectMilestone.id,
         state: issue.state?.name ?? "",
         canceled: ["canceled", "duplicate"].includes(issue.state?.type),
@@ -198,6 +199,13 @@ export function linearRoadmap(customer: TicketCustomer | null) {
       if (milestones.length === 0) return { releases: [], others };
       const tickets = await releaseTickets(milestones.map((m) => m.id));
       return { releases: countReleaseTickets(milestones, tickets), others };
+    },
+
+    // SPA-776: the ids of a release's tickets that are Approved (to mark them Done).
+    async approvedTicketIds(milestoneIds: string[]): Promise<string[]> {
+      if (milestoneIds.length === 0) return [];
+      const tickets = await releaseTickets(milestoneIds);
+      return tickets.filter((t) => t.state === "Approved").map((t) => t.id);
     },
 
     // A release clicked: the tickets of all its milestones, optionally

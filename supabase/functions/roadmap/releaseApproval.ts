@@ -7,6 +7,8 @@
 import { supabase } from "../client.ts";
 import { notifyUsers } from "../utils/notify.ts";
 import { escapeIlike, resolveCustomerUserIdBySlug } from "../utils/slug.ts";
+import { roadmapForCustomer, ticketsForCustomer } from "../lib/tickets/provider.ts";
+import { releaseNumber } from "../lib/tickets/releases.ts";
 
 const SCHEMA = "portal";
 
@@ -223,4 +225,102 @@ export async function removeReleaseApproval(customer: { customer_id: string }, s
 
   await notifyApproval(slug, user.email, "release_approval_removed", current.release, null);
   return await getReleaseApproval(customer.customer_id);
+}
+
+// SPA-776: who may mark an approved release as deployed: admins, and the
+// developers assigned to this initiative. Not the client: they approve it.
+async function deployerFor(email: string, slug: string) {
+  const { data: user, error } = await supabase.schema(SCHEMA)
+    .from("users")
+    .select("id, role, email")
+    .ilike("email", escapeIlike(email.trim()))
+    .maybeSingle();
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!user) {
+    throw new ApprovalError("Your account isn't set up yet.", 403);
+  }
+  if (user.role === "admin") {
+    return user;
+  }
+  if (user.role === "developer" && (await developerIds(slug)).includes(user.id)) {
+    return user;
+  }
+  throw new ApprovalError("Only admins and this initiative's developers can mark a release as deployed.", 403);
+}
+
+// How many tickets go to the ticket system at once.
+const BATCH = 5;
+
+export type CompleteResult = {
+  release: string;
+  // Tickets moved from Approved to Done.
+  moved: number;
+  // Those that couldn't be moved (the ticket system refused).
+  failed: { id: string; error: string }[];
+};
+
+// POST ?complete=1 { email, release }: every Approved ticket of the approved
+// release goes to Done (deployed), so its card shows Released. Only while
+// that release is the approved one. The tickets that fail are reported, the
+// rest still move; calling it again retries only what's still Approved.
+export async function completeRelease(customer: any, slug: string, body: any): Promise<CompleteResult> {
+  const { email, release } = body ?? {};
+  if (!email || typeof email !== "string") {
+    throw new ApprovalError("email is required", 400);
+  }
+  if (typeof release !== "string" || !RELEASE_NUMBER_RE.test(release)) {
+    throw new ApprovalError("release must be a release number, like 2.1", 400);
+  }
+
+  const user = await deployerFor(email, slug);
+  const approval = await getReleaseApproval(customer.customer_id);
+  if (approval.release !== release) {
+    throw new ApprovalError(`Release ${release} isn't approved.`, 409);
+  }
+
+  const roadmap = roadmapForCustomer(customer);
+  const { releases } = await roadmap.releases();
+  const milestoneIds = releases.filter((m) => releaseNumber(m.name) === release).map((m) => m.id);
+  if (milestoneIds.length === 0) {
+    throw new ApprovalError(`Release ${release} wasn't found.`, 404);
+  }
+
+  const ids = await roadmap.approvedTicketIds(milestoneIds);
+  const tickets = ticketsForCustomer(customer);
+  const failed: CompleteResult["failed"] = [];
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const batch = ids.slice(i, i + BATCH);
+    const results = await Promise.allSettled(batch.map((id) => tickets.setIssueState(id, "Done")));
+    results.forEach((result, j) => {
+      if (result.status === "rejected") {
+        failed.push({ id: batch[j], error: result.reason?.message ?? String(result.reason) });
+      }
+    });
+  }
+  if (failed.length > 0) {
+    console.error(`[roadmap] release ${release}: ${failed.length} of ${ids.length} tickets not moved to Done`, failed);
+  }
+
+  const moved = ids.length - failed.length;
+  if (moved > 0) {
+    // The client's team and admins: it's out. Best-effort.
+    try {
+      await notifyUsers({
+        actorEmail: user.email,
+        action: "release_deployed",
+        objectType: "release",
+        objectId: release,
+        objectTitle: `Release ${release}`,
+        userIds: [],
+        includeAdmins: true,
+        includeClientOf: slug,
+        link: `/${encodeURIComponent(slug.toLowerCase())}/monitor`,
+      });
+    } catch (err) {
+      console.error("[roadmap] release deployed notification failed (non-fatal):", err);
+    }
+  }
+  return { release, moved, failed };
 }

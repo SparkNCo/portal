@@ -23,6 +23,7 @@ import {
   ArrowRightLeft,
   Rocket,
   Undo2,
+  PackageCheck,
   Maximize2,
   Minimize2,
   Search,
@@ -70,6 +71,7 @@ const ACTION_PHRASES: Record<string, string> = {
   status_changed: "changed the status",
   release_approved: "approved",
   release_approval_removed: "removed the approval of",
+  release_deployed: "released",
 };
 
 // Notifications whose preview is something someone wrote, shown under the
@@ -140,6 +142,7 @@ const ACTION_ICONS: Record<string, typeof MessageCircle> = {
   status_changed: ArrowRightLeft,
   release_approved: Rocket,
   release_approval_removed: Undo2,
+  release_deployed: PackageCheck,
 };
 
 function formatRelativeTime(iso: string): string {

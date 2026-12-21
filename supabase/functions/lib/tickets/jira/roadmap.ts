@@ -158,6 +158,16 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
       };
     },
 
+    // SPA-776: the ids of a release's tickets that are Approved (to mark them Done).
+    async approvedTicketIds(milestoneIds: string[]): Promise<string[]> {
+      if (milestoneIds.length === 0) return [];
+      const anyOf = milestoneIds.map((id) => `(${milestoneJql(nativeId(id))})`).join(" OR ");
+      const issues = await jira.searchAll(`${inProject()} AND (${anyOf})`, ["status"], 2000);
+      return issues
+        .filter((issue: any) => portalStateName(issue.fields?.status) === "Approved")
+        .map((issue: any) => jiraId(jira.customerId, issue.key));
+    },
+
     async milestonesIssues(milestoneIds: string[], after: string | null, cycleId: string | null, projectId: string | null) {
       const anyOf = milestoneIds.map((id) => `(${milestoneJql(nativeId(id))})`).join(" OR ");
       const clauses = [inProject(), `(${anyOf})`];

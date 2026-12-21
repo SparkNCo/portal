@@ -205,6 +205,7 @@ export const RELEASE_TICKETS_QUERY = `
 query ReleaseTickets($filter: IssueFilter, $after: String) {
   issues(first: 250, filter: $filter, after: $after, includeArchived: true) {
     nodes {
+      id
       trashed
       projectMilestone { id }
       state { name type }

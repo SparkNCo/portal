@@ -80,3 +80,34 @@ export function useReleaseApprovalMutation(slug: string) {
     },
   });
 }
+
+export type CompleteReleaseResult = {
+  release: string;
+  // Tickets moved from Approved to Done.
+  moved: number;
+  // Those the ticket system refused.
+  failed: { id: string; error: string }[];
+};
+
+// SPA-776: developers and admins mark the approved release as deployed: its
+// Approved tickets go to Done, so its card shows Released. Refreshes the
+// whole roadmap (the cards and the ticket lists).
+export function useCompleteReleaseMutation(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { email: string; release: string }): Promise<CompleteReleaseResult> => {
+      const params = new URLSearchParams({ slug, complete: "1" });
+      const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/roadmap?${params.toString()}`, {
+        method: "POST",
+        headers: API_JSON_HEADERS,
+        body: JSON.stringify(input),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error ?? "Couldn't mark the release as deployed");
+      }
+      return data as CompleteReleaseResult;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["roadmap", slug] }),
+  });
+}

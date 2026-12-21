@@ -14,6 +14,8 @@
 //   POST   ?slug=&approval=1 { email, release, deployDate } → approves a release
 //   DELETE ?slug=&approval=1 { email }                      → removes the approval
 //       (both answer the new approval; releaseApproval.ts)
+//   POST   ?slug=&complete=1 { email, release }         → the approved release's
+//       Approved tickets to Done (SPA-776) → { release, moved, failed }
 //   ?milestoneIds={ids}[&cycleId=][&projectId=][&after=]
 //                                                   → issues of several milestones
 //   ?cycleId=[&projectId=][&milestoneId=][&after=]  → issues in a cycle
@@ -23,7 +25,7 @@
 import { corsHeaders } from "../utils/headers.ts";
 import { TicketError } from "../lib/tickets/errors.ts";
 import { customerBySlug, roadmapForCustomer, roadmapForId } from "../lib/tickets/provider.ts";
-import { ApprovalError, approveRelease, getReleaseApproval, removeReleaseApproval } from "./releaseApproval.ts";
+import { ApprovalError, approveRelease, completeRelease, getReleaseApproval, removeReleaseApproval } from "./releaseApproval.ts";
 
 const EMPTY_PAGE = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
 
@@ -111,6 +113,7 @@ async function projects(searchParams: URLSearchParams) {
 }
 
 // SPA-771: approving a release (POST) or removing the approval (DELETE).
+// SPA-776: ?complete=1 marks the approved release as deployed.
 async function approval(req: Request, searchParams: URLSearchParams) {
   const rawSlug = searchParams.get("slug");
   const slug = rawSlug ? decodeURIComponent(rawSlug) : null;
@@ -122,6 +125,9 @@ async function approval(req: Request, searchParams: URLSearchParams) {
     return json({ error: "Customer not found" }, 404);
   }
   const body = await req.json().catch(() => ({}));
+  if (searchParams.has("complete")) {
+    return req.method === "POST" ? json(await completeRelease(customer, slug, body)) : json({ error: "Method not allowed" }, 405);
+  }
   if (req.method === "POST") {
     return json(await approveRelease(customer, slug, body));
   }
@@ -138,7 +144,7 @@ Deno.serve(async (req) => {
 
   try {
     const { searchParams } = new URL(req.url);
-    if (searchParams.has("approval")) {
+    if (searchParams.has("approval") || searchParams.has("complete")) {
       return await approval(req, searchParams);
     }
     if (searchParams.has("projectCycles")) {
