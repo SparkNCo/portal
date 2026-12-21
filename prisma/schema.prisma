@@ -254,6 +254,11 @@ model leads {
   email_sent_at    String?
   discovery_state  String?
   build_scale      String?
+  booking_uid          String?
+  time_zone            String?
+  reminder_24h_sent_at DateTime? @db.Timestamptz(6)
+  reminder_3h_sent_at  DateTime? @db.Timestamptz(6)
+  reminder_10m_sent_at DateTime? @db.Timestamptz(6)
 
   proposals proposals[]
 }
