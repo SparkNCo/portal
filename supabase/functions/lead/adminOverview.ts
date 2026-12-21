@@ -9,6 +9,8 @@
 // - proposals: marketing.proposals
 // - accounts: the portal clients a proposal turned into
 //   (portal.customers.proposal_id)
+// - emails: the nurture cadence emails sent to them (marketing.lead_emails,
+//   SPA-783), with each lead's cadence state on its row
 // The funnel and each lead's timeline are built from these on the page
 // (lib/admin-leads.ts, unit-tested).
 import { supabase } from "../client.ts";
@@ -71,7 +73,7 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
     .schema("marketing")
     .from("leads")
     .select(
-      "lead_id, created_at, first_name, last_name, email, company, industry, budget_min, budget_max, role, stage, build_scale, booking_status, formatted_date, selected_date, selected_time",
+      "lead_id, created_at, first_name, last_name, email, company, industry, budget_min, budget_max, role, stage, build_scale, booking_status, formatted_date, selected_date, selected_time, cadence_eligible, cadence_stopped_at, cadence_stopped_by",
     )
     .gte("created_at", `${from}T00:00:00Z`)
     .lt("created_at", `${nextDay(to)}T00:00:00Z`)
@@ -80,9 +82,10 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
   if (error) throw new Error(`marketing.leads: ${error.message}`);
 
   const leadIds = (leads ?? []).map((l) => l.lead_id);
-  const [reviews, proposals] = await Promise.all([
+  const [reviews, proposals, emails] = await Promise.all([
     rowsIn("marketing", "technical_reviews", "lead_id, created_at, completed_at, overall_score", "lead_id", leadIds),
     rowsIn("marketing", "proposals", "proposal_id, lead_id, created_at, stage, signed_at", "lead_id", leadIds),
+    rowsIn("marketing", "lead_emails", "lead_id, step, track, subject, sent_at", "lead_id", leadIds),
   ]);
   const accounts = await rowsIn(
     "portal",
@@ -92,5 +95,5 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
     proposals.map((p) => p.proposal_id),
   );
 
-  return json({ leads: leads ?? [], reviews, proposals, accounts, truncated: (leads ?? []).length >= MAX_LEADS });
+  return json({ leads: leads ?? [], reviews, proposals, accounts, emails, truncated: (leads ?? []).length >= MAX_LEADS });
 }

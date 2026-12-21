@@ -9,14 +9,25 @@
 // Where a lead came from (UTM tags, Meta ads) isn't recorded yet; "Via" says
 // only whether it took the assessment.
 import { Fragment, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, UserPlus, Users, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, Mail, UserPlus, Users, X } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LoadingDataPanel } from "@/components/loader";
 import { CARD, CARD_TITLE, DARK_BUTTON, ROW_HOVER, Empty, Kpi, InvalidRangeMessage, ShareRow } from "@/components/admin/dashboard-parts";
-import { STEPS, buildLeads, fetchAdminLeads, funnel, type Lead, type StepId } from "@/lib/admin-leads";
+import {
+  CADENCE_STEPS,
+  STEPS,
+  buildLeads,
+  fetchAdminLeads,
+  funnel,
+  setLeadCadence,
+  type CadenceStatus,
+  type Lead,
+  type StepId,
+} from "@/lib/admin-leads";
 import { supabase } from "@/lib/supabase-client";
 import { cn } from "@/lib/utils";
 
@@ -168,6 +179,7 @@ function LeadsCard({
                     <TableHead>Via</TableHead>
                     <TableHead>Budget</TableHead>
                     <TableHead>Furthest step</TableHead>
+                    <TableHead>Emails</TableHead>
                     <TableHead>Created</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -205,13 +217,17 @@ function LeadsCard({
                             {STEP_LABEL.get(l.furthest)}
                             {l.account && <span className="text-muted-foreground"> · {l.account}</span>}
                           </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{cadenceSummary(l)}</TableCell>
                           <TableCell className="whitespace-nowrap text-muted-foreground">{day(l.createdAt)}</TableCell>
                         </TableRow>
                         {isOpen && (
                           <TableRow className="hover:bg-transparent">
                             <TableCell />
-                            <TableCell colSpan={6}>
-                              <Timeline lead={l} />
+                            <TableCell colSpan={7}>
+                              <div className="grid gap-6 md:grid-cols-2">
+                                <Timeline lead={l} />
+                                <CadencePanel lead={l} />
+                              </div>
                             </TableCell>
                           </TableRow>
                         )}
@@ -256,5 +272,87 @@ function Timeline({ lead }: Readonly<{ lead: Lead }>) {
         </li>
       ))}
     </ol>
+  );
+}
+
+// SPA-783: the nurture email cadence, in the leads table ("2 of 5", "Stopped").
+const CADENCE_LABEL: Record<CadenceStatus, string> = {
+  active: "Sending",
+  stopped: "Stopped",
+  booked: "Booked a call",
+  off: "Not in the cadence",
+  done: "All sent",
+};
+
+function cadenceSummary(l: Lead): string {
+  const { status, sent } = l.cadence;
+  if (status === "off") return "—";
+  if (status === "active") return `${sent.length} of ${CADENCE_STEPS.length}`;
+  return `${CADENCE_LABEL[status]}${sent.length ? ` · ${sent.length} sent` : ""}`;
+}
+
+// The cadence's five emails, which went out and when, and the button to stop
+// it (or start it again). Stopping applies to every lead with the same email.
+function CadencePanel({ lead }: Readonly<{ lead: Lead }>) {
+  const queryClient = useQueryClient();
+  const { status, sent, stoppedAt, stoppedBy } = lead.cadence;
+  const mutation = useMutation({
+    mutationFn: async (stop: boolean) => {
+      const { data: auth } = await supabase.auth.getSession();
+      await setLeadCadence(lead.id, stop, auth.session?.access_token ?? "");
+    },
+    onSuccess: (_data, stop) => {
+      toast.success(stop ? "Email cadence stopped" : "Email cadence resumed");
+      void queryClient.invalidateQueries({ queryKey: ["admin-leads"] });
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
+  const sentByStep = new Map(sent.map((e) => [e.step, e]));
+  let stoppedNote: string | null = null;
+  if (status === "stopped") {
+    const by = stoppedBy === "unsubscribed" ? "Unsubscribed" : `Stopped by ${stoppedBy ?? "an admin"}`;
+    stoppedNote = `${by} · ${when(stoppedAt)}`;
+  }
+
+  return (
+    <section aria-label="Email cadence" className="smalltext space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
+        <span className="font-medium text-foreground">Email cadence</span>
+        <span className="text-muted-foreground">· {CADENCE_LABEL[status]}</span>
+        {(status === "active" || status === "stopped") && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn("smalltext ml-auto h-7", DARK_BUTTON)}
+            disabled={mutation.isPending}
+            onClick={(e) => {
+              e.stopPropagation();
+              mutation.mutate(status === "active");
+            }}
+          >
+            {status === "active" ? "Stop emails" : "Resume emails"}
+          </Button>
+        )}
+      </div>
+      {stoppedNote && <p className="text-xs text-muted-foreground">{stoppedNote}</p>}
+      {status === "off" ? (
+        <p className="text-xs text-muted-foreground">This lead came in before the cadence started.</p>
+      ) : (
+        <ul className="space-y-1">
+          {CADENCE_STEPS.map((step) => {
+            const e = sentByStep.get(step.id);
+            return (
+              <li key={step.id} className="flex items-baseline gap-2">
+                <span className="w-12 shrink-0 text-muted-foreground">Day {step.day}</span>
+                <span className={e ? "text-foreground" : "text-muted-foreground"}>{step.label}</span>
+                <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{e ? when(e.sentAt) : "Not sent"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
