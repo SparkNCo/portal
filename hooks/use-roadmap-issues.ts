@@ -20,6 +20,8 @@ function toIssue(issue: any): Issue {
     createdAt: issue.createdAt,
     dueDate: issue.dueDate ?? null,
     completedAt: issue.completedAt ?? null,
+    // The detail modal's cycle picker shows it (null: in no cycle).
+    cycle: issue.cycle ?? null,
     ...(issue.project && { project: issue.project }),
   };
 }
