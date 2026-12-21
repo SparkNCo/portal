@@ -144,6 +144,12 @@ query CycleIssues($cycleId: String!, $after: String, $filter: IssueFilter) {
         state {
           name
         }
+        cycle {
+          id
+          number
+          name
+          isActive
+        }
         assignee {
           displayName
           email
@@ -238,6 +244,12 @@ query MilestonesIssues($filter: IssueFilter, $after: String) {
       state {
         name
       }
+      cycle {
+        id
+        number
+        name
+        isActive
+      }
       assignee {
         displayName
         email
@@ -283,6 +295,12 @@ query ProjectIssues($projectId: String!, $after: String) {
         state {
           name
         }
+        cycle {
+          id
+          number
+          name
+          isActive
+        }
         assignee {
           displayName
           email
@@ -325,6 +343,12 @@ query MilestoneIssues($milestoneId: String!, $after: String) {
         createdAt
         state {
           name
+        }
+        cycle {
+          id
+          number
+          name
+          isActive
         }
         assignee {
           displayName
