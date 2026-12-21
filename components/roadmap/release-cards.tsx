@@ -1,9 +1,12 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, Rocket } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, PackageCheck, Rocket } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useReleases, type ReleaseApproval } from "@/hooks/use-releases";
+import { Button } from "@/components/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useCompleteReleaseMutation, useReleases, type ReleaseApproval } from "@/hooks/use-releases";
 import { useUser } from "context/UserContext";
 import type { Release, ReleaseStatus, UnnumberedMilestone } from "@/lib/releases";
 import { cn, formatDay } from "@/lib/utils";
@@ -210,9 +213,66 @@ function UnnumberedWarning({ milestones }: Readonly<{ milestones: UnnumberedMile
   );
 }
 
+// SPA-776: for developers and admins, once they've deployed the approved
+// release: its Approved tickets go to Done, so the card shows Released.
+// Asks first: it changes the tickets in the ticket system.
+function MarkReleasedButton({ slug, release, email }: Readonly<{ slug: string; release: Release; email: string }>) {
+  const [open, setOpen] = useState(false);
+  const mutation = useCompleteReleaseMutation(slug);
+  const confirm = () => {
+    mutation.mutate(
+      { email, release: release.number },
+      {
+        onSuccess: ({ moved, failed }) => {
+          setOpen(false);
+          if (failed.length > 0) {
+            toast.error(`${failed.length} ${failed.length === 1 ? "ticket" : "tickets"} of release ${release.number} couldn't be moved to Done. Try again.`);
+          } else {
+            toast.success(`Release ${release.number} released: ${moved} ${moved === 1 ? "ticket" : "tickets"} moved to Done`);
+          }
+        },
+        onError: (err) => toast.error(err.message),
+      },
+    );
+  };
+  return (
+    <>
+      <Button size="sm" className="smalltext ml-auto shrink-0 font-semibold" onClick={() => setOpen(true)}>
+        <PackageCheck className="h-4 w-4" aria-hidden="true" />
+        Mark as Released
+      </Button>
+      {open && (
+        <Dialog open onOpenChange={(next) => !next && !mutation.isPending && setOpen(false)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Mark release {release.number} as released?</DialogTitle>
+              <DialogDescription className="smalltext">
+                Every Approved ticket in this release moves to Done in the ticket system, and the release shows as Released.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" className="smalltext" onClick={() => setOpen(false)} disabled={mutation.isPending}>
+                Cancel
+              </Button>
+              <Button size="sm" className="smalltext font-semibold" onClick={confirm} disabled={mutation.isPending}>
+                <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                {mutation.isPending ? "Moving tickets…" : "Mark as Released"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 // SPA-771: the client approved a release; the developers deploy it on the
-// date they picked.
-function ApprovalNotice({ release, approval }: Readonly<{ release: Release; approval: ReleaseApproval }>) {
+// date they picked. SPA-776: then mark it released from here.
+function ApprovalNotice({
+  release,
+  approval,
+  action,
+}: Readonly<{ release: Release; approval: ReleaseApproval; action?: React.ReactNode }>) {
   const by = approval.approvedBy ? ` by ${approval.approvedBy}` : "";
   // A timestamp: the day in the viewer's time zone.
   const approvedDay = approval.approvedAt
@@ -220,7 +280,7 @@ function ApprovalNotice({ release, approval }: Readonly<{ release: Release; appr
     : null;
   const on = approvedDay ? ` on ${approvedDay}` : "";
   return (
-    <div className="mb-3 flex items-start gap-2 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-2 smalltext text-foreground">
+    <div className="mb-3 flex flex-wrap items-start gap-2 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-2 smalltext text-foreground">
       <CheckCircle2 className="mt-[5px] h-4 w-4 shrink-0 text-green-500" aria-hidden="true" />
       <p className="min-w-0">
         <span className="font-semibold">Release {release.number} approved</span>
@@ -232,6 +292,7 @@ function ApprovalNotice({ release, approval }: Readonly<{ release: Release; appr
           </>
         )}
       </p>
+      {action}
     </div>
   );
 }
@@ -267,6 +328,8 @@ export function ReleaseCards({
   const canRename =
     profile?.role === "admin" || (profile?.role === "developer" && profile.developerType !== "internal");
   const toNumber = canRename ? unnumbered : [];
+  // SPA-776: who deploys: admins and developers.
+  const canMarkReleased = profile?.role === "admin" || profile?.role === "developer";
   // The milestone picked from a card's list. Only counts while that card is
   // still the one picked: the page can clear it (closing the tickets).
   const [pickedMilestone, setPickedMilestone] = useState<{ number: string; id: string } | null>(null);
@@ -324,7 +387,17 @@ export function ReleaseCards({
           </p>
         )}
         {!query.isLoading && !query.isError && toNumber.length > 0 && <UnnumberedWarning milestones={toNumber} />}
-        {approvedRelease && approval && <ApprovalNotice release={approvedRelease} approval={approval} />}
+        {approvedRelease && approval && (
+          <ApprovalNotice
+            release={approvedRelease}
+            approval={approval}
+            action={
+              canMarkReleased && profile?.email ? (
+                <MarkReleasedButton slug={slug} release={approvedRelease} email={profile.email} />
+              ) : undefined
+            }
+          />
+        )}
         {!query.isLoading && !query.isError && releases.length === 0 && (
           <p className="smalltext text-muted-foreground">No releases yet.</p>
         )}
