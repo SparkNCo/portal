@@ -20,6 +20,8 @@ export const CreateSubmissionSchema = z.object({
   selectedTime: SelectedTimeSchema,
   monthlybudget: RangeSchema.optional(),
   estimateTimeline: RangeSchema.optional(),
+  // SPA-411: the lead's IANA time zone, from their browser ("America/Lima").
+  timeZone: z.string().max(64).optional(),
 });
 
 export const CreateProposalInputSchema = z.object({
