@@ -11,6 +11,9 @@
 //             the date of the call.
 //   proposal  marketing.proposals (lead_id): created, signed_at
 //   account   portal.customers.proposal_id
+//   emails    marketing.lead_emails: the nurture cadence emails sent
+//             (SPA-783, lead-cadence function), with the cadence's state
+//             on the lead (cadence_eligible, cadence_stopped_at/_by)
 // Where a lead came from (UTM, Meta ads) isn't recorded yet: the marketing
 // site doesn't capture it (phase 2).
 
@@ -31,17 +34,45 @@ export type LeadRow = {
   formatted_date: string | null;
   selected_date: string | null;
   selected_time: string | null;
+  // SPA-783. Missing from a `lead` function deployed before it.
+  cadence_eligible?: boolean;
+  cadence_stopped_at?: string | null;
+  cadence_stopped_by?: string | null;
 };
 export type ReviewRow = { lead_id: string; created_at: string; completed_at: string | null; overall_score: number | null };
 export type ProposalRow = { proposal_id: string | null; lead_id: string | null; created_at: string; stage: string | null; signed_at: string | null };
 export type AccountRow = { customer_id: string; clientName: string | null; created_at: string; proposal_id: string | null };
+export type EmailRow = { lead_id: string; step: string; track: string; subject: string; sent_at: string };
 
 export type LeadsOverview = {
   leads: LeadRow[];
   reviews: ReviewRow[];
   proposals: ProposalRow[];
   accounts: AccountRow[];
+  emails?: EmailRow[];
   truncated: boolean;
+};
+
+// SPA-783: the cadence's emails, by days after the lead was created (as in
+// supabase/functions/lead-cadence/templates.ts).
+export const CADENCE_STEPS: { id: string; day: number; label: string }[] = [
+  { id: "day1", day: 1, label: "Related resource" },
+  { id: "day4", day: 4, label: "Core problem" },
+  { id: "day8", day: 8, label: "Benchmark data" },
+  { id: "day14", day: 14, label: "Customer story" },
+  { id: "day21", day: 21, label: "Evaluation bridge" },
+];
+
+// off: created before the cadence existed · booked: booked a call, so it
+// doesn't get them · stopped: by an admin or unsubscribed · done: all sent.
+export type CadenceStatus = "active" | "stopped" | "booked" | "off" | "done";
+
+export type LeadCadence = {
+  status: CadenceStatus;
+  stoppedAt: string | null;
+  // An admin's email, or "unsubscribed".
+  stoppedBy: string | null;
+  sent: { step: string; day: number; label: string; subject: string; sentAt: string }[];
 };
 
 export type StepId = "lead" | "assessed" | "call" | "proposal" | "signed" | "account";
@@ -74,6 +105,7 @@ export type Lead = {
   events: LeadEvent[];
   // Its portal client, when it became one.
   account: string | null;
+  cadence: LeadCadence;
 };
 
 // Oldest first; undated ones last.
@@ -122,6 +154,7 @@ export function buildLeads(o: LeadsOverview): Lead[] {
   const reviewsBy = groupBy(o.reviews, (r) => r.lead_id);
   const proposalsBy = groupBy(o.proposals, (p) => p.lead_id);
   const accountBy = new Map(o.accounts.filter((a) => a.proposal_id).map((a) => [a.proposal_id!, a]));
+  const emailsBy = groupBy(o.emails ?? [], (e) => e.lead_id);
 
   return o.leads.map((l) => {
     const reviews = reviewsBy.get(l.lead_id) ?? [];
@@ -161,6 +194,10 @@ export function buildLeads(o: LeadsOverview): Lead[] {
     if (proposal) events.push({ step: "proposal", label: "Proposal created", at: proposal.created_at, detail: proposal.stage ?? undefined });
     if (signed) events.push({ step: "signed", label: "Proposal signed", at: signed });
     if (account) events.push({ step: "account", label: "Portal account created", at: account.created_at, detail: account.clientName ?? undefined });
+    const cadence = leadCadence(l, booked, emailsBy.get(l.lead_id) ?? []);
+    for (const e of cadence.sent) {
+      events.push({ step: "lead", label: `Email sent: day ${e.day}, ${e.label.toLowerCase()}`, at: e.sentAt, detail: e.subject });
+    }
     events.sort(byDate);
 
     return {
@@ -175,8 +212,22 @@ export function buildLeads(o: LeadsOverview): Lead[] {
       furthest: [...STEPS].reverse().find((s) => steps[s.id])!.id,
       events,
       account: account?.clientName ?? null,
+      cadence,
     };
   });
+}
+
+export function leadCadence(l: LeadRow, booked: boolean, emails: EmailRow[]): LeadCadence {
+  const sent = CADENCE_STEPS.flatMap((s) => {
+    const e = emails.find((row) => row.step === s.id);
+    return e ? [{ step: s.id, day: s.day, label: s.label, subject: e.subject, sentAt: e.sent_at }] : [];
+  });
+  let status: CadenceStatus = "active";
+  if (l.cadence_eligible === false && sent.length === 0) status = "off";
+  else if (l.cadence_stopped_at) status = "stopped";
+  else if (booked) status = "booked";
+  else if (sent.length === CADENCE_STEPS.length) status = "done";
+  return { status, stoppedAt: l.cadence_stopped_at ?? null, stoppedBy: l.cadence_stopped_by ?? null, sent };
 }
 
 // How many leads reached each step, and what share of all the leads that is.
@@ -205,4 +256,19 @@ export async function fetchAdminLeads(from: string, to: string, accessToken: str
     throw new Error("The leads overview isn't available: deploy the latest `lead` function.");
   }
   return body as LeadsOverview;
+}
+
+// SPA-783: stop (or resume) a lead's email cadence, for every lead with its email.
+export async function setLeadCadence(leadId: string, stop: boolean, accessToken: string): Promise<void> {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/lead/admin-cadence`, {
+    method: "POST",
+    headers: {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_KEY!,
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ lead_id: leadId, stop }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body?.error ?? "Couldn't change the email cadence");
 }
