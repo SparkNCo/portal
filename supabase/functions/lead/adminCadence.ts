@@ -29,6 +29,16 @@ export async function adminCadenceRoute(req: Request): Promise<Response> {
     if (error) throw new Error(error.message);
     if (!lead) return json({ error: "Lead not found" }, 404);
 
+    // Someone who unsubscribed can't be put back in: marketing email law
+    // (CAN-SPAM, CASL) requires honoring the opt-out.
+    if (!stop) {
+      let unsubscribed = db.from("leads").select("lead_id").eq("cadence_stopped_by", "unsubscribed").limit(1);
+      unsubscribed = lead.email ? unsubscribed.ilike("email", escapeIlike(lead.email)) : unsubscribed.eq("lead_id", lead.lead_id);
+      const { data: optedOut, error: optOutError } = await unsubscribed;
+      if (optOutError) throw new Error(optOutError.message);
+      if (optedOut?.length) return json({ error: "This lead unsubscribed, so the emails can't be resumed." }, 409);
+    }
+
     const changes = stop
       ? { cadence_stopped_at: new Date().toISOString(), cadence_stopped_by: caller.email ?? "admin" }
       : { cadence_stopped_at: null, cadence_stopped_by: null };
