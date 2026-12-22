@@ -320,7 +320,8 @@ function CadencePanel({ lead }: Readonly<{ lead: Lead }>) {
         <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
         <span className="font-medium text-foreground">Email cadence</span>
         <span className="text-muted-foreground">· {CADENCE_LABEL[status]}</span>
-        {(status === "active" || status === "stopped") && (
+        {/* Unsubscribed by the lead: never resumed (CAN-SPAM, CASL). */}
+        {(status === "active" || (status === "stopped" && stoppedBy !== "unsubscribed")) && (
           <Button
             type="button"
             variant="ghost"
