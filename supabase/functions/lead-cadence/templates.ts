@@ -15,7 +15,9 @@ export type Track = "assessment" | "landing";
 export type StepId = "day1" | "day4" | "day8" | "day14" | "day21";
 export type Stage = "idea" | "building" | "mvp" | "scaling";
 
-// The steps, by days after the lead was created.
+// The steps. `day` is the day of the cadence it would fall on: each waits
+// the difference from the previous step after that email was actually sent
+// (the first: `day` days after the lead was created).
 export const STEPS: { id: StepId; day: number; label: string }[] = [
   { id: "day1", day: 1, label: "Related resource" },
   { id: "day4", day: 4, label: "Core problem" },
@@ -33,8 +35,8 @@ export type CadenceFields = {
   unsubscribeUrl: string;
 };
 
-const SITE = "https://buildwithspark.co";
-const BOOKING_URL = "https://cal.com/kabir-malkani-glnivq/discovery";
+export const SITE = "https://buildwithspark.co";
+export const BOOKING_URL = "https://cal.com/kabir-malkani-glnivq/discovery";
 const LOGO_URL = "https://ozybsusoollnomaaxkcy.supabase.co/storage/v1/object/public/assets/emailLogo.png";
 
 // "where you are": a phrase per stage, for "teams …".
@@ -46,7 +48,7 @@ const STAGE_PHRASE: Record<Stage, string> = {
 };
 
 // The core problem we see most at each stage (day 4).
-const STAGE_PROBLEM: Record<Stage, string> = {
+export const STAGE_PROBLEM: Record<Stage, string> = {
   idea:
     "The most common trap at the idea stage is building too much before anyone uses it. The first version should answer one question about your users, not ten.",
   building:
@@ -58,7 +60,7 @@ const STAGE_PROBLEM: Record<Stage, string> = {
 };
 
 // A client story per stage (day 14), from buildwithspark.co/case-studies.
-const STORIES: Record<Stage, { client: string; story: string }> = {
+export const STORIES: Record<Stage, { client: string; story: string }> = {
   idea: {
     client: "NextMarket",
     story:
@@ -80,22 +82,22 @@ const STORIES: Record<Stage, { client: string; story: string }> = {
       "BeAssured needed a platform their team could keep improving week after week. We work across their whole development cycle, from the UI and the AI features to CI/CD on GCP and Firebase, so they ship reliably and get feedback faster.",
   },
 };
-const DEFAULT_STAGE: Stage = "mvp";
+export const DEFAULT_STAGE: Stage = "mvp";
 
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 const TEXT = "font-size:14px;line-height:24px;color:#000;padding-bottom:12px;";
-const p = (html: string) => `<tr><td style="${TEXT}">${html}</td></tr>`;
-const a = (url: string, label: string) =>
+export const p = (html: string) => `<tr><td style="${TEXT}">${html}</td></tr>`;
+export const a = (url: string, label: string) =>
   `<a href="${escapeHtml(url)}" style="color:#000;text-decoration:underline;">${escapeHtml(label)}</a>`;
-const button = (url: string, label: string) => `<tr>
+export const button = (url: string, label: string) => `<tr>
   <td align="center" style="padding:24px 0;">
     <a href="${escapeHtml(url)}" style="background-color:#000;color:#fff;padding:10px 16px;border-radius:4px;text-decoration:none;font-size:14px;display:inline-block;">${escapeHtml(label)}</a>
   </td>
 </tr>`;
 
-function layout(subject: string, preview: string, rows: string[], unsubscribeUrl: string): string {
+export function layout(subject: string, preview: string, rows: string[], unsubscribeUrl: string): string {
   return `<!DOCTYPE html>
 <html>
   <head>
@@ -133,7 +135,7 @@ function layout(subject: string, preview: string, rows: string[], unsubscribeUrl
 </html>`;
 }
 
-const sign = (closing = "Kabir") => p(closing === "Kabir" ? "<strong>Kabir</strong>" : `${closing}<br /><strong>Kabir</strong>`);
+export const sign = (closing = "Kabir") => p(closing === "Kabir" ? "<strong>Kabir</strong>" : `${closing}<br /><strong>Kabir</strong>`);
 
 // "As a CTO, " or "".
 const asRole = (role: string | null) => (role?.trim() ? `As a ${escapeHtml(role.trim())}, ` : "");

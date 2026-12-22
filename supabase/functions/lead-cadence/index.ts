@@ -5,11 +5,14 @@
 //                                    20261222120000_lead_email_cadence.sql)
 //   POST /lead-cadence/unsubscribe   { token }: the lead stops it, from the
 //                                    marketing site's /unsubscribe page
+//   POST /lead-cadence/preview       { lead_email, to }: the new templates
+//                                    with AI parts, sent to `to` (preview.ts)
 //
-// Each run, every lead that's still in the cadence gets the step that's due
-// by days since it was created (templates.ts STEPS), at most one email per
-// run. A step whose day passed more than CATCH_UP_DAYS ago is skipped, so a
-// missed run doesn't send a stale email later.
+// Each run, every lead that's still in the cadence gets its next step once
+// enough days have passed since the previous email (templates.ts STEPS;
+// the first counts from when the lead was created), at most one email per
+// run. The first email goes out only up to CATCH_UP_DAYS late, so an old
+// lead doesn't start the cadence weeks later.
 //
 // Out of the cadence: leads created before it existed (cadence_eligible),
 // stopped ones (by an admin on Insights → Leads, or unsubscribed), and any
@@ -27,12 +30,15 @@ import { supabase } from "../client.ts";
 import { corsHeaders } from "../utils/headers.ts";
 import { sendEmail } from "../lib/mailer.ts";
 import { aiEnabled, requestJson } from "../lib/aiClient.ts";
+import { preview } from "./preview.ts";
 import { STEPS, cadenceEmail, hasTodo, isStage, type StepId, type Track } from "./templates.ts";
 
 const SITE = "https://buildwithspark.co";
 const DAY = 86_400_000;
 const CATCH_UP_DAYS = 2;
-const LAST_DAY = STEPS[STEPS.length - 1].day;
+// Leads older than this aren't looked at: the whole cadence is 21 days plus
+// whatever the steps wait.
+const MAX_AGE_DAYS = 90;
 const CHUNK = 200;
 // Until Kabir approves the copy: see the comment at the top.
 const TEST_MODE = true;
@@ -56,13 +62,21 @@ async function rowsIn(table: string, columns: string, column: string, values: st
   return rows;
 }
 
-// The step due today: the latest one whose day has come, not sent yet, and
-// at most CATCH_UP_DAYS late.
-export function dueStep(daysSinceCreated: number, sent: Set<string>): (typeof STEPS)[number] | null {
-  const reached = STEPS.filter((s) => s.day <= daysSinceCreated);
-  const latest = reached[reached.length - 1];
-  if (!latest || sent.has(latest.id) || daysSinceCreated - latest.day > CATCH_UP_DAYS) return null;
-  return latest;
+// The step due now: the first one not sent yet, once its gap since the
+// previous email (since the lead was created, for the first) has passed.
+// `sent`: step → when it was sent (ms).
+export function dueStep(createdAt: number, sent: Map<string, number>, now: number): (typeof STEPS)[number] | null {
+  const i = STEPS.findIndex((s) => !sent.has(s.id));
+  if (i === -1) return null;
+  const step = STEPS[i];
+  const previous = i === 0 ? null : STEPS[i - 1];
+  const from = previous ? sent.get(previous.id) : createdAt;
+  if (from == null) return null;
+  const gap = step.day - (previous?.day ?? 0);
+  const days = Math.floor((now - from) / DAY);
+  if (days < gap) return null;
+  if (!previous && days - gap > CATCH_UP_DAYS) return null;
+  return step;
 }
 
 // 1–2 sentences on what their assessment found, written once and kept on the
@@ -115,7 +129,7 @@ async function testRecipients(): Promise<Set<string>> {
 
 async function run(): Promise<Response> {
   const now = Date.now();
-  const since = new Date(now - (LAST_DAY + CATCH_UP_DAYS + 1) * DAY).toISOString();
+  const since = new Date(now - MAX_AGE_DAYS * DAY).toISOString();
 
   // Candidates: in the cadence, with an email, recent enough for a step.
   const { data: candidates, error } = await db()
@@ -147,7 +161,7 @@ async function run(): Promise<Response> {
 
   const leadIds = leads.map((l) => l.lead_id);
   const [sentRows, reviews] = await Promise.all([
-    rowsIn("lead_emails", "lead_id, step", "lead_id", leadIds),
+    rowsIn("lead_emails", "lead_id, step, sent_at", "lead_id", leadIds),
     rowsIn(
       "technical_reviews",
       "id, lead_id, created_at, role, stage, overall_score, area_scores, critical_flags, blind_spots, idea_gaps, cadence_summary",
@@ -155,10 +169,10 @@ async function run(): Promise<Response> {
       leadIds,
     ),
   ]);
-  const sentByLead = new Map<string, Set<string>>();
+  const sentByLead = new Map<string, Map<string, number>>();
   for (const row of sentRows) {
-    if (!sentByLead.has(row.lead_id)) sentByLead.set(row.lead_id, new Set());
-    sentByLead.get(row.lead_id)!.add(row.step);
+    if (!sentByLead.has(row.lead_id)) sentByLead.set(row.lead_id, new Map());
+    sentByLead.get(row.lead_id)!.set(row.step, Date.parse(row.sent_at));
   }
   // Their latest review.
   const reviewByLead = new Map<string, any>();
@@ -169,8 +183,7 @@ async function run(): Promise<Response> {
   const failed: { lead_id: string; step: StepId; error: string }[] = [];
 
   for (const lead of leads) {
-    const days = Math.floor((now - Date.parse(lead.created_at)) / DAY);
-    const step = dueStep(days, sentByLead.get(lead.lead_id) ?? new Set());
+    const step = dueStep(Date.parse(lead.created_at), sentByLead.get(lead.lead_id) ?? new Map(), now);
     if (!step) continue;
 
     const review = reviewByLead.get(lead.lead_id) ?? null;
@@ -241,6 +254,7 @@ Deno.serve(async (req) => {
   try {
     const path = new URL(req.url).pathname;
     if (path.endsWith("/unsubscribe")) return await unsubscribe(req);
+    if (path.endsWith("/preview")) return await preview(req, json);
     return await run();
   } catch (err) {
     console.error("[lead-cadence]", err);

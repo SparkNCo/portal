@@ -1,14 +1,14 @@
 # Lead email cadence (SPA-783)
 
-Nurture emails for leads who came in through the marketing site and haven't booked a call. Five emails, by days after the lead was created:
+Nurture emails for leads who came in through the marketing site (the `/assessment` or the landing page form) and haven't booked a call. Five emails; each waits a number of days after the previous one was sent (the first, after the lead was created):
 
-| Step | Day | Topic |
-|---|---|---|
-| `day1` | 1 | Related resource |
-| `day4` | 4 | Core problem at their stage |
-| `day8` | 8 | Benchmark data |
-| `day14` | 14 | Customer story, no pitch |
-| `day21` | 21 | Evaluation bridge: invitation to a call |
+| Step | Waits | Day, if nothing is late | Topic |
+|---|---|---|---|
+| `day1` | 1 day after the lead | 1 | Related resource |
+| `day4` | 3 days after `day1` | 4 | Core problem at their stage |
+| `day8` | 4 days after `day4` | 8 | Benchmark data |
+| `day14` | 6 days after `day8` | 14 | Customer story, no pitch |
+| `day21` | 7 days after `day14` | 21 | Evaluation bridge: invitation to a call |
 
 Each email has two versions: one for leads who took the `/assessment` (with an AI summary of their review) and one for leads from the landing page form. The dynamic parts are the first name, role, stage and, for the assessment, the summary.
 
@@ -29,15 +29,15 @@ Each email has two versions: one for leads who took the `/assessment` (with an A
 
 pg_cron calls `lead-cadence` every day at 15:00 UTC (10:00 in Toronto). For each lead:
 
-1. **Who's in:** leads with an email, `cadence_eligible = true`, not stopped (`cadence_stopped_at` empty), created in the last 24 days.
+1. **Who's in:** leads with an email, `cadence_eligible = true`, not stopped (`cadence_stopped_at` empty), created in the last 90 days.
    - `cadence_eligible` is false for every lead that existed when the migration ran: only new leads get the cadence.
    - Anyone whose email booked a call (`booking_status = 'confirmed'` on any of their leads) is out.
    - Several leads with the same email (the assessment makes one per run): only the newest one gets emails.
-2. **Which email:** the latest step whose day has come, if it hasn't been sent. At most one per lead per run. A step more than 2 days late is skipped, so a missed run doesn't send a stale email.
+2. **Which email:** the first step not sent yet, once its wait since the previous email's `sent_at` has passed. At most one per lead per run. The first email goes out at most 2 days late; after that, a lead who never got it doesn't start the cadence.
 3. **Which version:** `assessment` if the lead has a technical review (or `discovery_state = 'technical_review'`), otherwise `landing`. The stage comes from the review, else from the lead.
 4. **AI summary** (assessment, from day 4): generated once with `lib/aiClient.ts` and kept in `technical_reviews.cadence_summary`. Without it, the email reads fine.
 5. **Send once:** a row in `marketing.lead_emails` (unique per lead and step) is written before sending. If sending fails, the row is deleted and the next run retries.
-6. **Draft copy is never sent:** an email whose text still has `[TODO` is skipped (reported in `skipped`). Today that's day 8, waiting for the benchmark figures.
+6. **Draft copy is never sent:** an email whose text still has `[TODO` is skipped (reported in `skipped`). Today that's day 8, waiting for the benchmark figures. The steps go in order, so the cadence stops there for now: day 14 and day 21 wait until day 8 is sent.
 
 The response lists what happened: `{ testMode, candidates, sent, skipped, failed }`.
 
@@ -58,11 +58,14 @@ While `TEST_MODE = true` in `lead-cadence/index.ts`, the cadence runs as it will
    update portal.users set sla_alerts = true where email = '<your email>';
    ```
 2. Fill the landing page form or the `/assessment` on the marketing site with that email, **without booking a call** (a booked call takes you out).
-3. To get a step without waiting days, move the test lead's creation date back, then run the function by hand:
+3. To get a step without waiting days, move the date it counts from back, then run the function by hand:
    ```sql
-   -- e.g. 4 days ago → the day 4 email
-   update marketing.leads set created_at = now() - interval '4 days'
+   -- the first email: the lead's creation date, 1 day back
+   update marketing.leads set created_at = now() - interval '1 day'
    where email = '<your email>' and cadence_eligible;
+   -- the next ones: when the previous email went out, e.g. day1 3 days back → the day 4 email
+   update marketing.lead_emails set sent_at = now() - interval '3 days'
+   where step = 'day1' and lead_id in (select lead_id from marketing.leads where email = '<your email>');
    ```
    ```
    curl -X POST https://ozybsusoollnomaaxkcy.supabase.co/functions/v1/lead-cadence -H "Authorization: Bearer <SERVICE_ROLE_KEY>"
