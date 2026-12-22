@@ -109,10 +109,10 @@ export const STAGE_QUESTION: Question = {
   type: "single",
   required: true,
   options: opts(
-    ["idea", "Just an idea — haven't started building"],
-    ["building", "Building — work has started, not yet in users' hands"],
-    ["mvp", "MVP — live with early users or customers"],
-    ["scaling", "Scaling — growing usage, team or customers"],
+    ["idea", "Concept: Brainstorming and product-market fit"],
+    ["building", "Prototype: Initial development and testing"],
+    ["mvp", "MVP: Iterating on feedback from early users"],
+    ["scaling", "Product: Growing userbase and requirements"],
   ),
 };
 
