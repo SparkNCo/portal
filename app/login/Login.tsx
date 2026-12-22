@@ -10,6 +10,7 @@ import { PROFILE_ERROR_MESSAGES, useUser } from "context/UserContext";
 import { useSelectedProject } from "@/lib/selected-project-context";
 import { takeLoginRedirect } from "@/lib/login-redirect";
 import { loginDestination } from "@/lib/login-destination";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export default function LoginForm({
   onLoginSuccess,
@@ -201,11 +202,7 @@ export default function LoginForm({
         className="flex flex-col items-center w-full max-w-[500px] min-h-[600px] h-auto p-6 md:p-8 bg-card border border-card-foreground/10 shadow-lg space-y-6 relative"
       >
         {/* Public image at the top */}
-        <img
-          src="/icon2.svg"
-          alt="spark/co"
-          className="w-36 h-36 object-contain mb-2"
-        />
+        <BrandLogo surface="card" className="w-36 h-36 object-contain mb-2" />
 
         {/* Title */}
         <h1 className="text-4xl text-background font-bold mb-4">

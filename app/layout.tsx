@@ -18,7 +18,7 @@ export const metadata = {
   title: "S&C Software Monitoring",
   description: "",
   icons: {
-    icon: "/icon.svg",
+    icon: "/buildwithsparkSvg1.svg",
   },
 };
 

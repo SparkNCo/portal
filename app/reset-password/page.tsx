@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase-client";
 import { SparkButton } from "@/components/ui/spark-button";
 import { Input } from "@/components/ui/input";
 import { Eye, EyeOff, LinkIcon } from "lucide-react";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -171,7 +172,7 @@ function ResetPasswordForm() {
   return (
     <div className="flex h-screen w-full items-center justify-center bg-background">
       <div className="w-full max-w-sm rounded-lg bg-background border border-border p-8 shadow-xl space-y-6">
-        <img src="/icon2.svg" alt="spark/co" className="w-20 h-20 object-contain mx-auto" />
+        <BrandLogo surface="background" className="w-20 h-20 object-contain mx-auto" />
         {content}
       </div>
     </div>
