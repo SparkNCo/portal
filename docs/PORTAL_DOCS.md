@@ -1384,8 +1384,9 @@ Why a forced tool call instead of `response_format`: aisuite's OpenAI adapter on
 
 | Caller | On error or no key |
 |---|---|
-| `debounce` → `analyze-idea` | Catches the error and returns all-false flags (`audience/problem/idea/stage: false`), with status **500**. A marketing-site form that only reads the flags sees "nothing filled in" (see 12.5) |
-| `debounce` → `analyze-current-state` | Same pattern: all-false flags (`user/capability/reason/limitations: false`), status 500 |
+| `debounce` → `analyze-build` | Catches the error and returns all-false flags (`audience/problem/solution: false`), with status **500**. A marketing-site form that only reads the flags sees "nothing filled in" (see 12.5) |
+| `debounce` → `analyze-streamline` | Same pattern: all-false flags (`process/impact/idea: false`), status 500 |
+| `debounce` → `analyze-scale` | Same pattern: all-false flags (`team/system/limitations: false`), status 500 |
 | `suggested-features` → `generate` | Returns a `500` with the error message |
 | `suggested-features` → `generate-all` (cron) | Each project's failure is logged and counted in `failed`. The run continues and creates no suggestions |
 | `query` | No key: `503` "AI isn't configured for the portal". A provider error: `500` with the provider's message, shown on the Query page |
@@ -1395,9 +1396,10 @@ Why a forced tool call instead of `response_format`: aisuite's OpenAI adapter on
 | File | What it uses AI for |
 |---|---|
 | `supabase/functions/lib/aiClient.ts` | The shared client: env config, `requestJson`, `aiEnabled` |
-| `supabase/functions/debounce/index.ts` | Router: `POST /debounce?type=idea` / `?type=current-state` |
-| `supabase/functions/debounce/analyze-idea.ts` | Classifies a prospective client's message for audience / problem / idea / stage (schema `idea_analysis`) |
-| `supabase/functions/debounce/analyze-current-state.ts` | Classifies a message for user / capability / reason / limitations (schema `current_state_analysis`) |
+| `supabase/functions/debounce/index.ts` | Router: `POST /debounce?type=build` / `?type=streamline` / `?type=scale` |
+| `supabase/functions/debounce/analyze-build.ts` | Classifies a new-product message for audience / problem / solution (schema `build_analysis`) |
+| `supabase/functions/debounce/analyze-streamline.ts` | Classifies a process-optimization message for process / impact / idea (schema `streamline_analysis`) |
+| `supabase/functions/debounce/analyze-scale.ts` | Classifies an existing-product message for team / system / limitations (schema `scale_analysis`) |
 | `supabase/functions/suggested-features/generateSuggestion.ts` | Prompt + one suggested feature per Linear project (schema `suggested_feature`: `title`, `description`, `milestoneId`) |
 | `supabase/functions/suggested-features/generateAllSuggestions.ts` | Weekly cron loop that calls `generateSuggestionForProject` for every customer's projects |
 | `supabase/functions/query/prompt.ts` | Turns a plain-text question into SQL from a client database's structure (schema `sql_query`: `answerable`, `sql`, `explanation`). See §13 |
@@ -1409,20 +1411,21 @@ Why a forced tool call instead of `response_format`: aisuite's OpenAI adapter on
 
 The `debounce` edge function is **not called by the portal**: its callers are the forms on the **marketing site**, a separate project. Before a prospective client can send their message, the form posts the text here and the AI checks it covers what the form asks for. Nothing in this repo references it, so it's easy to mistake for dead code: don't remove it or change its responses without checking the marketing site.
 
-| Marketing site caller | Request | Checks whether the message describes | Response |
+| Request | Who it's for | Checks whether the message describes | Response |
 |---|---|---|---|
-| `DiscoveryForm.tsx` (line 138), `product-idea-form.tsx` (line 67) | `POST /functions/v1/debounce?type=idea` | **audience** (who it's for), **problem** (what it solves), **idea** (what the product does), **stage** (how far along the business is) | `{ audience, problem, idea, stage }` |
-| `DiscoveryForm.tsx` (line 187) | `POST /functions/v1/debounce?type=current-state` | **user** (who will use the system), **capability** (systems and tools they already have), **reason** (why now), **limitations** (technical, budget, legal or operational constraints) | `{ user, capability, reason, limitations }` |
+| `POST /functions/v1/debounce?type=build` | Customers building a new product (hire us to develop it) | **audience** (who the product is for), **problem** (the problem they're fixing), **solution** (how they intend to fix it) | `{ audience, problem, solution }` |
+| `POST /functions/v1/debounce?type=streamline` | Businesses optimizing current processes (hire us as their tech team) | **process** (the process they're trying to automate), **impact** (the impact on their business), **idea** (their thoughts on how to optimize it) | `{ process, impact, idea }` |
+| `POST /functions/v1/debounce?type=scale` | Businesses with an existing product and team that need AI efficiency (FDEs or a platform license) | **team** (who is currently working on their product), **system** (the system they're working on), **limitations** (the obstacles they're facing) | `{ team, system, limitations }` |
 
-Request body for both: `{ "message": "<the text the user typed>" }`. Each flag is `true` when the message clearly covers it; the form decides from them whether to let the user send. A missing or non-string `message` gets a `400 { error: "Invalid message" }`; any other `type`, or a method other than `POST`, gets `404`.
+Request body for all three: `{ "message": "<the text the user typed>" }`. Each flag is `true` when the message clearly covers it; the form decides from them whether to let the user send. A missing or non-string `message` gets a `400 { error: "Invalid message" }`; any other `type` (including the old `idea` and `current-state` values), or a method other than `POST`, gets `404`.
 
-**Which AI it uses:** whatever the project's `AI_*` secrets point at (12.1), through `requestJson` in `lib/aiClient.ts`, the same as suggested features and Query. There's no separate model or key for it, so changing `AI_MODEL` or the provider changes how these forms judge messages too. After switching models, try both forms with a message that should pass and one that shouldn't: a small model (e.g. a 3B one) can answer `false` for messages that do cover a point, which blocks real prospective clients.
+**Which AI it uses:** whatever the project's `AI_*` secrets point at (12.1), through `requestJson` in `lib/aiClient.ts`, the same as suggested features and Query. There's no separate model or key for it, so changing `AI_MODEL` or the provider changes how these forms judge messages too. After switching models, try each form with a message that should pass and one that shouldn't: a small model (e.g. a 3B one) can answer `false` for messages that do cover a point, which blocks real prospective clients.
 
 **When the AI fails** (provider down, out of credits, no `AI_API_KEY`, invalid JSON), the function answers **500 with every flag `false`**, the same shape as "nothing covered". A form that only reads the flags then tells the user their message is incomplete when the problem is on our side. The status code is the only way to tell the two apart.
 
 **Auth:** it runs with JWT verification on (only `cometchat` is exempt), so the marketing site sends a Supabase key in `Authorization`. If the marketing site ever points at another Supabase (for example a self-hosted one), it needs that instance's URL and anon key.
 
-Files: `supabase/functions/debounce/index.ts` (router), `analyze-idea.ts`, `analyze-current-state.ts`.
+Files: `supabase/functions/debounce/index.ts` (router), `analyze-build.ts`, `analyze-streamline.ts`, `analyze-scale.ts`.
 
 The rest of the Suggested Features flow (cards, accept/decline, project/milestone overrides) doesn't call the AI and is documented in `docs/BUILD_AND_BUGS_FLOWS.md` → *Suggested Features*.
 

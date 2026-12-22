@@ -1,8 +1,9 @@
 // @ts-nocheck
 
 import { corsHeaders } from "../utils/headers.ts";
-import { analyzeCurrentState } from "./analyze-current-state.ts";
-import { analyzeIdea } from "./analyze-idea.ts";
+import { analyzeBuild } from "./analyze-build.ts";
+import { analyzeScale } from "./analyze-scale.ts";
+import { analyzeStreamline } from "./analyze-streamline.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -16,21 +17,23 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     console.log(url);
 
-    // 🔹 POST /storage
     const type = url.searchParams.get("type");
     console.log(type);
 
     if (req.method === "POST") {
-      if (type === "idea") {
-        return await analyzeIdea(req);
+      if (type === "build") {
+        return await analyzeBuild(req);
       }
 
-      if (type === "current-state") {
-        return await analyzeCurrentState(req);
+      if (type === "streamline") {
+        return await analyzeStreamline(req);
+      }
+
+      if (type === "scale") {
+        return await analyzeScale(req);
       }
     }
 
-    // ❌ Not found
     return new Response(JSON.stringify({ error: "Not found" }), {
       status: 404,
       headers: {
@@ -39,7 +42,7 @@ Deno.serve(async (req) => {
       },
     });
   } catch (error) {
-    console.error("[Storage API Error]", error);
+    console.error("[Debounce API Error]", error);
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500,
       headers: {

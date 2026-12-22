@@ -3,6 +3,7 @@
 import { supabase } from "../client.ts";
 import { corsHeaders } from "../utils/headers.ts";
 import { LeadInsertSchema } from "./zod.ts";
+import { sendConsultEmailIfNeeded } from "./sendConsultEmail.ts";
 
 export async function handleCreateLead(req: Request) {
   const body = await req.json();
@@ -32,7 +33,9 @@ export async function handleCreateLead(req: Request) {
 
   if (error) throw error;
 
-  return new Response(JSON.stringify(data), {
+  const lead = await sendConsultEmailIfNeeded(data);
+
+  return new Response(JSON.stringify(lead), {
     status: 201,
     headers: {
       ...corsHeaders,

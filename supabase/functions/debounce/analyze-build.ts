@@ -2,10 +2,10 @@
 import { corsHeaders } from "../utils/headers.ts";
 import { requestJson } from "../lib/aiClient.ts";
 
-export async function analyzeIdea(req: Request) {
+export async function analyzeBuild(req: Request) {
   try {
     const { message } = await req.json();
-    console.log("Received message analyzeIdea:", message);
+    console.log("Received message analyzeBuild:", message);
 
     if (!message || typeof message !== "string") {
       return new Response(JSON.stringify({ error: "Invalid message" }), {
@@ -18,18 +18,17 @@ export async function analyzeIdea(req: Request) {
     }
 
     const prompt = `
-You will receive a prospective client’s message describing their product idea and business.
+You will receive a prospective client's message. This form is for customers who are building a new product and want to hire us to develop it.
 
-Analyze the input text and determine whether it contains enough information for each of the following four categories:
+Analyze the input text and determine whether it contains enough information for each of the following three categories:
 
-1. "audience": the target audience for the product
-2. "problem": the problem the product solves
-3. "idea": a high-level description of what the product does
-4. "stage": the stage of the business' development
+1. "audience": who the product is for
+2. "problem": the problem they are trying to fix
+3. "solution": how they intend to fix it
 
 For each category, output true if the input clearly describes it, or false if it does not.
 
-Return only a JSON object with these four keys and boolean values. Do not include any extra text.
+Return only a JSON object with these three keys and boolean values. Do not include any extra text.
 
 Now analyze the following prospective client message:
 
@@ -39,19 +38,17 @@ ${message}
     const parsed = await requestJson<{
       audience: boolean;
       problem: boolean;
-      idea: boolean;
-      stage: boolean;
+      solution: boolean;
     }>(prompt, {
-      name: "idea_analysis",
+      name: "build_analysis",
       schema: {
         type: "object",
         properties: {
           audience: { type: "boolean" },
           problem: { type: "boolean" },
-          idea: { type: "boolean" },
-          stage: { type: "boolean" },
+          solution: { type: "boolean" },
         },
-        required: ["audience", "problem", "idea", "stage"],
+        required: ["audience", "problem", "solution"],
         additionalProperties: false,
       },
     });
@@ -64,14 +61,13 @@ ${message}
       },
     });
   } catch (error) {
-    console.error("[AnalyzeIdea Error]", error);
+    console.error("[AnalyzeBuild Error]", error);
 
     return new Response(
       JSON.stringify({
         audience: false,
         problem: false,
-        idea: false,
-        stage: false,
+        solution: false,
       }),
       {
         status: 500,
