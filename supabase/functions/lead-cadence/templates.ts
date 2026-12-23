@@ -140,8 +140,8 @@ ${table(
 
 export const sign = (closing = "Kabir") => p(closing === "Kabir" ? "<strong>Kabir</strong>" : `${closing}<br /><strong>Kabir</strong>`);
 
-// "As a CTO, " or "".
-const asRole = (role: string | null) => (role?.trim() ? `As a ${escapeHtml(role.trim())}, ` : "");
+// "As a CTO, you're" or, with no role, "You're".
+const youreAs = (role: string | null) => (role?.trim() ? `As a ${escapeHtml(role.trim())}, you're` : "You're");
 
 type Email = { subject: string; preview: string; rows: string[] };
 
@@ -172,7 +172,7 @@ function draft(step: StepId, track: Track, f: CadenceFields): Email {
             preview: "Something useful while you plan your next step.",
             rows: [
               hey,
-              p(`Thanks for reaching out about your project. ${asRole(f.role)}you're probably weighing a lot of options right now.`),
+              p(`Thanks for reaching out about your project. ${youreAs(f.role)} probably weighing a lot of options right now.`),
               p(`Most of the teams we work with are ${stagePhrase}. We wrote up how we approach it, in case it's useful:`),
               button(`${SITE}/blog`, "Read on the blog"),
               sign("Talk soon,"),
