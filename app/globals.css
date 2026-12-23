@@ -102,13 +102,15 @@
 
   /* SPA-615 light mode: picked from the sidebar (components/theme-toggle.tsx);
      next-themes puts the "light" class on <html>. The black and white of the
-     brand palette swap places (charcoal #24211E ↔ linen #F8F5EF) and the
+     brand palette swap places (charcoal #24211E ↔ sand #EFE8DC, the marketing
+     site's background) and the
      neutrals built on them invert with them; every other color (primary
      orange, chart, destructive/warning/success) stays as it is. Form fields
      are white in both looks (--field, above); menus are white here too
      (--popover). `html.light` outranks the `:root` defaults above. */
   html.light {
-    --background: 40 39% 95%;
+    /* Sand #EFE8DC, the marketing site's background. */
+    --background: 38 37% 90%;
     --foreground: 30 9% 13%;
 
     /* Inputs and the other light chips: white, dark text. */
@@ -122,28 +124,28 @@
     --popover: 0 0% 100%;
     --popover-foreground: 30 9% 13%;
 
-    --muted: 34 14% 83%;
+    --muted: 34 14% 80%;
     /* ~7:1 on the cream background, ~6:1 on a panel. */
     --muted-foreground: 0 0% 34%;
-    --accent: 34 14% 83%;
+    --accent: 34 14% 80%;
     --accent-foreground: 30 9% 13%;
-    --border: 34 10% 77%;
-    --input: 34 10% 77%;
+    --border: 34 10% 74%;
+    --input: 34 10% 74%;
     --ring: 30 9% 13%;
 
     /* Depth: panels darker than the page (the other way round from the dark
        look), with white cards on them. --muted and --border stay darker than
        the panels, so chips, tracks and dividers show on them. */
-    --surface: 36 20% 90%;
+    --surface: 36 22% 85%;
     --surface-raised: 0 0% 100%;
     /* Hovered cards and rows: darker than the panel they're on. */
-    --surface-hover: 36 14% 86%;
+    --surface-hover: 36 16% 81%;
     --surface-line: 0 0% 0% / 0.08;
 
-    --sidebar: 40 39% 95%;
-    --sidebar-border: 34 10% 82%;
+    --sidebar: 38 37% 90%;
+    --sidebar-border: 34 10% 78%;
     --sidebar-foreground: 30 9% 13%;
-    --sidebar-accent: 34 20% 89%;
+    --sidebar-accent: 34 20% 84%;
 
     --chart-tooltip-bg: oklch(1 0 0);
     --chart-tooltip-border: oklch(0.86 0 0);
