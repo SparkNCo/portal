@@ -171,7 +171,9 @@ export function buildLeads(o: LeadsOverview): Lead[] {
       .sort((a, b) => a.localeCompare(b))[0];
     const account = earliest(proposals.flatMap((p) => (p.proposal_id && accountBy.get(p.proposal_id) ? [accountBy.get(p.proposal_id)!] : [])));
     const call = callAt(l);
-    const booked = (l.booking_status ?? "").toLowerCase() === "confirmed" || !!l.formatted_date;
+    // Only a confirmed booking, as in lead-cadence: a formatted_date alone is
+    // a date picked in the form, not a booked call.
+    const booked = (l.booking_status ?? "").toLowerCase() === "confirmed";
 
     const steps: Record<StepId, boolean> = {
       lead: true,
