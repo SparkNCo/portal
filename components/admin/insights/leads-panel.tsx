@@ -10,10 +10,11 @@
 // only whether it took the assessment.
 import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, Mail, UserPlus, Users, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, Mail, Search, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LoadingDataPanel } from "@/components/loader";
 import { CARD, CARD_TITLE, DARK_BUTTON, ROW_HOVER, Empty, Kpi, InvalidRangeMessage, ShareRow } from "@/components/admin/dashboard-parts";
@@ -143,6 +144,12 @@ function LeadsCard({
 }: Readonly<{ leads: Lead[]; step: StepId | null; onClearStep: () => void }>) {
   const [shownCount, setShownCount] = useState(LEADS_PAGE);
   const [open, setOpen] = useState<string | null>(null);
+  // Matches the name, email or company, case ignored.
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const matching = q
+    ? leads.filter((l) => [l.name, l.email, l.company].some((v) => v?.toLowerCase().includes(q)))
+    : leads;
 
   return (
     <Card className={cn(CARD, "lg:col-span-2")}>
@@ -150,7 +157,9 @@ function LeadsCard({
         <CardTitle className={cn(CARD_TITLE, "flex-wrap")}>
           <Users className="h-4 w-4 text-primary" />
           Leads
-          <span className="smalltext font-normal text-muted-foreground">({leads.length})</span>
+          <span className="smalltext font-normal text-muted-foreground">
+            ({q ? `${matching.length} of ${leads.length}` : leads.length})
+          </span>
           {step && (
             <Button
               type="button"
@@ -162,11 +171,29 @@ function LeadsCard({
               <X className="h-3.5 w-3.5 mr-1" /> {STEP_LABEL.get(step)}
             </Button>
           )}
+          {leads.length > 0 && (
+            <div className="relative ml-auto w-full sm:w-56">
+              <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-field-placeholder pointer-events-none" />
+              <Input
+                type="text"
+                aria-label="Search leads by name, email or company"
+                placeholder="Search by name, email..."
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setShownCount(LEADS_PAGE);
+                }}
+                className="h-7 pl-8 border-surface-raised smalltext font-normal shadow-none"
+              />
+            </div>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent>
         {leads.length === 0 ? (
           <Empty>No leads in this range</Empty>
+        ) : matching.length === 0 ? (
+          <Empty>No leads match "{query.trim()}"</Empty>
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -184,7 +211,7 @@ function LeadsCard({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {leads.slice(0, shownCount).map((l) => {
+                  {matching.slice(0, shownCount).map((l) => {
                     const isOpen = open === l.id;
                     const toggle = () => setOpen(isOpen ? null : l.id);
                     return (
@@ -237,7 +264,7 @@ function LeadsCard({
                 </TableBody>
               </Table>
             </div>
-            {leads.length > shownCount && (
+            {matching.length > shownCount && (
               <div className="flex justify-center mt-3">
                 <Button
                   type="button"
