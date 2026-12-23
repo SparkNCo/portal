@@ -16,6 +16,7 @@ import { aiEnabled, requestJson } from "../lib/aiClient.ts";
 import { questionnaire } from "../technical-review/engine/questionnaire.ts";
 import { CHECKS } from "../technical-review/engine/catalog.ts";
 import {
+  BODY_FONT,
   BOOKING_URL,
   DEFAULT_STAGE,
   SITE,
@@ -163,7 +164,7 @@ ${instructions}`,
 
 // An AI part, highlighted so the reviewer sees what was generated.
 const ai = (text: string) =>
-  `<tr><td style="font-size:14px;line-height:24px;color:#000;padding:8px 10px;margin-bottom:12px;background:#fff6d6;border-left:3px solid #f5b400;"><span style="font-size:11px;font-weight:bold;color:#a07400;">AI</span><br />${escapeHtml(text)}</td></tr><tr><td style="height:12px;"></td></tr>`;
+  `<div style="margin:0 0 12px;padding:8px 10px;background:#fff6d6;border-left:3px solid #f5b400;font-family:${BODY_FONT};font-size:15px;line-height:23px;color:#1a1a1a;"><span style="font-size:11px;font-weight:bold;color:#a07400;">AI</span><br />${escapeHtml(text)}</div>`;
 
 const FIGURES = p("<em>[2–3 benchmark figures with their source: from Kabir]</em>");
 
