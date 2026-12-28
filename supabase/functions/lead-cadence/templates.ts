@@ -37,6 +37,52 @@ export type CadenceFields = {
 export const SITE = "https://buildwithspark.co";
 export const BOOKING_URL = "https://cal.com/kabir-malkani-glnivq/discovery";
 
+// Blog posts the Day 1 email can link to (buildwithspark.co/blog/<slug>).
+// The AI picks the one that fits the lead; the first is the default. Never
+// link buildwithspark.co/blog itself: there's no blog index page (404).
+// `covers` is what the AI knows of the post: its points, so the Day 1 text can
+// lead into it, and the situations it's closest to. Update it with the post.
+export const BLOG_POSTS: { slug: string; title: string; covers: string }[] = [
+  {
+    slug: "why_linting_alone_wont_govern_your_ai_agents",
+    title: "Why Linting Alone Won't Govern Your AI Agents",
+    covers:
+      "Linters only see one file at a time, so they miss problems that span a system, like an unvalidated input reaching a database query. Find the ~20% of the code that carries real risk (auth, billing, customer data) and check it more deeply before it ships. Scan dependencies and catch secrets in commits. Code quality adds up: duplicate logic and unclear ownership slow later changes. Closest to: security, data leaks, breaking when features are added, code that's messy or hard to hand over, failing a technical review.",
+  },
+  {
+    slug: "shared_memory_is_the_next_must_have_for_ai_teammates",
+    title: "Shared Memory Is the Next Must-Have for AI Teammates",
+    covers:
+      "AI features that forget everything between sessions don't become durable products; give them a structured store of the business's real objects. Decide on paper who can see what before connecting an agent to a CRM, docs or chat. Control cost early: cheap models for routine work, expensive ones only for hard reasoning. Example: CoreWeave's launches, where agents took over form-filling and manual triage. Closest to: running costs, access to confidential data, manual work between teams, operations.",
+  },
+  {
+    slug: "why-humans-belong-on-not-in-the-ai-loop",
+    title: "Why Humans Belong 'On,' Not 'In,' the AI Loop",
+    covers:
+      "Speed without an agreed definition of 'good' leaves a product nobody can safely change. Three hidden debts: technical, cognitive (the team no longer understands the system) and intent (nobody wrote down why). Write down what production-ready means, treat automated tests and CI/CD as the trust layer, watch leading signals (failure rates, security scans, performance and load tests) and record decisions. Closest to: launch readiness, downtime, slowness under load, compliance, slow releases, handing over to a new developer, investor diligence.",
+  },
+  {
+    slug: "ai_agent_guardrails_arent_optional",
+    title: "When Your AI Agent Can Act, Guardrails Aren't Optional",
+    covers:
+      "Once an AI agent can call tools, tool access is production access, and a prompt is not a security control. List each action with a risk level, tie permissions to who is asking, validate inputs, require a person's approval for risky or irreversible actions, and log blocked attempts. A ten-row spreadsheet is a fine first version. Closest to: AI that acts or answers wrongly, permissions, getting hacked, abuse by bots, losing data to a destructive action.",
+  },
+  {
+    slug: "ai_teams_can_now_share_memory_should_they",
+    title: "AI Teams Can Now Share Memory. Should They?",
+    covers:
+      "When several AI agents share memory, one wrong fact spreads to all of them. Decide who corrects a wrong fact before launch, start with narrow visibility and widen it on purpose, watch token costs, and keep a human check where facts get reused. Closest to: products or teams using several AI agents, wrong AI answers, accuracy of shared data.",
+  },
+  {
+    slug: "why_ai_should_plan_your_automations_not_run_them",
+    title: "Why AI Should Plan Your Automations, Not Run Them",
+    covers:
+      "Lessons from Doist (Todoist). Let AI interpret the request and let ordinary code run it: more predictable and much cheaper per run. 'We can build this' and 'we should ship this' are different questions: Doist prototyped at least 18 AI ideas for one feature and dropped nearly all. Set two or three principles that outlast any model. Test before swapping models. Closest to: deciding what to build first, idea stage, product owners, building something nobody needs, no users or revenue, running costs, unreliable automations.",
+  },
+];
+export const blogPost = (slug: string | null | undefined) => BLOG_POSTS.find((post) => post.slug === slug) ?? BLOG_POSTS[0];
+export const postUrl = (post: { slug: string }) => `${SITE}/blog/${post.slug}`;
+
 // "where you are": a phrase per stage, for "teams …".
 const STAGE_PHRASE: Record<Stage, string> = {
   idea: "turning an idea into a first version",
@@ -56,6 +102,30 @@ export const STAGE_PROBLEM: Record<Stage, string> = {
   scaling:
     "The most common trap for systems that are already running is that every fix gets harder, because the knowledge of how it all fits together lives in a few people's heads.",
 };
+
+// Day 8. PLACEHOLDER: general points, with no figures, until Kabir picks the
+// benchmark data and its sources. Then replace these with the figures, and
+// change the line above them (benchmarkIntro) and, if needed, the day8 AI
+// instructions in newTemplates.ts.
+export const BENCHMARKS: Record<Stage, string[]> = {
+  idea: [
+    "Teams that talk to potential users before building tend to change their plan early, while it's still cheap.",
+    "A small first version that does one thing well teaches more than a long list of features.",
+  ],
+  building: [
+    "Teams that put something small in front of real users early tend to spend less time redoing work.",
+    "Releasing in small steps makes it much easier to see what broke, and why.",
+  ],
+  mvp: [
+    "Teams that automate their tests and releases tend to ship more often, with fewer surprises.",
+    "The basics, like backups, alerts and access control, cost far less to set up before something goes wrong than after.",
+  ],
+  scaling: [
+    "Teams that hear about problems from their own alerts, not from their customers, tend to recover faster.",
+    "Writing down how the system works makes every later change quicker and safer.",
+  ],
+};
+export const benchmarkIntro = (stagePhrase: string) => `What tends to set apart the teams that do well at ${stagePhrase}:`;
 
 // A client story per stage (day 14), from buildwithspark.co/case-studies.
 export const STORIES: Record<Stage, { client: string; story: string }> = {
@@ -106,6 +176,8 @@ const table = (inner: string, style = "") =>
 
 export const p = (html: string) =>
   `<p style="margin:0 0 12px;font-family:${BODY_FONT};font-size:15px;line-height:23px;color:${C.text};">${html}</p>`;
+export const list = (items: string[]) =>
+  `<ul style="margin:0 0 12px;padding-left:20px;font-family:${BODY_FONT};font-size:15px;line-height:23px;color:${C.text};">${items.map((item) => `<li style="margin:0 0 6px">${escapeHtml(item)}</li>`).join("")}</ul>`;
 export const a = (url: string, label: string) =>
   `<a href="${escapeHtml(url)}" style="color:${C.text};text-decoration:underline;">${escapeHtml(label)}</a>`;
 export const button = (url: string, label: string) =>
@@ -163,7 +235,8 @@ function draft(step: StepId, track: Track, f: CadenceFields): Email {
               hey,
               p("Thanks for taking the technical review. Your report is in your inbox if you want to go back to it."),
               p(`Most of the teams we work with are ${stagePhrase}. We wrote up how we approach it, in case it's useful next to your results:`),
-              button(`${SITE}/blog`, "Read on the blog"),
+              p(`<strong>${escapeHtml(BLOG_POSTS[0].title)}</strong>`),
+              button(postUrl(BLOG_POSTS[0]), "Read the post"),
               sign("Talk soon,"),
             ],
           }
@@ -174,7 +247,8 @@ function draft(step: StepId, track: Track, f: CadenceFields): Email {
               hey,
               p(`Thanks for reaching out about your project. ${youreAs(f.role)} probably weighing a lot of options right now.`),
               p(`Most of the teams we work with are ${stagePhrase}. We wrote up how we approach it, in case it's useful:`),
-              button(`${SITE}/blog`, "Read on the blog"),
+              p(`<strong>${escapeHtml(BLOG_POSTS[0].title)}</strong>`),
+              button(postUrl(BLOG_POSTS[0]), "Read the post"),
               sign("Talk soon,"),
             ],
           };
@@ -202,14 +276,14 @@ function draft(step: StepId, track: Track, f: CadenceFields): Email {
     case "day8":
       return {
         subject: "How teams like yours compare",
-        preview: "A few numbers worth knowing.",
+        preview: "What tends to make the difference.",
         rows: [
           hey,
-          p(`A few numbers from teams ${stagePhrase}:`),
-          p("[TODO: 2–3 benchmark figures with their source, e.g. deploy frequency, time to first release, share of time spent on rework]"),
+          p(benchmarkIntro(stagePhrase)),
+          list(BENCHMARKS[stage]),
           p(
             track === "assessment" && summary
-              ? "Next to your review, those numbers can tell you which gaps are worth closing first."
+              ? "Next to your review, that can tell you which gaps are worth closing first."
               : "Worth keeping in mind as you plan what comes next.",
           ),
           sign(),

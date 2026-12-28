@@ -38,6 +38,13 @@ The AI only uses what we have on the lead: for assessment leads their stage, rol
 - **`{stage}`:** where their product is, as a phrase. *turning an idea into a first version · getting a product into users' hands · making an MVP hold up as it grows · keeping a growing system reliable*
 - **`{issue}`** (assessment only): one of the worries they picked in "Are you worried your app will…". The AI picks the most relevant one given their answers, once per lead, and all five emails use it. *get hacked · go down silently · cost too much to run*
 - **`{project}`** (landing only): a one-line summary of the project description they typed in the form, written by the AI. *a booking app for physiotherapy clinics*
+- **`{post}`** (Day 1): the blog post that fits the lead best, picked by the AI from the list below, linked with its title. For assessment leads it goes by their worry and answers first, then stage and role; for landing leads by stage and role first, then their project. The AI knows what each article says, and the Day 1 paragraph connects the lead's situation to a point the article makes. It always picks one, the closest, because the blog has no main page to fall back to (buildwithspark.co/blog is a 404).
+  - [Why Linting Alone Won't Govern Your AI Agents](https://buildwithspark.co/blog/why_linting_alone_wont_govern_your_ai_agents)
+  - [Shared Memory Is the Next Must-Have for AI Teammates](https://buildwithspark.co/blog/shared_memory_is_the_next_must_have_for_ai_teammates)
+  - [Why Humans Belong 'On,' Not 'In,' the AI Loop](https://buildwithspark.co/blog/why-humans-belong-on-not-in-the-ai-loop)
+  - [When Your AI Agent Can Act, Guardrails Aren't Optional](https://buildwithspark.co/blog/ai_agent_guardrails_arent_optional)
+  - [AI Teams Can Now Share Memory. Should They?](https://buildwithspark.co/blog/ai_teams_can_now_share_memory_should_they)
+  - [Why AI Should Plan Your Automations, Not Run Them](https://buildwithspark.co/blog/why_ai_should_plan_your_automations_not_run_them)
 
 ## An example, filled in
 
@@ -49,9 +56,9 @@ Maria took the assessment: MVP stage, founder, worried her app will **get hacked
 >
 > Thanks for taking the Spark assessment. You told us you're worried your app will get hacked, and that's one of the most common worries we hear.
 >
-> *Start with who can get in: turn on two-factor login for every admin account and remove access for anyone who no longer needs it. It takes an afternoon and closes the most common way apps like yours get breached.*  ← the AI part, which you approve
+> *You mentioned admins don’t use two-factor authentication and you’re not sure whether you scan your dependencies. The article points out that focusing on the roughly 20 % of code that handles authentication and scanning dependencies for known vulnerabilities can dramatically reduce the attack surface. This week you could run a quick dependency scan and enable 2FA on all admin accounts.*  ← the AI part, which you approve
 >
-> We wrote more about how we approach it here: **[link]**
+> We wrote more about this here: **[Why Linting Alone Won't Govern Your AI Agents](https://buildwithspark.co/blog/why_linting_alone_wont_govern_your_ai_agents)**
 >
 > Talk soon,
 > **Kabir**
@@ -68,9 +75,9 @@ Maria took the assessment: MVP stage, founder, worried her app will **get hacked
 >
 > Thanks for taking the Spark assessment. You told us you're worried your app will {issue}, and that's one of the most common worries we hear.
 >
-> {ai: 2–3 sentences. One practical tip on {issue} for {role} at their stage, something they could do this week.}
+> {ai: 2–3 sentences. Connects {issue}, their answers, stage or role to a point the article below makes, and how to apply it this week.}
 >
-> We wrote more about how we approach it here: **[resource]**
+> We wrote more about this here: **{post}**
 >
 > Talk soon,
 > **Kabir**
@@ -83,9 +90,9 @@ Maria took the assessment: MVP stage, founder, worried her app will **get hacked
 >
 > Thanks for reaching out about {project}.
 >
-> {ai: 2–3 sentences. One practical tip for {role} building {project} at their stage, something they could do this week.}
+> {ai: 2–3 sentences. Connects their stage, role or {project} to a point the article below makes, and how to apply it this week.}
 >
-> We wrote more about how we approach it here: **[resource]**
+> We wrote more about this here: **{post}**
 >
 > Talk soon,
 > **Kabir**
@@ -139,11 +146,11 @@ Maria took the assessment: MVP stage, founder, worried her app will **get hacked
 
 > Hey {name},
 >
-> A few numbers from teams {stage}:
+> What tends to set apart the teams that do well at {stage}:
 >
-> **[2–3 figures with their source: from you]**
+> *{two general points for their stage, below}*
 >
-> {ai: 1–2 sentences. Which of the gaps in their answers those numbers make most worth closing first. No new figures.}
+> {ai: 1–2 sentences. Which of the gaps in their answers is most worth closing first. No new figures.}
 >
 > **Kabir**
 
@@ -153,13 +160,20 @@ Maria took the assessment: MVP stage, founder, worried her app will **get hacked
 
 > Hey {name},
 >
-> A few numbers from teams {stage}:
+> What tends to set apart the teams that do well at {stage}:
 >
-> **[the same 2–3 figures]**
+> *{two general points for their stage, below}*
 >
-> {ai: 1–2 sentences. What those numbers mean for {project}. No new figures.}
+> {ai: 1–2 sentences. What those points mean for {project}. No new figures.}
 >
 > **Kabir**
+
+### The general points (temporary, until you choose the figures)
+
+- **Idea:** Teams that talk to potential users before building tend to change their plan early, while it's still cheap. A small first version that does one thing well teaches more than a long list of features.
+- **Building:** Teams that put something small in front of real users early tend to spend less time redoing work. Releasing in small steps makes it much easier to see what broke, and why.
+- **MVP:** Teams that automate their tests and releases tend to ship more often, with fewer surprises. The basics, like backups, alerts and access control, cost far less to set up before something goes wrong than after.
+- **Scaling:** Teams that hear about problems from their own alerts, not from their customers, tend to recover faster. Writing down how the system works makes every later change quicker and safer.
 
 ---
 
@@ -251,8 +265,8 @@ Maria took the assessment: MVP stage, founder, worried her app will **get hacked
 ## Questions for you
 
 1. **The text:** any changes to the emails above.
-2. **Day 1:** which resource to link. Today it's the blog's main page.
-3. **Day 8:** the 2–3 figures and their source. Until we have them, Day 8 isn't sent, and Day 14 and Day 21 wait behind it.
+2. **Day 1:** the AI picks one of the six blog posts listed in `{post}`. All six are about AI agents, so many leads (worried about users, revenue, mobile…) will get one that only loosely fits. Should we add posts on other topics? Also, buildwithspark.co/blog has no main page (404): worth adding one.
+3. **Day 8:** which benchmark figures to use, and their source. For now the email has general points with no numbers.
 4. **Footer:** Spark/Co's postal address. Marketing emails need one by law (CAN-SPAM in the US, CASL in Canada).
 5. **AI in every email:** as written, all five emails have an AI part, so each lead means five approvals for you. Should some emails (for example Day 8 and Day 14) be fully fixed, so they go out without waiting?
 6. **Leads who left the assessment halfway:** their AI parts use the answers they gave so far. OK?

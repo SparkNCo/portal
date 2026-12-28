@@ -37,7 +37,7 @@ pg_cron calls `lead-cadence` every day at 15:00 UTC (10:00 in Toronto). For each
 3. **Which version:** `assessment` if the lead has a technical review (or `discovery_state = 'technical_review'`), otherwise `landing`. The stage comes from the review, else from the lead.
 4. **AI summary** (assessment, from day 4): generated once with `lib/aiClient.ts` and kept in `technical_reviews.cadence_summary`. Without it, the email reads fine.
 5. **Send once:** a row in `marketing.lead_emails` (unique per lead and step) is written before sending. If sending fails, the row is deleted and the next run retries.
-6. **Draft copy is never sent:** an email whose text still has `[TODO` is skipped (reported in `skipped`). Today that's day 8, waiting for the benchmark figures. The steps go in order, so the cadence stops there for now: day 14 and day 21 wait until day 8 is sent.
+6. **Draft copy is never sent:** an email whose text still has `[TODO` is skipped (reported in `skipped`). No email has one today: day 8 goes out with general points (`BENCHMARKS` in `templates.ts`) until Kabir picks the figures.
 
 The response lists what happened: `{ testMode, candidates, sent, skipped, failed }`.
 
@@ -77,9 +77,9 @@ While `TEST_MODE = true` in `lead-cadence/index.ts`, the cadence runs as it will
    ```
    To send a step again, delete its row from `marketing.lead_emails`.
 
-**Going live** (once Kabir approves the copy and the benchmark figures are in):
+**Going live** (once Kabir approves the copy):
 
-1. Fill the `[TODO]` in `templates.ts` (day 8) and apply Kabir's changes to the copy.
+1. Apply Kabir's changes to the copy, including the day 8 figures if he has picked them (`BENCHMARKS` in `templates.ts`).
 2. Add Spark/Co's postal address to the email footer (`layout` in `templates.ts`): CAN-SPAM and CASL require it in marketing emails.
 3. Set `TEST_MODE = false` and deploy `lead-cadence`.
 4. Leads created before going live but after the migration are already `cadence_eligible`. To start only with leads created from go-live on, turn the earlier ones off:
@@ -90,6 +90,6 @@ While `TEST_MODE = true` in `lead-cadence/index.ts`, the cadence runs as it will
 ## Open questions (for Kabir)
 
 - Where the copy comes from: the text in `templates.ts` is a draft written from the ticket's topics. The day 14 stories come from buildwithspark.co/case-studies.
-- Day 8: which benchmark figures, and their source.
-- Day 1: which resource to link (today it's the blog's main page).
+- Day 8: which benchmark figures, and their source. General points with no numbers go out until then.
+- Day 1: which resource to link. The current drafts link the first of `BLOG_POSTS` in templates.ts; the new templates (LEAD_EMAIL_TEMPLATES.md) let the AI pick one of them. Never link buildwithspark.co/blog itself: there's no blog index page (404).
 - Sender: emails go out from the `FROM_EMAIL` address and are signed "Kabir".
