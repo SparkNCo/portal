@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CARD, DateRangeFilter, PRESETS, useDateRange } from "@/components/admin/dashboard-parts";
 import { HoursPanel } from "@/components/admin/insights/hours-panel";
 import { BillingPanel } from "@/components/admin/insights/billing-panel";
+import { FollowupsCard } from "@/components/admin/insights/followups-card";
 import { LeadsPanel } from "@/components/admin/insights/leads-panel";
 import { API_JSON_HEADERS } from "@/lib/api-headers";
 import { cn } from "@/lib/utils";
@@ -168,7 +169,13 @@ export default function AdminInsightsPage() {
             <HoursPanel {...shared} developerId={developerId} onDeveloperChange={setDeveloperId} />
           )}
           {tab === "billing" && <BillingPanel {...shared} />}
-          {tab === "leads" && <LeadsPanel from={range.from} to={range.to} valid={range.valid} />}
+          {tab === "leads" && (
+            <>
+              {/* Every email waiting, whatever the dates picked above. */}
+              <FollowupsCard />
+              <LeadsPanel from={range.from} to={range.to} valid={range.valid} />
+            </>
+          )}
         </div>
       </div>
     </div>

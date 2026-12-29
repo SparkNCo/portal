@@ -6,6 +6,7 @@ import { handleGetLeads } from "./handleGetLeads.ts";
 import { handleUpdateLead } from "./handleUpdateLead.ts";
 import { adminLeadsOverviewRoute } from "./adminOverview.ts";
 import { adminCadenceRoute } from "./adminCadence.ts";
+import { adminFollowupsRoute } from "./adminFollowups.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -23,6 +24,10 @@ Deno.serve(async (req) => {
   // SPA-783: stop or resume a lead's email cadence. Admins only.
   if (req.method === "POST" && new URL(req.url).pathname === "/lead/admin-cadence") {
     return adminCadenceRoute(req);
+  }
+  // SPA-783: review, edit and approve the emails waiting to go out. Admins only.
+  if ((req.method === "GET" || req.method === "POST") && new URL(req.url).pathname === "/lead/admin-followups") {
+    return adminFollowupsRoute(req);
   }
 
   try {

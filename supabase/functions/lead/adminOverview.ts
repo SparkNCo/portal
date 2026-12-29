@@ -9,8 +9,9 @@
 // - proposals: marketing.proposals
 // - accounts: the portal clients a proposal turned into
 //   (portal.customers.proposal_id)
-// - emails: the nurture cadence emails sent to them (marketing.lead_emails,
+// - emails: their follow-up emails, sent or waiting (marketing.followup_emails,
 //   SPA-783), with each lead's cadence state on its row
+// - cadenceSteps: the cadence itself (marketing.followup_cadence_meta)
 // The funnel and each lead's timeline are built from these on the page
 // (lib/admin-leads.ts, unit-tested).
 import { supabase } from "../client.ts";
@@ -82,11 +83,13 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
   if (error) throw new Error(`marketing.leads: ${error.message}`);
 
   const leadIds = (leads ?? []).map((l) => l.lead_id);
-  const [reviews, proposals, emails] = await Promise.all([
+  const [reviews, proposals, emails, cadence] = await Promise.all([
     rowsIn("marketing", "technical_reviews", "lead_id, created_at, completed_at, overall_score", "lead_id", leadIds),
     rowsIn("marketing", "proposals", "proposal_id, lead_id, created_at, stage, signed_at", "lead_id", leadIds),
-    rowsIn("marketing", "lead_emails", "lead_id, step, track, subject, sent_at", "lead_id", leadIds),
+    rowsIn("marketing", "followup_emails", "lead_id, step, intake, subject, status, scheduled_at, sent_at", "lead_id", leadIds),
+    supabase.schema("marketing").from("followup_cadence_meta").select("order, delay, content, intake"),
   ]);
+  if (cadence.error) throw new Error(`marketing.followup_cadence_meta: ${cadence.error.message}`);
   const accounts = await rowsIn(
     "portal",
     "customers",
@@ -95,5 +98,13 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
     proposals.map((p) => p.proposal_id),
   );
 
-  return json({ leads: leads ?? [], reviews, proposals, accounts, emails, truncated: (leads ?? []).length >= MAX_LEADS });
+  return json({
+    leads: leads ?? [],
+    reviews,
+    proposals,
+    accounts,
+    emails,
+    cadenceSteps: cadence.data ?? [],
+    truncated: (leads ?? []).length >= MAX_LEADS,
+  });
 }

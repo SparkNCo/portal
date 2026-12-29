@@ -11,9 +11,9 @@
 //             the date of the call.
 //   proposal  marketing.proposals (lead_id): created, signed_at
 //   account   portal.customers.proposal_id
-//   emails    marketing.lead_emails: the nurture cadence emails sent
-//             (SPA-783, lead-cadence function), with the cadence's state
-//             on the lead (cadence_eligible, cadence_stopped_at/_by)
+//   emails    marketing.followup_emails: the follow-up emails, sent or
+//             waiting (SPA-783, lead-cadence function), with the cadence's
+//             state on the lead (cadence_eligible, cadence_stopped_at/_by)
 // Where a lead came from (UTM, Meta ads) isn't recorded yet: the marketing
 // site doesn't capture it (phase 2).
 
@@ -42,7 +42,18 @@ export type LeadRow = {
 export type ReviewRow = { lead_id: string; created_at: string; completed_at: string | null; overall_score: number | null };
 export type ProposalRow = { proposal_id: string | null; lead_id: string | null; created_at: string; stage: string | null; signed_at: string | null };
 export type AccountRow = { customer_id: string; clientName: string | null; created_at: string; proposal_id: string | null };
-export type EmailRow = { lead_id: string; step: string; track: string; subject: string; sent_at: string };
+export type EmailStatus = "pending" | "approved" | "sent";
+export type EmailRow = {
+  lead_id: string;
+  step: number;
+  intake: string;
+  subject: string;
+  status: EmailStatus;
+  scheduled_at: string;
+  sent_at: string | null;
+};
+// marketing.followup_cadence_meta: `delay` is days since the previous email.
+export type CadenceStep = { order: number; delay: number; content: string; intake: string };
 
 export type LeadsOverview = {
   leads: LeadRow[];
@@ -50,18 +61,9 @@ export type LeadsOverview = {
   proposals: ProposalRow[];
   accounts: AccountRow[];
   emails?: EmailRow[];
+  cadenceSteps?: CadenceStep[];
   truncated: boolean;
 };
-
-// SPA-783: the cadence's emails, by days after the lead was created (as in
-// supabase/functions/lead-cadence/templates.ts).
-export const CADENCE_STEPS: { id: string; day: number; label: string }[] = [
-  { id: "day1", day: 1, label: "Related resource" },
-  { id: "day4", day: 4, label: "Core problem" },
-  { id: "day8", day: 8, label: "Benchmark data" },
-  { id: "day14", day: 14, label: "Customer story" },
-  { id: "day21", day: 21, label: "Evaluation bridge" },
-];
 
 // off: created before the cadence existed · booked: booked a call, so it
 // doesn't get them · stopped: by an admin or unsubscribed · done: all sent.
@@ -72,7 +74,10 @@ export type LeadCadence = {
   stoppedAt: string | null;
   // An admin's email, or "unsubscribed".
   stoppedBy: string | null;
-  sent: { step: string; day: number; label: string; subject: string; sentAt: string }[];
+  // Its emails in order: the ones written, then the steps still to come
+  // (`status` null).
+  steps: { step: number; label: string; subject: string | null; status: EmailStatus | null; at: string | null }[];
+  sentCount: number;
 };
 
 export type StepId = "lead" | "assessed" | "call" | "proposal" | "signed" | "account";
@@ -196,9 +201,9 @@ export function buildLeads(o: LeadsOverview): Lead[] {
     if (proposal) events.push({ step: "proposal", label: "Proposal created", at: proposal.created_at, detail: proposal.stage ?? undefined });
     if (signed) events.push({ step: "signed", label: "Proposal signed", at: signed });
     if (account) events.push({ step: "account", label: "Portal account created", at: account.created_at, detail: account.clientName ?? undefined });
-    const cadence = leadCadence(l, booked, emailsBy.get(l.lead_id) ?? []);
-    for (const e of cadence.sent) {
-      events.push({ step: "lead", label: `Email sent: day ${e.day}, ${e.label.toLowerCase()}`, at: e.sentAt, detail: e.subject });
+    const cadence = leadCadence(l, booked, reviews.length > 0, emailsBy.get(l.lead_id) ?? [], o.cadenceSteps ?? []);
+    for (const e of cadence.steps) {
+      if (e.status === "sent") events.push({ step: "lead", label: `Email ${e.step} sent`, at: e.at, detail: e.subject ?? undefined });
     }
     events.sort(byDate);
 
@@ -219,17 +224,37 @@ export function buildLeads(o: LeadsOverview): Lead[] {
   });
 }
 
-export function leadCadence(l: LeadRow, booked: boolean, emails: EmailRow[]): LeadCadence {
-  const sent = CADENCE_STEPS.flatMap((s) => {
-    const e = emails.find((row) => row.step === s.id);
-    return e ? [{ step: s.id, day: s.day, label: s.label, subject: e.subject, sentAt: e.sent_at }] : [];
-  });
+export function leadCadence(
+  l: LeadRow,
+  booked: boolean,
+  assessed: boolean,
+  emails: EmailRow[],
+  cadenceSteps: CadenceStep[],
+): LeadCadence {
+  const written = [...emails].sort((a, b) => a.step - b.step);
+  const last = written.at(-1);
+  const intake = last?.intake ?? (assessed ? "assessment" : "landing");
+  const content = (step: number, from: string) => cadenceSteps.find((s) => s.order === step && s.intake === from)?.content;
+  const steps: LeadCadence["steps"] = [
+    ...written.map((e) => ({
+      step: e.step,
+      label: content(e.step, e.intake) ?? e.subject,
+      subject: e.subject,
+      status: e.status,
+      at: e.sent_at ?? e.scheduled_at,
+    })),
+    ...cadenceSteps
+      .filter((s) => s.intake === intake && s.order > (last?.step ?? 0))
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({ step: s.order, label: s.content, subject: null, status: null, at: null })),
+  ];
+  const sentCount = written.filter((e) => e.status === "sent").length;
   let status: CadenceStatus = "active";
-  if (l.cadence_eligible === false && sent.length === 0) status = "off";
+  if (l.cadence_eligible === false && sentCount === 0) status = "off";
   else if (l.cadence_stopped_at) status = "stopped";
   else if (booked) status = "booked";
-  else if (sent.length === CADENCE_STEPS.length) status = "done";
-  return { status, stoppedAt: l.cadence_stopped_at ?? null, stoppedBy: l.cadence_stopped_by ?? null, sent };
+  else if (sentCount > 0 && sentCount === steps.length) status = "done";
+  return { status, stoppedAt: l.cadence_stopped_at ?? null, stoppedBy: l.cadence_stopped_by ?? null, steps, sentCount };
 }
 
 // How many leads reached each step, and what share of all the leads that is.
@@ -273,4 +298,56 @@ export async function setLeadCadence(leadId: string, stop: boolean, accessToken:
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body?.error ?? "Couldn't change the email cadence");
+}
+
+// SPA-783: a follow-up email waiting to go out, as /lead/admin-followups
+// returns it. The links are added when it's sent, so they aren't in `body`.
+export type Followup = {
+  id: string;
+  lead_id: string;
+  step: number;
+  intake: string;
+  // The cadence step's description, what the AI wrote it from.
+  about: string | null;
+  subject: string;
+  body: string;
+  resource: { kind: string; title: string; url: string } | null;
+  booking_link: boolean;
+  note: string | null;
+  send_error: string | null;
+  status: "pending" | "approved";
+  scheduled_at: string;
+  approved_by: string | null;
+  updated_at: string;
+  lead: { first_name: string | null; last_name: string | null; email: string | null; company: string | null };
+};
+export type FollowupAction = "save" | "approve" | "send_now";
+export type FollowupChange = { id: string; action: FollowupAction; subject: string; body: string; scheduled_at?: string };
+
+async function followupsRequest(accessToken: string, change?: FollowupChange) {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/lead/admin-followups`, {
+    method: change ? "POST" : "GET",
+    headers: {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_KEY!,
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: change ? JSON.stringify(change) : undefined,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body?.error ?? "Something went wrong with the follow-up emails");
+  return body;
+}
+
+export async function fetchFollowups(accessToken: string): Promise<{ followups: Followup[]; testMode: boolean }> {
+  const body = await followupsRequest(accessToken);
+  // As in fetchAdminLeads: an older `lead` function answers with something else.
+  if (!Array.isArray(body?.followups)) {
+    throw new Error("The follow-up emails aren't available: deploy the latest `lead` function.");
+  }
+  return body;
+}
+
+export async function changeFollowup(change: FollowupChange, accessToken: string): Promise<void> {
+  await followupsRequest(accessToken, change);
 }

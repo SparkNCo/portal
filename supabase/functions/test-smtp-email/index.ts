@@ -2,16 +2,12 @@
 import { supabase } from "../client.ts";
 import { corsHeaders } from "../utils/headers.ts";
 import { sendEmail } from "../lib/mailer.ts";
-import { isTrack, sampleEmails } from "../lead-cadence/samples.ts";
 import { reminderEmail, type ReminderKind } from "../lead-reminders/templates.ts";
 
 // Sends test emails to `to` (required): a plain "It works" through SMTP, or
 // samples of the lead emails, with invented data. No lead or booking is
 // touched, and they go through the same sender as the real ones.
 //   ?template=lead-reminders               the 3 call reminders (SPA-411)
-//   ?template=lead-cadence&track=…         the 5 nurture emails (SPA-783),
-//                                          assessment (default) or landing;
-//                                          &highlight=true marks the AI parts
 const REMINDER_KINDS: ReminderKind[] = ["24h", "3h", "10m"];
 const SAMPLE_REMINDER = {
   firstName: "Santi",
@@ -24,14 +20,13 @@ const SEND_GAP_MS = 600;
 
 type Sample = { step: string; subject: string; html: string };
 
-function samplesFor(template: string, track: string, highlight: boolean): Sample[] | null {
+function samplesFor(template: string): Sample[] | null {
   if (template === "lead-reminders") {
     return REMINDER_KINDS.map((kind) => {
       const { subject, html } = reminderEmail(kind, SAMPLE_REMINDER);
       return { step: kind, subject: `${subject} [Sample ${kind}]`, html };
     });
   }
-  if (template === "lead-cadence" && isTrack(track)) return sampleEmails(track, highlight);
   return null;
 }
 
@@ -81,16 +76,11 @@ Deno.serve(async (req) => {
       });
     }
     const template = url.searchParams.get("template");
-
     if (template) {
-      const samples = samplesFor(
-        template,
-        url.searchParams.get("track") ?? "assessment",
-        url.searchParams.get("highlight") === "true",
-      );
+      const samples = samplesFor(template);
       const body = samples
         ? await sendSamples(to, samples)
-        : { success: false, error: "Use template=lead-reminders, or template=lead-cadence with track=assessment or landing" };
+        : { success: false, error: "Use template=lead-reminders" };
       return new Response(JSON.stringify(body), {
         status: !samples ? 400 : body.success ? 200 : 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
