@@ -54,6 +54,7 @@ pg_cron calls `lead-cadence` every 15 minutes. Each run:
 2. **Writes the next email** for each lead with none waiting, and leaves it as `pending`. A lead has at most one unsent email.
    - The first is written 2 hours after the lead came in, so they can finish the assessment. A lead who is more than 2 days late for the first email doesn't start.
    - The AI gets the step's `content`, the lead's snapshot (below), the emails they already got and, if the step needs one, the article or case study picked for them.
+   - The first email someone gets opens by thanking them, for the assessment or for reaching out about their project (`FIRST_LINE` in `generate.ts`).
    - **The cadence is per email address, not per lead.** Every assessment or form creates a new lead: it goes on from the step after the last email sent to that address, and the AI sees all the previous ones. A draft the older lead had waiting is replaced by a new one, written 2 hours after the new lead came in. Someone who already got every email doesn't start again.
    - If the calculated time already passed, it's set to a day from then.
 
@@ -79,6 +80,16 @@ pg_cron calls `lead-cadence` every 15 minutes. Each run:
 ## Test mode
 
 While `TEST_MODE = true` in `lead-cadence/followups.ts`, only leads whose email belongs to a portal user with `sla_alerts = true` are in the cadence.
+
+**To read all the emails now**, without waiting or approving, call this with the email of a portal user:
+
+```
+curl.exe "https://<project-ref>.supabase.co/functions/v1/test-smtp-email?template=lead-cadence&to=<your email>" -H "Authorization: Bearer <anon key>"
+```
+
+The AI writes them on the spot from what the leads with that email told us, and nothing is saved. Add `&intake=landing` or `&intake=assessment` to pick the track, and `&steps=3` or `&steps=3,4` to write only those (all five may not fit in the function's time limit). It uses the same code as the real run, so deploy `test-smtp-email` too when that changes.
+
+To test the real flow:
 
 1. Make sure your portal user has the flag:
    ```sql
