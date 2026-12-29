@@ -31,7 +31,11 @@ export async function writeEmail(
 ) {
   const found = meta.required_resources ? await findResource(meta.required_resources, snapshot) : null;
 
-  const linked = found
+  const benchmark = found?.resource.kind === "benchmarks";
+  const linked = benchmark
+    ? `\nThe email is built around this figure. State it exactly as given, with who it describes, name its source in the text, and say what it means for the lead without claiming that it describes them. Don't write its link:
+"${found.resource.title}". ${found.covers}\n`
+    : found
     ? `\nThe email is built around this page of our website. Bring up a point it makes that fits the lead, and claim nothing about it that isn't here. Its link is added right after your text, so don't write the link:
 "${found.resource.title}". ${found.covers}\n`
     : "";
@@ -84,8 +88,8 @@ Fields:
 
   const notes: string[] = [];
   if (meta.required_resources && !found) notes.push(`Nothing is linked: "${meta.required_resources}" isn't a known resource.`);
-  if (written.needs_figures === true) {
-    notes.push("This email calls for data, but the AI can't search the web yet: it has general advice without figures.");
+  if (written.needs_figures === true && !benchmark) {
+    notes.push("This email calls for data, but the AI had no figures to use: it has general advice without figures.");
   }
 
   return {

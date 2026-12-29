@@ -13,7 +13,7 @@ They're rows of `marketing.followup_cadence_meta`, not code. A change applies to
 | `order` | The email's position |
 | `delay` | Days to wait after the previous email was **sent** (the first: after the lead was created) |
 | `content` | What the email is about. It's the prompt the AI writes it from |
-| `required_resources` | `blogs`, `case-studies` or null: what to pick for the lead and link |
+| `required_resources` | `blogs`, `case-studies`, `benchmarks` or null: what to pick for the lead and link |
 | `intake` | Where the lead came from: `landing` or `assessment` |
 
 Both intakes start with the same five steps:
@@ -22,7 +22,7 @@ Both intakes start with the same five steps:
 |---|---|---|---|
 | 1 | 1 | Helpful article for lead from our website | `blogs` |
 | 2 | 3 | Primary issue the user may be facing | |
-| 3 | 4 | Benchmark data relevant to the user | |
+| 3 | 4 | Benchmark data relevant to the user | `benchmarks` |
 | 4 | 6 | Similar customer success story | `case-studies` |
 | 5 | 7 | Tie in to booking a call | |
 
@@ -35,13 +35,13 @@ Both intakes start with the same five steps:
 | `supabase/functions/lead-cadence/index.ts` | The run, and `POST /lead-cadence/unsubscribe { token }` |
 | `…/lead-cadence/followups.ts` | Who is in the cadence, `TEST_MODE`, and sending one email |
 | `…/lead-cadence/generate.ts` | The AI request that writes an email |
-| `…/lead-cadence/resources.ts` | The articles and case studies, and the AI pick of the most relevant |
+| `…/lead-cadence/resources.ts` | The articles, case studies and benchmark figures, and the AI pick of the most relevant |
 | `…/lead-cadence/facts.ts` | `leadSnapshot`: everything collected about the lead, for the AI |
 | `…/lead-cadence/templates.ts` | The email's design, links, signature and footer |
 | `supabase/functions/lead/adminFollowups.ts` | `GET` / `POST /lead/admin-followups`: list, edit, approve, send now |
 | `supabase/functions/lead/adminCadence.ts` | `POST /lead/admin-cadence { lead_id, stop }`: stop or resume a lead's emails |
 | `components/admin/insights/followups-card.tsx` | The review card |
-| `supabase/migrations/20261229120000_followup_cadence.sql` | Both tables, the steps and the cron |
+| `supabase/migrations/20261229120000_followup_cadence.sql` | Both tables, the steps and the cron (`20261229130000_followup_benchmarks.sql` adds `benchmarks` to step 3) |
 | marketing site `src/pages/unsubscribe.astro` | The unsubscribe page the emails link to |
 
 `marketing.lead_emails` and `technical_reviews.cadence_summary` belong to the first version and aren't used anymore. The emails already sent were copied to `marketing.followup_emails`.
@@ -68,7 +68,7 @@ pg_cron calls `lead-cadence` every 15 minutes. Each run:
 - If its time passes without approval, it isn't sent: pick a new time and approve it, or use **Send now**.
 - If sending fails, it goes back to needing approval, with the error shown.
 
-**Benchmark data:** the AI can't search the web yet, so that email has general advice without figures, and a note tells the admin. Pending: choosing a search service with Kabir.
+**Benchmark data:** the AI picks one of the figures in `BENCHMARKS` (`resources.ts`), each checked at its original source, and names the source in the text. The link to the source is shown in Insights, to check the figure, but isn't in the email yet. It's a fixed list until the AI can search the web. Pending: choosing a search service with Kabir.
 
 ## Stopping it
 

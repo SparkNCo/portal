@@ -146,6 +146,7 @@ function FollowupForm({ followup: f }: Readonly<{ followup: Followup }>) {
     },
   });
   const busy = mutation.isPending;
+  const isSource = f.resource?.kind === "benchmarks";
 
   return (
     <div className="space-y-4 px-2 pb-5 pt-2 sm:pl-9">
@@ -166,7 +167,7 @@ function FollowupForm({ followup: f }: Readonly<{ followup: Followup }>) {
         <Textarea id={`body-${f.id}`} rows={12} value={body} disabled={busy} onChange={(e) => setBody(e.target.value)} />
         <p className="text-xs text-muted-foreground">
           Added after the text:{" "}
-          {f.resource && (
+          {f.resource && !isSource && (
             <>
               link to{" "}
               <a href={f.resource.url} target="_blank" rel="noreferrer" className="text-foreground underline">
@@ -178,6 +179,14 @@ function FollowupForm({ followup: f }: Readonly<{ followup: Followup }>) {
           {f.booking_link && "“Book a call” button, "}
           Kabir&apos;s signature and the unsubscribe link.
         </p>
+        {f.resource && isSource && (
+          <p className="text-xs text-muted-foreground">
+            Check the figure at its source (this link isn&apos;t in the email):{" "}
+            <a href={f.resource.url} target="_blank" rel="noreferrer" className="text-foreground underline">
+              {f.resource.title}
+            </a>
+          </p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`time-${f.id}`} className="smalltext">Send on (your time)</Label>

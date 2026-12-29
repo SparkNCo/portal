@@ -8,7 +8,8 @@ import { requestJson } from "../lib/aiClient.ts";
 export const SITE = "https://buildwithspark.co";
 
 export type Resource = { kind: string; title: string; url: string };
-type Item = { slug: string; title: string; covers: string };
+// `url`: only when it isn't a page of ours.
+type Item = { slug: string; title: string; covers: string; url?: string };
 
 // Never link buildwithspark.co/blog itself: there's no blog index page (404).
 const BLOG_POSTS: Item[] = [
@@ -127,7 +128,106 @@ const CASE_STUDIES: Item[] = [
   },
 ];
 
+// Figures for the benchmark email, each read on the linked page on 2026-12-29.
+// The page is linked in Insights, for the admin to check the figure, but not in
+// the email. Check the figure at its original
+// source before adding one, not on a page that quotes it.
+const BENCHMARKS: Item[] = [
+  {
+    slug: "features-used",
+    title: "Pendo, 2024 software benchmarks",
+    url: "https://www.pendo.io/pendo-blog/product-benchmarks/",
+    covers:
+      "On average, 6.4% of a software product's features drive 80% of its clicks, in Pendo's 2024 customer data. Closest to: deciding what to build first, long feature lists, features nobody uses, hard-to-use or confusing products, building and MVP stages.",
+  },
+  {
+    slug: "breaches-vulnerabilities",
+    title: "Verizon, 2026 Data Breach Investigations Report",
+    url: "https://www.verizon.com/about/news/breach-industry-wide-dbir-finds",
+    covers:
+      "31% of data breaches start with attackers exploiting a software vulnerability, which passed stolen credentials as the top way in for the first time. Closest to: getting hacked, leaking user data, outdated dependencies, no security scans, live products.",
+  },
+  {
+    slug: "ai-code-security",
+    title: "Veracode, AI-generated code security research",
+    url: "https://www.veracode.com/blog/ai-generated-code-security-risks/",
+    covers:
+      "45% of the AI-generated code in Veracode's tests of over 100 AI models contained security flaws. Closest to: apps built with AI tools, no code review, getting hacked, code that's messy or hard to maintain.",
+  },
+  {
+    slug: "ai-adoption-trust",
+    title: "Google, 2025 DORA report",
+    url: "https://blog.google/technology/developers/dora-report-2025/",
+    covers:
+      "90% of software professionals use AI at work, but 30% trust it only a little or not at all, in a survey of nearly 5,000. Closest to: teams that code with AI, reviews and testing, shipping too slowly, CTOs and heads of engineering.",
+  },
+  {
+    slug: "ai-accuracy",
+    title: "Stack Overflow, 2025 Developer Survey",
+    url: "https://survey.stackoverflow.co/2025/ai",
+    covers:
+      "More developers distrust the accuracy of AI tools (46%) than trust it (33%). Closest to: products with AI features, wrong or risky AI answers, checking AI output.",
+  },
+  {
+    slug: "mfa",
+    title: "Microsoft Research, study on multifactor authentication (2023)",
+    url: "https://arxiv.org/abs/2305.00945",
+    covers:
+      "Two-step login (MFA) cut the risk of an account being compromised by 99.22% in a Microsoft study, and by 98.56% when the password had already leaked. Closest to: no two-step login on admin, hosting or code accounts, getting hacked, enterprise reviews.",
+  },
+  {
+    slug: "outages-monitoring",
+    title: "New Relic, 2025 Observability Forecast",
+    url: "https://newrelic.com/press-release/20250917",
+    covers:
+      "23% of teams that monitor their whole system have a high-impact outage at least weekly, against 40% of teams that don't, in a survey of 1,700 IT and engineering teams and leaders. Closest to: going down silently, no alerts, finding out from customers, live products and scaling systems.",
+  },
+  {
+    slug: "site-speed",
+    title: "Portent, site speed and conversion study",
+    url: "https://www.portent.com/blog/analytics/research-site-speed-hurting-everyone.htm",
+    covers:
+      "B2B sites that load in 1 second convert 3 times as many visitors as sites that load in 5 seconds, in an analysis of 20 websites. Closest to: slowing down with many users, slow pages, no revenue, losing visitors.",
+  },
+  {
+    slug: "cloud-waste",
+    title: "Flexera, 2026 State of the Cloud Report",
+    url: "https://www.flexera.com/about-us/press-center/flexera-finds-cloud-value-is-rising-while-ai-waste-grows",
+    covers:
+      "Companies estimate that 29% of their cloud spend is wasted, the first increase in five years, driven by AI workloads. Closest to: costing too much to run, no alerts for bill spikes, AI usage costs, scaling systems.",
+  },
+  {
+    slug: "bot-traffic",
+    title: "Thales, 2026 Bad Bot Report",
+    url: "https://cpl.thalesgroup.com/about-us/newsroom/ai-driven-bot-attacks-surged-according-to-bad-bot-report",
+    covers:
+      "Bots, good and bad, made up more than 53% of all web traffic in 2025, and people 47%. Closest to: abuse by bots or spammers, fake accounts, no limits on requests, sign-up protection, marketplaces.",
+  },
+  {
+    slug: "accessibility",
+    title: "WebAIM Million, 2026",
+    url: "https://webaim.org/projects/million/",
+    covers:
+      "95.9% of the top one million home pages had detectable accessibility failures in February 2026, up from 94.8% in 2025. Closest to: accessibility, screen readers, public-sector or education customers, hard-to-use products.",
+  },
+  {
+    slug: "reviews-stars",
+    title: "BrightLocal, 2026 Local Consumer Review Survey",
+    url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
+    covers:
+      "68% of consumers will only use a local business rated four stars or more, up from 55% in 2025. Closest to: bad reviews, consumer products, local businesses, marketplaces.",
+  },
+  {
+    slug: "checkout-too-long",
+    title: "Baymard Institute, cart abandonment research",
+    url: "https://baymard.com/lists/cart-abandonment-rate",
+    covers:
+      "17% of US online shoppers have abandoned an order because the checkout was too long or complicated. Closest to: online stores, payments, confusing for new users, hard-to-use products, losing users before they pay.",
+  },
+];
+
 const RESOURCES: Record<string, { items: Item[]; url: (item: Item) => string }> = {
+  benchmarks: { items: BENCHMARKS, url: (item) => item.url! },
   blogs: { items: BLOG_POSTS, url: (item) => `${SITE}/blog/${item.slug}` },
   "case-studies": { items: CASE_STUDIES, url: () => `${SITE}/case-studies` },
 };

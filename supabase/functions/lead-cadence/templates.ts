@@ -62,6 +62,8 @@ ${table(
 </body></html>`;
 }
 
+// Kinds that aren't here get no link: the source of a benchmark figure is only
+// for the admin to check, in Insights.
 const LINK_LABEL: Record<string, string> = { blogs: "Read the article", "case-studies": "Read the case study" };
 
 export function followupHtml(
@@ -72,7 +74,7 @@ export function followupHtml(
   const { resource } = email;
   const rows = [
     ...paragraphs.map((text) => p(escapeHtml(text).replaceAll("\n", "<br />"))),
-    ...(resource ? [p(`${LINK_LABEL[resource.kind] ?? "Read more"}: ${a(resource.url, resource.title)}`)] : []),
+    ...(resource && LINK_LABEL[resource.kind] ? [p(`${LINK_LABEL[resource.kind]}: ${a(resource.url, resource.title)}`)] : []),
     ...(email.booking_link ? [button(BOOKING_URL, "Book a call")] : []),
     p("<strong>Kabir</strong>"),
   ];
