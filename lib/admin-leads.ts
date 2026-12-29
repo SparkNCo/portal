@@ -51,6 +51,8 @@ export type EmailRow = {
   status: EmailStatus;
   scheduled_at: string;
   sent_at: string | null;
+  // The lead's email, lowercase: the cadence goes on across its leads.
+  address: string;
 };
 // marketing.followup_cadence_meta: `delay` is days since the previous email.
 export type CadenceStep = { order: number; delay: number; content: string; intake: string };
@@ -159,7 +161,7 @@ export function buildLeads(o: LeadsOverview): Lead[] {
   const reviewsBy = groupBy(o.reviews, (r) => r.lead_id);
   const proposalsBy = groupBy(o.proposals, (p) => p.lead_id);
   const accountBy = new Map(o.accounts.filter((a) => a.proposal_id).map((a) => [a.proposal_id!, a]));
-  const emailsBy = groupBy(o.emails ?? [], (e) => e.lead_id);
+  const emailsBy = groupBy(o.emails ?? [], (e) => e.address);
 
   return o.leads.map((l) => {
     const reviews = reviewsBy.get(l.lead_id) ?? [];
@@ -201,9 +203,18 @@ export function buildLeads(o: LeadsOverview): Lead[] {
     if (proposal) events.push({ step: "proposal", label: "Proposal created", at: proposal.created_at, detail: proposal.stage ?? undefined });
     if (signed) events.push({ step: "signed", label: "Proposal signed", at: signed });
     if (account) events.push({ step: "account", label: "Portal account created", at: account.created_at, detail: account.clientName ?? undefined });
-    const cadence = leadCadence(l, booked, reviews.length > 0, emailsBy.get(l.lead_id) ?? [], o.cadenceSteps ?? []);
-    for (const e of cadence.steps) {
-      if (e.status === "sent") events.push({ step: "lead", label: `Email ${e.step} sent`, at: e.at, detail: e.subject ?? undefined });
+    const cadence = leadCadence(
+      l,
+      booked,
+      reviews.length > 0,
+      emailsBy.get((l.email ?? "").trim().toLowerCase()) ?? [],
+      o.cadenceSteps ?? [],
+    );
+    for (const e of o.emails ?? []) {
+      // Only this lead's own, unlike the cadence.
+      if (e.lead_id === l.lead_id && e.status === "sent") {
+        events.push({ step: "lead", label: `Email ${e.step} sent`, at: e.sent_at, detail: e.subject });
+      }
     }
     events.sort(byDate);
 
@@ -224,6 +235,7 @@ export function buildLeads(o: LeadsOverview): Lead[] {
   });
 }
 
+// `emails`: the ones for this email address, from any of its leads.
 export function leadCadence(
   l: LeadRow,
   booked: boolean,
@@ -231,9 +243,11 @@ export function leadCadence(
   emails: EmailRow[],
   cadenceSteps: CadenceStep[],
 ): LeadCadence {
-  const written = [...emails].sort((a, b) => a.step - b.step);
+  // One per step: the latest, if a step went to two of their leads.
+  const byStep = new Map([...emails].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)).map((e) => [e.step, e]));
+  const written = [...byStep.values()].sort((a, b) => a.step - b.step);
   const last = written.at(-1);
-  const intake = last?.intake ?? (assessed ? "assessment" : "landing");
+  const intake = emails.find((e) => e.lead_id === l.lead_id)?.intake ?? (assessed ? "assessment" : "landing");
   const content = (step: number, from: string) => cadenceSteps.find((s) => s.order === step && s.intake === from)?.content;
   const steps: LeadCadence["steps"] = [
     ...written.map((e) => ({

@@ -1,6 +1,8 @@
 // @ts-nocheck
-// SPA-783: what the AI is told about a lead: their assessment, or what they
-// typed in the landing page form.
+// SPA-783: everything we've collected about a lead, in one object for the AI
+// that picks the article or case study and writes the email. The same steps
+// for every lead, wherever they came from.
+import { db, rowsIn } from "./followups.ts";
 import { questionnaire } from "../technical-review/engine/questionnaire.ts";
 import { CHECKS } from "../technical-review/engine/catalog.ts";
 
@@ -69,25 +71,73 @@ function readableAnswers(answers: Record<string, unknown>): string[] {
     .map(([id, value]) => `${index.get(id)?.text ?? id} → ${label(id, value)}`);
 }
 
-export function leadFacts(lead: any, review: any | null): Record<string, unknown> {
-  const role = review?.role ?? lead.role ?? null;
-  const base = {
-    stage: review?.stage ?? lead.stage ?? "unknown",
-    role: ROLES[role] ?? role ?? "unknown",
-    company: lead.company ?? undefined,
-    industry: lead.industry ?? undefined,
-    project_description: lead.description ?? undefined,
-  };
-  if (!review) return base;
+const isEmpty = (value: unknown) =>
+  value == null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && value.length === 0);
+
+// 0 to 0 is what the form saves when nobody picked one.
+const range = (min: unknown, max: unknown) => (Number(min ?? 0) === 0 && Number(max ?? 0) === 0 ? null : { min: min ?? null, max: max ?? null });
+
+// The same email can have several leads (the form, then the assessment): they
+// are read together, and the newest one that has a value wins. What nobody
+// filled in is null, so the object always has the same fields.
+//
+// Left out on purpose, since they don't help to write and the AI provider has
+// no use for them: the email address, IDs, tokens, and booking and sending
+// states.
+export async function leadSnapshot(email: string): Promise<Record<string, unknown>> {
+  const { data: leads, error } = await db()
+    .from("leads")
+    .select(
+      "lead_id, created_at, first_name, last_name, company, industry, role, stage, description, build_scale, budget_min, budget_max, estimateTime_min, estimateTime_max, features",
+    )
+    .ilike("email", email.trim().replace(/([\\%_])/g, "\\$1"))
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`marketing.leads: ${error.message}`);
+  const reviews = await rowsIn(
+    "technical_reviews",
+    "created_at, role, stage, concerns, answers, completed_at, overall_score, area_scores, critical_flags, blind_spots, idea_gaps",
+    "lead_id",
+    (leads ?? []).map((l) => l.lead_id),
+  );
+  // Newest first, like the leads.
+  reviews.sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  const newest = (rows: any[], column: string) => rows.map((row) => row[column]).find((value) => !isEmpty(value)) ?? null;
+  // Both ends from the same lead.
+  const newestRange = (min: string, max: string) =>
+    (leads ?? []).map((l) => range(l[min], l[max])).find((value) => value !== null) ?? null;
+
+  // The assessment asks for these too, and says it better than the form.
+  const role = newest(reviews, "role") ?? newest(leads ?? [], "role");
+  const stage = newest(reviews, "stage") ?? newest(leads ?? [], "stage");
+  const name = [newest(leads ?? [], "first_name"), newest(leads ?? [], "last_name")].filter(Boolean).join(" ");
+  const worries = newest(reviews, "concerns");
+  const answers = readableAnswers(Object.assign({}, ...[...reviews].reverse().map((r) => r.answers ?? {})));
+  // The results go together, from one assessment.
+  const finished = reviews.find((r) => r.completed_at) ?? null;
+
   return {
-    ...base,
-    worries: (review.concerns ?? []).map((c: string) => CONCERNS[c] ?? c),
-    finished_the_assessment: !!review.completed_at,
-    answers: readableAnswers(review.answers),
-    ...(review.completed_at && {
-      critical_flags: review.critical_flags,
-      blind_spots: review.blind_spots,
-      idea_gaps: review.idea_gaps,
-    }),
+    name: name || null,
+    company: newest(leads ?? [], "company"),
+    industry: newest(leads ?? [], "industry"),
+    role: ROLES[role] ?? role,
+    stage,
+    project: {
+      description: newest(leads ?? [], "description"),
+      scale: newest(leads ?? [], "build_scale"),
+      features: (newest(leads ?? [], "features") ?? []).map((f: any) => ({ title: f.title, description: f.description })),
+      monthly_budget_usd: newestRange("budget_min", "budget_max"),
+      timeline_months: newestRange("estimateTime_min", "estimateTime_max"),
+    },
+    assessment: {
+      status: finished ? "finished" : reviews.length > 0 ? "started, not finished" : "not taken",
+      worries: (worries ?? []).map((c: string) => CONCERNS[c] ?? c),
+      answers,
+      overall_score: finished?.overall_score ?? null,
+      area_scores: (finished?.area_scores ?? []).map((a: any) => ({ area: a.label ?? a.area, score: a.score, status: a.status })),
+      critical_flags: (finished?.critical_flags ?? []).map((f: any) => f.title ?? f),
+      blind_spots: finished?.blind_spots ?? [],
+      idea_gaps: finished?.idea_gaps ?? [],
+    },
   };
 }

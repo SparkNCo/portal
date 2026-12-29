@@ -39,13 +39,13 @@ async function testRecipients(): Promise<Set<string>> {
 
 // The leads in the cadence right now: eligible, not stopped or unsubscribed,
 // and with no call booked on any lead with their email. When one email has
-// several leads (the assessment makes one per run), only the newest is in.
+// several leads (the assessment makes one per run), only the newest is in, with
+// all of them in `lead_ids`: the cadence is per email, so it goes on from what
+// the older ones already got.
 export async function activeLeads(): Promise<any[]> {
   const { data: candidates, error } = await db()
     .from("leads")
-    .select(
-      "lead_id, created_at, first_name, last_name, email, company, industry, description, role, stage, discovery_state, cadence_token",
-    )
+    .select("lead_id, created_at, first_name, last_name, email, company, discovery_state, cadence_token")
     .eq("cadence_eligible", true)
     .is("cadence_stopped_at", null)
     .not("email", "is", null)
@@ -53,24 +53,32 @@ export async function activeLeads(): Promise<any[]> {
     .order("created_at", { ascending: false });
   if (error) throw new Error(`marketing.leads: ${error.message}`);
 
-  const sameEmail = await rowsIn("leads", "email, booking_status", "email", (candidates ?? []).map((l) => l.email));
+  const sameEmail = await rowsIn("leads", "lead_id, email, booking_status", "email", (candidates ?? []).map((l) => l.email));
   const booked = new Set(sameEmail.filter((l) => l.booking_status === "confirmed").map((l) => lower(l.email)));
   const allowed = TEST_MODE ? await testRecipients() : null;
 
-  const seen = new Set<string>();
-  return (candidates ?? []).filter((l) => {
+  const idsByEmail = new Map<string, Set<string>>();
+  for (const l of [...(candidates ?? []), ...sameEmail]) {
     const email = lower(l.email);
-    if (!email || booked.has(email) || seen.has(email)) return false;
-    if (allowed && !allowed.has(email)) return false;
-    seen.add(email);
-    return true;
-  });
+    idsByEmail.set(email, (idsByEmail.get(email) ?? new Set()).add(l.lead_id));
+  }
+
+  const seen = new Set<string>();
+  return (candidates ?? [])
+    .filter((l) => {
+      const email = lower(l.email);
+      if (!email || booked.has(email) || seen.has(email)) return false;
+      if (allowed && !allowed.has(email)) return false;
+      seen.add(email);
+      return true;
+    })
+    .map((l) => ({ ...l, lead_ids: [...idsByEmail.get(lower(l.email))!] }));
 }
 
 // Which rows of followup_cadence_meta a lead follows. A new source needs its
 // own rows there and a way to tell its leads apart here.
-export const intakeOf = (lead: any, review: any | null): string =>
-  review || lead.discovery_state === "technical_review" ? "assessment" : "landing";
+export const intakeOf = (lead: any, reviewed: boolean): string =>
+  reviewed || lead.discovery_state === "technical_review" ? "assessment" : "landing";
 
 // Sends an approved email. It's marked as sent before sending, so two runs
 // can't both send it, and what goes out is the text as it was at that moment.

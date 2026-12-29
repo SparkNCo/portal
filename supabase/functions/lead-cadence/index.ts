@@ -14,11 +14,12 @@
 import { corsHeaders } from "../utils/headers.ts";
 import { AiBusyError, aiEnabled } from "../lib/aiClient.ts";
 import { DAY, TEST_MODE, activeLeads, db, intakeOf, rowsIn, sendFollowup } from "./followups.ts";
-import { leadFacts } from "./facts.ts";
+import { leadSnapshot } from "./facts.ts";
 import { writeEmail, type Meta } from "./generate.ts";
 
 const HOUR = 3_600_000;
-// Time to finish the assessment (or book a call) before the first draft.
+// Time to finish the assessment (or book a call) before a new lead's first
+// draft, also when the same person already got some emails.
 const FIRST_DRAFT_AFTER = 2 * HOUR;
 // A lead who never got the first email doesn't start weeks later.
 const CATCH_UP_DAYS = 2;
@@ -32,14 +33,16 @@ function json(data: unknown, status = 200) {
 }
 
 // The step to write next and when it should go out, or null if there's none
-// (all sent, or it's too early or too late for the first). `emails`: the
-// lead's, all sent.
+// (all sent, the lead just came in, or it's too late for the first).
+// `emails`: the ones sent to that email address, from any of its leads.
 export function nextStep(createdAt: number, emails: { step: number; sent_at: string }[], metas: Meta[], now: number) {
-  const last = emails.reduce((a, b) => (!a || b.step > a.step ? b : a), null);
-  const meta = metas.filter((m) => m.order > (last?.step ?? 0)).sort((a, b) => a.order - b.order)[0];
+  if (now - createdAt < FIRST_DRAFT_AFTER) return null;
+  const lastStep = Math.max(0, ...emails.map((e) => e.step));
+  const meta = metas.filter((m) => m.order > lastStep).sort((a, b) => a.order - b.order)[0];
   if (!meta) return null;
-  const at = (last ? Date.parse(last.sent_at) : createdAt) + meta.delay * DAY;
-  if (!last && (now - createdAt < FIRST_DRAFT_AFTER || now - at > CATCH_UP_DAYS * DAY)) return null;
+  const started = emails.length > 0;
+  const at = (started ? Math.max(...emails.map((e) => Date.parse(e.sent_at))) : createdAt) + meta.delay * DAY;
+  if (!started && now - at > CATCH_UP_DAYS * DAY) return null;
   // Already past: a day from now, so there's time to review it.
   return { meta, scheduledAt: new Date(at > now ? at : now + DAY).toISOString() };
 }
@@ -47,12 +50,11 @@ export function nextStep(createdAt: number, emails: { step: number; sent_at: str
 async function run(): Promise<Response> {
   const started = Date.now();
   const leads = await activeLeads();
-  const leadIds = leads.map((l) => l.lead_id);
   const emails = await rowsIn(
     "followup_emails",
     "id, lead_id, step, subject, body, status, scheduled_at, sent_at",
     "lead_id",
-    leadIds,
+    leads.flatMap((l) => l.lead_ids),
   );
   const leadById = new Map(leads.map((l) => [l.lead_id, l]));
 
@@ -60,8 +62,9 @@ async function run(): Promise<Response> {
   const drafted: { lead_id: string; step: number }[] = [];
   const failed: { lead_id: string; step: number; error: string }[] = [];
 
-  // 1. Send what's approved and due.
-  const due = emails.filter((e) => e.status === "approved" && Date.parse(e.scheduled_at) <= started);
+  // 1. Send what's approved and due. Not what an older lead of the same person
+  // left waiting: a new one replaces it below.
+  const due = emails.filter((e) => leadById.has(e.lead_id) && e.status === "approved" && Date.parse(e.scheduled_at) <= started);
   for (const [i, email] of due.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS));
     const result = await sendFollowup(email.id, leadById.get(email.lead_id));
@@ -76,34 +79,32 @@ async function run(): Promise<Response> {
   }
 
   // 2. Write the next one for the leads with none waiting.
-  const emailsOf = (leadId: string) => emails.filter((e) => e.lead_id === leadId).sort((a, b) => a.step - b.step);
-  const free = leads.filter((l) => emailsOf(l.lead_id).every((e) => e.status === "sent"));
+  const free = leads.filter((l) => !emails.some((e) => e.lead_id === l.lead_id && e.status !== "sent"));
   if (free.length > 0 && aiEnabled()) {
     const { data: metas, error } = await db()
       .from("followup_cadence_meta")
       .select("id, order, delay, content, required_resources, intake");
     if (error) throw new Error(`marketing.followup_cadence_meta: ${error.message}`);
-    const reviews = await rowsIn(
-      "technical_reviews",
-      "lead_id, created_at, role, stage, concerns, answers, completed_at, critical_flags, blind_spots, idea_gaps",
-      "lead_id",
-      free.map((l) => l.lead_id),
-    );
-    // Their latest review.
-    const reviewByLead = new Map<string, any>();
-    for (const r of reviews.sort((a, b) => a.created_at.localeCompare(b.created_at))) reviewByLead.set(r.lead_id, r);
+    // Only to know which steps they follow (intakeOf).
+    const reviews = await rowsIn("technical_reviews", "lead_id", "lead_id", free.map((l) => l.lead_id));
+    const reviewed = new Set(reviews.map((r) => r.lead_id));
 
     for (const lead of free) {
       if (Date.now() - started > DRAFTING_BUDGET_MS) break;
-      const review = reviewByLead.get(lead.lead_id) ?? null;
-      const intake = intakeOf(lead, review);
-      const previous = emailsOf(lead.lead_id);
+      const intake = intakeOf(lead, reviewed.has(lead.lead_id));
+      const theirs = emails.filter((e) => lead.lead_ids.includes(e.lead_id));
+      const previous = theirs.filter((e) => e.status === "sent").sort((a, b) => a.sent_at.localeCompare(b.sent_at));
       const next = nextStep(Date.parse(lead.created_at), previous, (metas ?? []).filter((m) => m.intake === intake), Date.now());
       if (!next) continue;
       const step = next.meta.order;
       try {
         const firstName = String(lead.first_name ?? "").trim().split(/\s+/)[0] || "there";
-        const draft = await writeEmail(next.meta, firstName, leadFacts(lead, review), previous);
+        const draft = await writeEmail(next.meta, firstName, await leadSnapshot(lead.email), previous);
+        const replaced = theirs.filter((e) => e.status !== "sent").map((e) => e.id);
+        if (replaced.length > 0) {
+          const { error: deleteError } = await db().from("followup_emails").delete().in("id", replaced).neq("status", "sent");
+          if (deleteError) throw new Error(deleteError.message);
+        }
         const { error: insertError } = await db()
           .from("followup_emails")
           .insert({ ...draft, lead_id: lead.lead_id, meta_id: next.meta.id, step, intake, scheduled_at: next.scheduledAt });
