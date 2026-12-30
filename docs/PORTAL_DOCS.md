@@ -451,7 +451,7 @@ Backlog → Planning → Business Review → Development → QA → UAT → Done
 
 Defined in `STATUS_ORDER` (`components/client/issues.types.ts`) — used for sorting/ordering elsewhere in the app. The Description tab has no generic "advance to next state" control. State only changes at these specific points, available to every role:
 
-- **Business Review → Development**: a **"Complete Review"** button, always available — it doesn't block on open questions (that used to make the button vanish with no explanation). Instead the Clarifications tab shows a warning icon while any question is unanswered; requirement updates don't count toward that.
+- **Business Review → Development**: a **"Complete Review"** button, always available — it doesn't block on open questions (that used to make the button vanish with no explanation). The Clarifications tab shows no count; its orange dot flags changes the user hasn't seen.
 - **UAT → Done / QA**: two buttons appear while the issue is in UAT — **"Approved"** (→ `Done`) and **"Fixes Required"** (→ back to `QA`).
 - **Done → Development**: a **"Move back to Development"** button reopens a completed issue.
 
@@ -628,7 +628,7 @@ At the top of the Dashboard, `AskProject` (`components/dashboard/ask-project.tsx
 
 ### 5.3 Dashboard Cards (2-column grid)
 
-**Project Stats — `ProgressPieChart`**  
+**Project Progress — `ProgressPieChart`**  
 Donut chart of issues by status with legend, total task count, and completion percentage. Computed entirely client-side from `allIssues`.
 
 **SDLC Metrics — `SoftwareKPIs`** *("SDLC Metrics" is the user-facing name only — the table (`dora_metrics`), edge functions (`dora/`, `get-dora-metrics/`), and internal types/keys (`DoraMetric`, `dorametrics_id`, the `["dora-metrics"]` query key) are still named after the original "DORA metrics" feature and haven't been renamed.*
@@ -709,7 +709,7 @@ User lands on /{slug}/dashboard
 |---|---|
 | `app/[slug]/(portal)/dashboard/page.tsx` | Main client dashboard page |
 | `app/[slug]/(portal)/layout.tsx` | Shared layout — AuthGate, Sidebar, ConsentProvider |
-| `components/client/progress-pie-chart.tsx` | Project Stats donut chart |
+| `components/client/progress-pie-chart.tsx` | Project Progress donut chart |
 | `components/roadmap/software-kpis.tsx` | SDLC Metrics card |
 | `components/client/priority-tasks.tsx` | Issue list (Business Review + Acceptance Testing) |
 | `components/client/issue-detail-modal.tsx` | Issue detail modal |
@@ -832,11 +832,11 @@ User lands on /{slug}/developer
 
 ### Layout
 
-Top to bottom: **Project Stats & SDLC Metrics** (one card: its heading, minimized until opened, with both panels inside it once open — each still pinnable on its own; open or closed is kept per user in `portal.user_layout` as `monitor:stats`; SDLC Metrics only fetches once it's open, SPA-759), Releases, Projects Timeline, Metrics.
+Top to bottom: **Delivery Quality Metrics** (one card: its heading, minimized until opened, with both panels inside it once open — each still pinnable on its own; open or closed is kept per user in `portal.user_layout` as `monitor:delivery_quality`; SDLC Metrics only fetches once it's open, SPA-759), Releases, Projects Timeline, Metrics.
 
 ### 7.1 Data loaded on mount
 
-Three independent fetches: `GET /issues?slug=` (feeds `ProgressPieChart`/"Project Stats", same as the Client Dashboard — not merged with the data below), `GET /roadmap/?slug={slug}` (initiative + projects + milestones, **plus the initiative's team-wide cycle list**), and `GET /issueMetrics/?slug=` (7.4). A fourth, `GET /roadmap?cycleId=`, fires on demand when a cycle cell is clicked (7.3), not on mount.
+Three independent fetches: `GET /issues?slug=` (feeds `ProgressPieChart`/"Project Progress", same as the Client Dashboard — not merged with the data below), `GET /roadmap/?slug={slug}` (initiative + projects + milestones, **plus the initiative's team-wide cycle list**), and `GET /issueMetrics/?slug=` (7.4). A fourth, `GET /roadmap?cycleId=`, fires on demand when a cycle cell is clicked (7.3), not on mount.
 
 ```
 {
@@ -883,7 +883,7 @@ Per-milestone cycle cells, colored by actual completion + due date (not Linear's
 | Open, not yet due | Blue/accent |
 | No issue that cycle | Uncolored |
 
-**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`, where it's edited in place (SPA-758; each save invalidates the `roadmap` query).
+**Cycle drill-down panel** — clicking any cell opens a panel showing the *real, complete, team-wide* issue list for that cycle (`GET /roadmap?cycleId=`, optionally scoped by project/milestone; a cycle's column header opens every ticket of the customer in that cycle, `&slug=`, narrowed to the initiative's projects), paginated, with client-side search + status/priority filters. Clicking an issue card opens `IssueDetailModal`, where it's edited in place (SPA-758; each save invalidates the `roadmap` query).
 
 ### 7.4 Metrics Panel — `MetricsPanel`
 
@@ -905,13 +905,13 @@ Stacked area chart driven by `cycle_metrics.issues_averages` — a day-by-day ar
 **Components available but not currently rendered:**  
 `CycleHistoryChart`, `CycleTable`, `UncompletedIssuesList` — imported in `metrics-panel.tsx` but not rendered in the current UI.
 
-Every panel on this page (Project Stats, SDLC Metrics, Timeline, Metrics) has a `PinButton` in its corner — pins that panel onto the viewer's own dashboard (`portal.pinned_panels`, `hooks/use-pinned-panels.ts`). Cross-page feature (also on Build/Bugs), not fully written up here.
+Every panel on this page (Project Progress, SDLC Metrics, Timeline, Metrics) has a `PinButton` in its corner — pins that panel onto the viewer's own dashboard (`portal.pinned_panels`, `hooks/use-pinned-panels.ts`). Cross-page feature (also on Build/Bugs), not fully written up here.
 
 ### 7.5 Data flow
 
 ```
 User lands on /{slug}/monitor
-  ├── GET /issues?slug → ProgressPieChart ("Project Stats")
+  ├── GET /issues?slug → ProgressPieChart ("Project Progress")
   ├── GET /roadmap/?slug → projects+milestones flattened, cycles pooled → RoadmapTimeline
   ├── GET /get-dora-metrics?linear_name= → SoftwareKPIs (9 SDLC tiles, 3x3 grid)
   ├── GET /issueMetrics/?slug → MetricsPanel (CycleBarChart + IssueMetricsView)
@@ -923,7 +923,7 @@ User lands on /{slug}/monitor
 | File | Responsibility |
 |---|---|
 | `app/[slug]/(portal)/monitor/page.tsx` | Main page — fetches issues/roadmap data |
-| `components/client/progress-pie-chart.tsx` | "Project Stats" donut, shared with Client Dashboard |
+| `components/client/progress-pie-chart.tsx` | "Project Progress" donut, shared with Client Dashboard |
 | `components/roadmap/software-kpis.tsx` | Software KPIs — fetches/renders the 9 SDLC tiles |
 | `components/roadmap/roadmap-timeline.tsx` | Timeline shell — cycle windowing, drill-down fetch/state |
 | `components/roadmap/ProjectRow.tsx` | Collapsed/expanded project row, per-milestone cycle membership |

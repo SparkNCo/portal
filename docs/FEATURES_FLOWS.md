@@ -81,7 +81,7 @@ Backlog → Planning → Business Review → Development → QA → UAT → Done
 
 Defined in `STATUS_ORDER` (`components/client/issues.types.ts`) — used for sorting/ordering elsewhere in the app. The Description tab has no generic "advance to next state" control. State only changes at these specific points, available to every role:
 
-- **Business Review → Development**: a **"Complete Review"** button. It stays available even with open questions — blocking it entirely was confusing, since adding a question would make the button vanish with no explanation — but the Clarifications tab itself shows a warning icon while any question is unanswered (`unansweredDecisionsCount`; requirement updates are excluded from that count, since they're statements, not questions).
+- **Business Review → Development**: a **"Complete Review"** button. It stays available even with open questions — blocking it entirely was confusing, since adding a question would make the button vanish with no explanation. The Clarifications tab shows no count; its orange dot (SPA-766) flags new questions, answers and requirement updates the user hasn't seen.
 - **UAT → Done / QA**: two buttons appear while the issue is in UAT — **"Approved"** (→ `Done`) and **"Fixes Required"** (→ back to `QA`).
 - **Done → Development**: a **"Move back to Development"** button reopens a completed issue.
 
@@ -111,9 +111,9 @@ Allowed for:
 1. Opens an issue → **Tests** tab → **+ Add test case**, which opens `TestPicker`.
 2. Typing 10+ characters searches two lists in parallel:
    - **Existing tests** — a plain title search (`ILIKE`), scoped to the ticket's `project_slug`.
-   - **Similar tests** — semantic search debounced 3s after typing stops, backed by pgvector (see "Vector search (pgvector)" under §8 below). The backend only returns matches scoring ≥ 0.8 (`SIMILARITY_THRESHOLD` in `tests/index.ts`); the frontend also filters at a legacy ≥ 0.7 (`SIMILARITY_THRESHOLD` in `test-picker.tsx`), which is a no-op today since nothing the backend returns ever scores below 0.8 anyway.
+   - **Similar tests** — semantic search debounced 3s after typing stops, backed by pgvector (see "Vector search (pgvector)" under §8 below). Only matches scoring ≥ 0.85 are shown: the backend filters at that value (`SIMILARITY_THRESHOLD` in `tests/index.ts`), and the frontend at the same one (`SIMILARITY_THRESHOLD` in `test-picker.tsx`), so it holds whichever is deployed first. (Raised from 0.7 to 0.8, then to 0.85.)
 3. **Picking an existing test** pre-fills "Expected" from the most recent execution of that same test on any other ticket (`GET /test-executions?test_id=`), and lets the steps be edited inline **only if the test has never passed on another ticket** (`last_passed_execution_id` is null — once a test has passed somewhere, its steps become read-only everywhere, protecting a certified "recipe"). Attaching calls `POST /test-executions` with `{ test_id, issue_id, expected, created_by }`, plus `PATCH /tests/update` first if the steps were actually edited.
-4. **Typing a name with no matching test** and choosing "Create new test" instead opens a title/steps/expected form. Submitting calls `POST /tests` with `{ project_slug, title, steps, created_by }` to create the reusable definition, then `POST /test-executions` to attach it — same as step 3.
+4. **Creating a new test**: "Create new test" waits for the similar-tests check to finish (so the matches are seen first), then is always available, also next to similar tests ("Create new test "…" anyway"). A test is shared by every ticket that uses it, so reusing one and editing its steps changes it everywhere; a new one changes nothing else. A test already attached to this ticket stays inert in the list (one instance per ticket). Choosing it opens a title/steps/expected form. Submitting calls `POST /tests` with `{ project_slug, title, steps, created_by }` to create the reusable definition, then `POST /test-executions` to attach it — same as step 3.
 5. Either way, the execution is created with status **`draft`**.
 
 **Steps editor:** one input per step, drag-to-reorder (`@dnd-kit`). Pressing **Enter** in any step inserts a new empty step right after it and focuses it, so a list can be typed out without reaching for "+ Add step" each time.
@@ -172,7 +172,7 @@ draft → approved → passed
 Data is fetched from Supabase's `decisions` table on modal open. Every row still has one of two `type`s (`20260921190000_add_type_to_decisions.sql`):
 
 - **`question`** — the original ask/answer flow (4a/4b below).
-- **`requirement_update`** — a plain statement, added via the **"Update Requirement"** button. It never gets an answer: no "Submit your decision" form renders for it, it's excluded from `unansweredDecisionsCount` (so it never trips the tab's warning icon or blocks "Complete Review"), and it can't be deleted (the delete button in 4a only ever renders for `question` rows). Available to **every role**, not gated behind `canAsk`/`canAnswer` — anyone can leave a "here's what actually changed" note without it turning into a question someone has to formally answer.
+- **`requirement_update`** — a plain statement, added via the **"Update Requirement"** button. It never gets an answer: no "Submit your decision" form renders for it, it never counts as an unanswered question, and it can't be deleted (the delete button in 4a only ever renders for `question` rows). Available to **every role**, not gated behind `canAsk`/`canAnswer` — anyone can leave a "here's what actually changed" note without it turning into a question someone has to formally answer.
 
 ### 4a. Developer asks a question
 
@@ -181,7 +181,11 @@ Data is fetched from Supabase's `decisions` table on modal open. Every row still
 3. `POST /issues` is called with `{ issueId, question, ownerEmail, type: "question" }` (`handleAddComment`, `supabase/functions/issues/updateIsste.ts`).
 4. The new question appears in the list with no answer yet. Notifies the project as `decision_requested`.
 
-**Deleting a question** (admin/developer only, and only while it has no answer yet — `handleDeleteDecision` enforces both server-side): a trash icon next to the question. `DELETE /issues/decision` with `{ decisionId, requesterEmail }`; `409` if it's already been answered.
+**Editing and deleting a clarification** (`handleEditClarification`, `handleDeleteDecision` in `supabase/functions/issues/updateIsste.ts` enforce the same rules server-side): a pencil and a trash icon next to it.
+- **Its creator** (`decisions.owner_email`, compared ignoring case) edits and deletes their own: a question while it has no answer yet, a requirement update (no answer flow) any time.
+- **Admins and developers** also delete any question with no answer yet (not someone else's requirement update).
+- **An answered question** is part of the record: nobody edits or deletes it (`409`).
+- Edit: `PATCH /issues/clarification` with `{ decisionId, question, requesterEmail }` rewrites its text and flags the ticket updated (`markIssueUpdated(…, "decisions")`: the card's badge and the Clarifications tab's dot). Delete: `DELETE /issues/decision` with `{ decisionId, requesterEmail }`. Neither touches Linear / Jira: a clarification only goes there as a comment once a question is answered.
 
 ### 4b. Customer answers
 

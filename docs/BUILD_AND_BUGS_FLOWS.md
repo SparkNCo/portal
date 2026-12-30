@@ -134,7 +134,7 @@ A single horizontally scrollable row of **Suggested Feature** cards on the Build
 
 **Accept flow** (`acceptSuggestion.ts`):
 1. Resolves the project's Linear team and that team's **Backlog** state.
-2. Creates the Linear issue with the suggestion's title/description, the chosen priority, its project/milestone, `stateId = Backlog`, and `cycleId: null`. Note: a Linear team's "auto-add to active cycle" setting can still put the issue into a cycle.
+2. Creates the Linear issue with the suggestion's title/description, the chosen priority, its project/milestone, `stateId = Backlog`, and `cycleId: null`. Its estimate and cycle are set right after, in the background (see [Auto-prioritization](#auto-prioritization-spa-760)).
 3. Best-effort `upsertIssueVector` so the new ticket shows up right away in the similar-issues hint.
 4. Marks the row `accepted` with `priority`, `linear_issue_id`, `linear_issue_identifier`.
 5. The frontend toasts `Created {identifier} in Backlog` and invalidates both `["suggested-features", slug]` and `["linear-issues", slug]`, so the ticket appears in the Build page's Backlog panel without a reload.
@@ -175,7 +175,7 @@ Created in `supabase/migrations/20260909120000_create_suggested_features.sql`.
 
 ## Panel order
 
-Top to bottom, on Build and in `BUILD_TICKET_PANEL_IDS` (`lib/pinnable-panels.ts`): **Bugs**, **Clarification Needed** (`build_product_decisions`: Business Review tickets; it was "Business Reviews"), **Acceptance Testing** (`build_acceptance_testing`: UAT), **Awaiting Deployment** (`build_done`: Approved), **Recently Created** (`build_recently_created`), **Deployed** (`build_deployed`: Done and Completed, `DEPLOYED_STATUSES`, last finished first, so users see what's been deployed; its own query, as Done tickets are the most), **Unscheduled** (`build_backlog`: Backlog; it was "Refinement", and goes once tickets are scheduled automatically). The ids predate the renames and stay, so pins and saved "View all" keep working.
+Top to bottom, on Build and in `BUILD_TICKET_PANEL_IDS` (`lib/pinnable-panels.ts`), what needs the client first (SPA-767): **Input Required** (`build_product_decisions`: Business Review tickets; it was "Business Reviews", then "Clarification Needed"), **Verification Required** (`build_acceptance_testing`: UAT; it was "Acceptance Testing"), **Awaiting Deployment** (`build_done`: Approved), **Bugs**, **Recently Created** (`build_recently_created`), **Deployed** (`build_deployed`: Done and Completed, `DEPLOYED_STATUSES`, last finished first, so users see what's been deployed; its own query, as Done tickets are the most), **Unscheduled** (`build_backlog`: Backlog; it was "Refinement", and goes once tickets are scheduled automatically). The ids predate the renames and stay, so pins and saved "View all" keep working. Each panel says what it's for in italics under its title (`TICKET_PANEL_DESCRIPTIONS`, `components/build/build-ticket-panels.tsx`; also when pinned on the Dashboard): Input Required asks the client to review the open questions and design documents and clarify, after which the ticket is scheduled for development; Verification Required, to review the test results and demos and approve, after which it's scheduled for release; Awaiting Deployment, approved and waiting for the next release deployment.
 
 ## Bugs row
 
@@ -236,6 +236,70 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 **Clear path (marks viewed for that user only):**
 - Opening the full Issue Detail Modal (`components/client/issue-detail-modal.tsx`) fires `POST /issues/seen` with `{ issueId, userId: profile.id }` → `handleMarkIssueSeen` → `markIssueViewed(issueId, userId)`, which upserts *that user's* `issue_views` row and invalidates their `["issue-views", profile.id]` query — the badge disappears only for them. Skipped when the viewer is the author of the latest change (`isOwnUnseenUpdate`), since they never had a badge to clear.
 
+### Unseen dot on the modal's tabs (SPA-766)
+
+Inside the Issue Detail Modal, the **Description, Chat, Tests, Clarifications, Design and Demo** tabs each get an **orange dot in their top-right corner** while they have a change this user hasn't seen: an edit of the ticket (Description: title, description, priority, cycle or release), a new chat message, test, question / answer / requirement update, design link, or demo video / comment. The dots then say which tabs changed.
+
+**On the cards too:** grid, board, row and list cards show a small icon for each of those tabs with something new, with the same dot (`UnseenTabs`, `components/client/issue-cards.tsx`; `useUnseenTabs` reads every ticket's tabs at once). Clicking one opens the ticket on that tab; it goes away once the tab has been opened, not just the ticket. The envelope badge is hidden when the tab it's about already has its dot.
+
+**Where a ticket opens:** clicking the card opens its usual first tab, so the dots can be seen. (It used to jump to the changed tab, which marked it seen at once, so its dot never showed.) The envelope badge still jumps to the change.
+
+`issue_updates` / `issue_views` only know the ticket's *last* change and when the user opened the *ticket*, so the dots have their own two tables (migration `20261217120000_issue_tab_updates_and_views.sql`):
+
+| Table | Key | Notes |
+|---|---|---|
+| `portal.issue_tab_updates` | `issue_id`, `tab` | `updated_at`, `updated_by` (email): the last change in that tab. Written by `markIssueUpdated` with every change, next to `issue_updates` |
+| `portal.issue_tab_views` | `issue_id`, `user_id`, `tab` | `viewed_at`: when this user last opened that tab. Written by `POST /issues/seen` with `{ issueId, userId, tab }` → `markIssueTabViewed` |
+
+Only the edge functions write them (service role); the page only reads them.
+
+- `useIssueTabUpdates(issueId, activeTab)` (`components/client/use-issue-tab-updates.ts`) reads both for the open ticket (the updates every 30 s, so a change made while the modal is open shows up) and tells `TabButton` which tabs are unseen: changed by someone else after this user last opened the tab. Your own changes never give you a dot.
+- The tab on screen never shows a dot, except **Description**: the ticket usually opens there, so its dot stays until the user goes to another tab or closes the ticket. When it has something unseen it's marked seen right away, and again if a new change arrives while it's open.
+- Both tables start empty: changes from before SPA-766 show no dot.
+
+---
+
+## Auto-prioritization (SPA-760)
+
+When a **bug or feature** is created in the portal (the Build page's forms, the bulk import, or an accepted suggestion), the AI estimates its effort and the ticket is put in a cycle. It happens in the background, a few seconds after the ticket is created; if something fails it's logged and the ticket stays as it was created. Works for Linear and Jira (cycle = sprint, points = story points).
+
+**1. Effort** (`supabase/functions/lib/tickets/effortEstimate.ts`), saved as the ticket's estimate. A ticket created with an estimate keeps it.
+
+| Points | 1 | 2 | 3 | 5 | 8 | 13 |
+|---|---|---|---|---|---|---|
+| Work | a few minutes | an hour | a few hours | a day | a few days | a week |
+
+**2. Points per cycle**: the sum over the initiative's developers (`assignments` with role `developer`), by weekly hours (`allocation`).
+
+| Hours | 5 | 10 | 20 | 40 |
+|---|---|---|---|---|
+| Points per cycle | 5 | 8 | 13 | 21 |
+
+Other hours count as the step below (30 h → 13 points); under 5 h, a point per hour. Without developers the ticket gets an estimate but no cycle.
+
+**3. Cycle** (`supabase/functions/lib/tickets/cyclePlanner.ts`). Tickets are ordered by release (soonest date first, then undated; milestones with the same number are one release), then priority, then age; tickets without a release go last. The new ticket gets the first cycle, from the current one, with room after:
+- what's being worked on or finished in that cycle;
+- the tickets that go before it in that order, in the cycle they're in or, without one, the first with room.
+
+Good to know:
+- **Only the new ticket is moved.** Lower tickets that haven't been started don't hold it back, so an urgent ticket gets the current cycle even if that leaves the cycle over its points: moving the others out is up to the team.
+- A ticket without an estimate (old ones, or when the AI is unavailable) counts as 3 points.
+- A ticket bigger than a whole cycle starts in the first empty one.
+- When no existing cycle has room, it's left without one. Linear only has as many upcoming cycles as the team's settings create; Jira's sprints are created by hand.
+- Linear maps the points to the nearest value of the team's estimate scale: 13 needs the extended Fibonacci scale (Linear, team settings, Estimates).
+- Changing a ticket's priority, release or estimate later doesn't recalculate its cycle.
+
+---
+
+## Urgent ticket email (SPA-652, SLA)
+
+When an **urgent** ticket is created in the portal, in any initiative, everyone with **`portal.users.sla_alerts = true`** gets an email: the customer must get a response within **24 hours** of the ticket's creation.
+
+- **Who gets it:** a flag per user (migration `20261217130000_users_sla_alerts.sql`), off by default and not tied to a role, so a developer account can get it and an admin account with a placeholder email doesn't have to. It goes to the email of their portal account. Turned on in the database: `UPDATE portal.users SET sla_alerts = true WHERE email = '...'`.
+- **When:** `handleCreateIssue` (`supabase/functions/issues/createIssue.ts`, the Build page's forms) when `priority` is `urgent`, and `handleAcceptSuggestion` (`supabase/functions/suggested-features/acceptSuggestion.ts`) when a suggestion is accepted as urgent. Tickets made urgent later, or created straight in Linear / Jira, don't send it.
+- **What it says** (`supabase/functions/utils/slaAlerts.ts` → `notifyUrgentTicket`): who created it in the portal (name and email), when (the ticket system's creation time, in UTC), the deadline (creation + 24 h), the initiative (`customers.clientName`) and project, the ticket's code, title and description, and a link to it in Linear / Jira. The project is read back with `getIssue`, so it works for Linear and Jira customers alike.
+- **Best-effort:** sent in the background (`EdgeRuntime.waitUntil`); a failure is logged and never blocks creating the ticket. With nobody flagged, it only logs a warning.
+
 ---
 
 ## File Map
@@ -253,7 +317,8 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `components/client/issue-inline-edit.tsx` | In-place editing in the ticket modal: title, description, cycle and release pickers (SPA-758); triggers the Recently Updated flag |
 | `components/shared/create-issue.tsx` | Create Issue dialog (both pages, different `defaultType`/`label`) |
 | `components/client/use-issue-update-badge.ts` | Reads `portal.issue_updates` + `portal.issue_views`, exposes `hasUnseenUpdate(issue)` per viewer |
-| `supabase/functions/utils/issueUpdates.ts` | `markIssueUpdated()` (writes `issue_updates`) / `markIssueViewed()` (writes `issue_views`) |
+| `components/client/use-issue-tab-updates.ts` | The modal's per-tab orange dots (SPA-766): reads `portal.issue_tab_updates` + `portal.issue_tab_views`, marks the open tab seen |
+| `supabase/functions/utils/issueUpdates.ts` | `markIssueUpdated()` (writes `issue_updates` and `issue_tab_updates`) / `markIssueViewed()` (writes `issue_views`) / `markIssueTabViewed()` (writes `issue_tab_views`) |
 | `supabase/functions/issues/updateIsste.ts` | `handleUpdateIssue`, `handleAddComment`, `handleSetDecision` (write the update flag), `handleMarkIssueSeen` (clears it per-user). Also exports `GET_PROJECTS_BY_IDS_QUERY` / `GET_MILESTONES_QUERY`, which the suggestion project/milestone overrides reuse |
 | `components/build/suggested-features-row.tsx` | Suggested Features row: role gate (admin/customer/stakeholder), fetches pending suggestions |
 | `components/build/suggested-feature-card.tsx` | Suggestion card: project/milestone pickers, enlarge dialog, Decline, Accept-by-priority |
@@ -268,6 +333,7 @@ A small **orange message-icon badge** appears on an issue card (top-right corner
 | `supabase/functions/suggested-features/updateSuggestionProject.ts` | Project override, validated against `customers.linear_projects`; clears the milestone |
 | `supabase/functions/suggested-features/updateSuggestionMilestone.ts` | Milestone override, validated against the suggestion's project |
 | `supabase/functions/suggested-features/authorize.ts` | `requireNonDeveloper`: server-side role gate for all mutations |
+| `supabase/functions/lib/tickets/autoPrioritize.ts` | Auto-prioritization (SPA-760): developer hours, saves the estimate and the cycle. Uses `effortEstimate.ts` (**AI**) and `cyclePlanner.ts` (the rules, no imports) |
 | `supabase/functions/lib/aiClient.ts` | **AI.** Shared config-driven LLM client (see `PORTAL_DOCS.md` §12) |
 | `supabase/migrations/20260909120000_create_suggested_features.sql` | `portal.suggested_features` table |
 | `supabase/migrations/20260929120000_schedule_suggested_features_cron.sql` | Weekly `suggested-features-weekly` pg_cron job (Mon 06:00 UTC) |

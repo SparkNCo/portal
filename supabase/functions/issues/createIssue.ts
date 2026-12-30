@@ -5,7 +5,9 @@ import { upsertIssueVector } from "../lib/vector.ts";
 import { ticketErrorResponse } from "../lib/tickets/errors.ts";
 import { ticketsForId, ticketsForSlug } from "../lib/tickets/provider.ts";
 import { linearTickets } from "../lib/tickets/linear/issues.ts";
+import { autoPrioritize } from "../lib/tickets/autoPrioritize.ts";
 import { recordIssueRequest } from "./issueRequests.ts";
+import { isUrgent, notifyUrgentTicket } from "../utils/slaAlerts.ts";
 
 // Moved to lib/tickets/linear/client.ts; re-exported for
 // suggested-features/acceptSuggestion.ts.
@@ -95,9 +97,10 @@ export async function handleCreateIssue(req: Request): Promise<Response> {
   // Vector namespace must be linear_slug (stable, same as linear-vector-sync),
   // not the route `slug` (editable, inconsistently cased).
   let linearSlug: string | null = null;
+  let resolved;
   try {
     // With a slug, the customer's ticket system; with only a teamId, Linear.
-    const resolved = slug ? await ticketsForSlug(slug) : { customer: null, tickets: linearTickets(null) };
+    resolved = slug ? await ticketsForSlug(slug) : { customer: null, tickets: linearTickets(null) };
     linearSlug = resolved.customer?.linear_slug ?? null;
     created = await resolved.tickets.createIssue(body);
   } catch (err) {
@@ -107,6 +110,46 @@ export async function handleCreateIssue(req: Request): Promise<Response> {
 
   // Who asked for it in the portal (shown in the ticket header).
   await recordIssueRequest(createdIssue?.id, requestedBy);
+
+  // SPA-760: the AI estimates its effort and it goes in the cycle it belongs
+  // to, in the background.
+  if (createdIssue?.id && resolved.customer && (type === "bug" || type === "feature")) {
+    EdgeRuntime.waitUntil(
+      autoPrioritize(resolved.customer, resolved.tickets, {
+        id: createdIssue.id,
+        type,
+        title: title.trim(),
+        description: body.description ?? "",
+        priority: body.priority,
+        estimate: body.estimate,
+      }),
+    );
+  }
+
+  // SPA-652: an urgent ticket emails the SLA alert list, in the background so
+  // the form doesn't wait for it. The ticket is read back for its project
+  // and creation time (Linear or Jira alike).
+  if (isUrgent(body.priority) && createdIssue?.id) {
+    const { customer, tickets } = resolved;
+    EdgeRuntime.waitUntil(
+      (async () => {
+        const full = await tickets.getIssue(createdIssue.id).catch(() => null);
+        await notifyUrgentTicket({
+          ticket: {
+            id: createdIssue.id,
+            identifier: createdIssue.identifier ?? full?.identifier ?? null,
+            url: createdIssue.url ?? full?.url ?? null,
+            title: title.trim(),
+            description: body.description ?? "",
+            createdAt: createdIssue.createdAt ?? full?.createdAt ?? null,
+            projectName: full?.project?.name ?? null,
+          },
+          initiativeName: customer?.clientName ?? slug ?? "No initiative",
+          createdByEmail: requestedBy,
+        });
+      })(),
+    );
+  }
 
   // Best-effort: makes the new ticket searchable right away, with what the
   // global query cites about it (code, status, dates), so asking about

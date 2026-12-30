@@ -6,11 +6,17 @@ import { PRIORITY_MAP, CREATE_ISSUE_MUTATION } from "../issues/createIssue.ts";
 import { recordIssueRequest } from "../issues/issueRequests.ts";
 import { upsertIssueVector } from "../lib/vector.ts";
 import { requireNonDeveloper } from "./authorize.ts";
+import { linearTickets } from "../lib/tickets/linear/issues.ts";
+import { autoPrioritize } from "../lib/tickets/autoPrioritize.ts";
+import { customerByLinearSlug } from "../lib/tickets/provider.ts";
+import { escapeIlike } from "../utils/slug.ts";
+import { isUrgent, notifyUrgentTicket } from "../utils/slaAlerts.ts";
 
 // POST /suggested-features/accept — { id, priority, actorEmail }. Creates the
-// Linear issue (Backlog, no cycle, suggestion's project/milestone, chosen
-// priority) and marks the row accepted. Builds its own input instead of using
-// handleCreateIssue, which can't set stateId/cycleId.
+// Linear issue (Backlog, suggestion's project/milestone, chosen priority) and
+// marks the row accepted; its estimate and cycle come after (autoPrioritize).
+// Builds its own input instead of using handleCreateIssue, which can't set
+// stateId/cycleId.
 export async function handleAcceptSuggestion(req: Request): Promise<Response> {
   const schema = "portal";
   const { id, priority, actorEmail } = await req.json();
@@ -106,6 +112,56 @@ export async function handleAcceptSuggestion(req: Request): Promise<Response> {
     .single();
 
   if (updateError) throw new Error(updateError.message);
+
+  // SPA-760: its effort and its cycle, in the background.
+  EdgeRuntime.waitUntil(
+    (async () => {
+      const customer = await customerByLinearSlug(suggestion.project_slug ?? "").catch((err) => {
+        console.error("[acceptSuggestion] customer for auto-prioritization:", err);
+        return null;
+      });
+      if (!customer) return;
+      await autoPrioritize(customer, linearTickets(customer), {
+        id: issue.id,
+        type: "feature",
+        title: suggestion.title,
+        description: suggestion.description ?? "",
+        priority,
+      });
+    })(),
+  );
+
+  // SPA-652: accepted as urgent, it's an urgent ticket created in the portal:
+  // emails the SLA alert list, in the background.
+  if (isUrgent(priority)) {
+    EdgeRuntime.waitUntil(
+      (async () => {
+        const [full, { data: customer }] = await Promise.all([
+          linearTickets(null).getIssue(issue.id).catch(() => null),
+          // project_slug is the initiative's linear_slug (mixed casing in old rows).
+          supabase
+            .schema(schema)
+            .from("customers")
+            .select("clientName")
+            .ilike("linear_slug", escapeIlike(suggestion.project_slug ?? ""))
+            .maybeSingle(),
+        ]);
+        await notifyUrgentTicket({
+          ticket: {
+            id: issue.id,
+            identifier: issue.identifier,
+            url: issue.url,
+            title: suggestion.title,
+            description: suggestion.description,
+            createdAt: issue.createdAt,
+            projectName: full?.project?.name ?? null,
+          },
+          initiativeName: customer?.clientName ?? suggestion.project_slug ?? "No initiative",
+          createdByEmail: actorEmail,
+        });
+      })(),
+    );
+  }
 
   return Response.json(updated);
 }

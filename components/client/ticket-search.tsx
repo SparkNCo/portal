@@ -34,7 +34,7 @@ export const TicketSearchInput = forwardRef<
   return (
     <div className={cn("relative w-full sm:w-72", className)}>
       <Search
-        className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-field-placeholder"
         aria-hidden="true"
       />
       <Input
@@ -44,7 +44,7 @@ export const TicketSearchInput = forwardRef<
         placeholder="Search by title or code..."
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-8 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
+        className="h-8 pl-8 border-surface-raised smalltext shadow-none"
       />
     </div>
   );

@@ -19,23 +19,48 @@ export type IssueUpdateTab = "description" | "chat" | "decisions" | "tests" | "d
 
 export async function markIssueUpdated(issueId: string, updatedBy: string, tab: IssueUpdateTab): Promise<void> {
   const supabaseUrl = Deno.env.get("PROJECT_URL")!;
+  const updatedAt = new Date().toISOString();
 
   try {
-    await fetch(`${supabaseUrl}/rest/v1/issue_updates?on_conflict=issue_id`, {
-      method: "POST",
-      headers: restHeaders({ Prefer: "resolution=merge-duplicates" }),
-      body: JSON.stringify({
-        issue_id: issueId,
-        updated_by: updatedBy,
-        updated_at: new Date().toISOString(),
-        seen: false,
-        // Always sent, so it's the last change's tab (the upsert only
-        // overwrites the columns it's given).
-        tab,
+    // The ticket's last change (the card's badge) and, apart, the last change
+    // of this tab (SPA-766: the modal's dot on each tab).
+    await Promise.all([
+      fetch(`${supabaseUrl}/rest/v1/issue_updates?on_conflict=issue_id`, {
+        method: "POST",
+        headers: restHeaders({ Prefer: "resolution=merge-duplicates" }),
+        body: JSON.stringify({
+          issue_id: issueId,
+          updated_by: updatedBy,
+          updated_at: updatedAt,
+          seen: false,
+          // Always sent, so it's the last change's tab (the upsert only
+          // overwrites the columns it's given).
+          tab,
+        }),
       }),
-    });
+      fetch(`${supabaseUrl}/rest/v1/issue_tab_updates?on_conflict=issue_id,tab`, {
+        method: "POST",
+        headers: restHeaders({ Prefer: "resolution=merge-duplicates" }),
+        body: JSON.stringify({ issue_id: issueId, tab, updated_at: updatedAt, updated_by: updatedBy }),
+      }),
+    ]);
   } catch (err) {
     console.error("[markIssueUpdated] failed (non-fatal):", err);
+  }
+}
+
+// A user opened one tab of a ticket (SPA-766): its dot goes away for them.
+export async function markIssueTabViewed(issueId: string, userId: string, tab: IssueUpdateTab): Promise<void> {
+  const supabaseUrl = Deno.env.get("PROJECT_URL")!;
+
+  try {
+    await fetch(`${supabaseUrl}/rest/v1/issue_tab_views?on_conflict=issue_id,user_id,tab`, {
+      method: "POST",
+      headers: restHeaders({ Prefer: "resolution=merge-duplicates" }),
+      body: JSON.stringify({ issue_id: issueId, user_id: userId, tab, viewed_at: new Date().toISOString() }),
+    });
+  } catch (err) {
+    console.error("[markIssueTabViewed] failed (non-fatal):", err);
   }
 }
 

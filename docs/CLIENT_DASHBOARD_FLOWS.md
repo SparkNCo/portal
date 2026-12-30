@@ -58,11 +58,11 @@ Every user can put the menu items in their own order by **dragging** them: each 
 
 ### Build's ticket panels
 
-Build's ticket panels (Bugs, Clarification Needed, Acceptance Testing, Awaiting Deployment, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. There's no search on the Dashboard (it's on Build). The drag / width / unpin buttons sit next to each panel's "View all", in the same group (`SortablePinnedPanel` hands them to the panel's header). Each panel's "View all" is saved as `dashboard:<panel id>:all`.
+Build's ticket panels (Input Required, Verification Required, Awaiting Deployment, Bugs, Recently Created, Deployed, Unscheduled) are pinned one by one (`BUILD_TICKET_PANEL_IDS`, `lib/pinnable-panels.ts`), and can be moved and resized like any other panel. Their tickets come from `dashboardTicketPanels` (`components/dashboard/pinned-panel-renderer.tsx`), with Build's filters and sorting, and each renders with Build's `TicketPanel`. There's no search on the Dashboard (it's on Build). The drag / width / unpin buttons sit next to each panel's "View all", in the same group (`SortablePinnedPanel` hands them to the panel's header). Each panel's "View all" is saved as `dashboard:<panel id>:all`.
 
 ### Expanding panels on other pages
 
-The Dashboard's panels have an expand button (full width ↔ half), saved in `pinned_panels.full_width`. The two-column panels on **Monitor** (Project Stats, SDLC Metrics) have the same button, next to their pin, through `PagePanel` (`components/dashboard/page-panel.tsx`). So do the two charts inside **Metrics** (Cycle Scope vs Completed, Issues by Status), on Monitor and when Metrics is pinned to the Dashboard; they can't be pinned on their own, so they have no pin, and their grid only goes two-column from `lg`, so the button shows from there. Panels that already take the full width (Build's ticket panels, the Roadmap, Metrics itself) don't need it.
+The Dashboard's panels have an expand button (full width ↔ half), saved in `pinned_panels.full_width`. The two-column panels on **Monitor** (Project Progress, SDLC Metrics) have the same button, next to their pin, through `PagePanel` (`components/dashboard/page-panel.tsx`). So do the two charts inside **Metrics** (Cycle Scope vs Completed, Issues by Status), on Monitor and when Metrics is pinned to the Dashboard; they can't be pinned on their own, so they have no pin, and their grid only goes two-column from `lg`, so the button shows from there. Panels that already take the full width (Build's ticket panels, the Roadmap, Metrics itself) don't need it.
 
 - Saved per user and **per page** in `portal.user_layout.expanded_panels` as `page:panel` (e.g. `build:build_backlog`), so widening a panel on Build doesn't change it on the Dashboard, and developers (who can't pin) get it too.
 - Like on the Dashboard, the button only shows from the `md` breakpoint up, where the grid has two columns.
@@ -77,6 +77,7 @@ The portal is dark by default. **Light mode** in the sidebar (`components/theme-
 - **Saved per browser, not per user:** `next-themes` (`ThemeProvider` in `app/layout.tsx`, `defaultTheme="dark"`, themes `dark` / `light`) keeps the choice in `localStorage` and puts the `light` class on `<html>`. Another browser or device starts dark again.
 - **The OS / browser preference isn't followed** (`enableSystem={false}`); only the toggle changes it.
 - **Colors** (`app/globals.css`, `html.light`): the brand black and cream swap places (`#111111` ↔ `#f7f4f0`), and the neutrals built on them (muted, border, sidebar, the `--surface-*` depth layers, chart grid / axis / tooltip) invert with them. The primary orange, the chart series and destructive / warning / success stay the same.
+- **Panels are darker than the page** in light mode (`--surface`), with white cards on them (`--surface-raised`); in dark mode each layer is lighter than the one under it.
 - **Form fields and menus are white** with dark text in light mode: inputs, textareas, select triggers and inline pickers take `FIELD_LIGHT_CLASSES`, dropdown lists `MENU_LIGHT_CLASSES` (`components/ui/field-classes.ts`, `[.light_&]:` Tailwind variants). New fields should use them too.
 - **Dropdowns scroll with the mouse wheel inside modals.** Popovers (`components/ui/popover.tsx`, used by `InlineSelect` and every picker) are portaled to `<body>`, outside an open Dialog, whose scroll lock would swallow wheel/touch scrolling there; `PopoverContent` stops those events from reaching it. Select and DropdownMenu handle their own scroll lock and never had the problem.
 - **Ticket cards** (`.light-card*` in `globals.css`) are built on the `--surface-*` tokens, so they follow the theme without changes.
@@ -142,7 +143,7 @@ Below it, above the pinned panels, "View your dashboard" with two down arrows (a
 
 The main content area is a **2-column grid** (stacks to 1 column on mobile) with four cards:
 
-### 1. Project Stats — `ProgressPieChart`
+### 1. Project Progress — `ProgressPieChart`
 
 **Source:** `components/client/progress-pie-chart.tsx`
 
@@ -270,7 +271,7 @@ User lands on /{slug}/dashboard
 | `lib/user-layout.ts` / `hooks/use-user-layout.ts` | Each user's screen layout (`portal.user_layout`): menu order and widened panels — how they're applied, and reading/saving them |
 | `components/dashboard/page-panel.tsx` | `PagePanel`: a Build / Monitor panel with the expand button and the pin |
 | `components/headerDashboard.tsx` | Sticky top header with title, subtitle, and mobile menu toggle |
-| `components/client/progress-pie-chart.tsx` | Project Stats donut chart |
+| `components/client/progress-pie-chart.tsx` | Project Progress donut chart |
 | `components/roadmap/software-kpis.tsx` | SDLC Metrics card |
 | `components/dashboard/ask-project.tsx` | "Ask your app anything" panel at the top (global query, `ASK_FLOWS.md`) |
 | `supabase/functions/manual-metrics/` | `PATCH` endpoint for the 2 manually-entered SDLC metrics (Code Coverage, Sonar Quality Gate) |

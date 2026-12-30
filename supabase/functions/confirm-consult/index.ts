@@ -5,6 +5,17 @@ import { CreateSubmissionSchema } from "./zod.ts";
 import { corsHeaders } from "../utils/headers.ts";
 import { sendAdminsEmail } from "../features/sendAdminsEmail.ts";
 
+// An IANA time zone Intl knows ("America/Lima"), else null.
+function validTimeZone(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   console.log("🔥 Incoming request:", req.method, req.url);
 
@@ -43,6 +54,8 @@ Deno.serve(async (req) => {
 
     const startDate = new Date(data.selectedTime.start);
     const leadId = crypto.randomUUID();
+    // SPA-411: the lead's own time zone when the browser sent a real one.
+    const timeZone = validTimeZone(data.timeZone) ?? "America/Toronto";
 
     console.log("📅 Parsed start date:", startDate.toISOString());
     console.log("🆔 Generated leadId:", leadId);
@@ -56,7 +69,7 @@ Deno.serve(async (req) => {
       attendee: {
         name: data.name,
         email: data.email,
-        timeZone: "America/Toronto",
+        timeZone,
         language: "en",
       },
       metadata: {},
@@ -115,6 +128,9 @@ Deno.serve(async (req) => {
         formatted_date: startDate,
         scheduling_url: schedulingUrl,
         booking_status: "confirmed",
+        // SPA-411: for the reminder emails (lead-reminders).
+        booking_uid: bookingData?.data?.uid ?? null,
+        time_zone: timeZone,
         build_scale: data.build_scale,
       })
       .eq("email", data.email)

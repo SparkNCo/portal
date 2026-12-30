@@ -28,6 +28,7 @@ function asPage(nodes: any[], nextPageToken: string | null) {
 export function jiraRoadmap(customer: TicketCustomer, options: { token?: string } = {}): RoadmapAdapter {
   const jira = jiraSession(customer, options);
   const inProject = () => `project = "${jira.projectKey}"`;
+  const sprintJql = (cycleId: string) => `sprint = ${Number(nativeId(cycleId).replace(/^sprint:/, ""))}`;
 
   // One page of tickets for the roadmap's issue panel.
   async function issuePage(jql: string, after: string | null) {
@@ -115,8 +116,7 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
     },
 
     async cycleIssues(cycleId: string, after: string | null, projectId: string | null, milestoneId: string | null) {
-      const sprint = Number(nativeId(cycleId).replace(/^sprint:/, ""));
-      const clauses = [inProject(), `sprint = ${sprint}`];
+      const clauses = [inProject(), sprintJql(cycleId)];
       if (projectId) clauses.push(`parent = "${nativeId(projectId)}"`);
       if (milestoneId) clauses.push(milestoneJql(nativeId(milestoneId)));
       return await issuePage(clauses.join(" AND "), after);
@@ -158,9 +158,22 @@ export function jiraRoadmap(customer: TicketCustomer, options: { token?: string 
       };
     },
 
-    async milestonesIssues(milestoneIds: string[], after: string | null) {
+    // SPA-776: the ids of a release's tickets that are Approved (to mark them Done).
+    async approvedTicketIds(milestoneIds: string[]): Promise<string[]> {
+      if (milestoneIds.length === 0) return [];
       const anyOf = milestoneIds.map((id) => `(${milestoneJql(nativeId(id))})`).join(" OR ");
-      return await issuePage(`${inProject()} AND (${anyOf})`, after);
+      const issues = await jira.searchAll(`${inProject()} AND (${anyOf})`, ["status"], 2000);
+      return issues
+        .filter((issue: any) => portalStateName(issue.fields?.status) === "Approved")
+        .map((issue: any) => jiraId(jira.customerId, issue.key));
+    },
+
+    async milestonesIssues(milestoneIds: string[], after: string | null, cycleId: string | null, projectId: string | null) {
+      const anyOf = milestoneIds.map((id) => `(${milestoneJql(nativeId(id))})`).join(" OR ");
+      const clauses = [inProject(), `(${anyOf})`];
+      if (cycleId) clauses.push(sprintJql(cycleId));
+      if (projectId) clauses.push(`parent = "${nativeId(projectId)}"`);
+      return await issuePage(clauses.join(" AND "), after);
     },
 
     async milestoneIssues(milestoneId: string, after: string | null) {

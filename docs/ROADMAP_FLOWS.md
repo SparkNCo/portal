@@ -21,15 +21,27 @@ The status colors the whole card (background and border); its text is gray and i
 
 | Target date | All its tickets Approved or Done | Card |
 |---|---|---|
-| Past | Yes (or no tickets) | Released, green card (left of the start); can't be picked, no tooltip (SPA-757) |
+| Past | Yes (or no tickets) | Released, green card (left of the start); can be picked to see its tickets, like the others (SPA-757) |
 | Past | No | Past due, red card (left of the start) |
 | The next upcoming one | Yes | Ready to deploy, green card |
 | The next upcoming one | No (or no tickets) | In progress, yellow card |
 | Later, or none | Either | Planned, plain card |
 
-Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=`); picking something on the timeline takes over. No numbered releases: no section.
+Canceled tickets don't count; archived ones do. Data: `GET /roadmap?slug=&releases=1` (`useReleases`). Clicking a card lists the tickets of all its milestones in the panel below the timeline (`GET /roadmap?milestoneIds=[&cycleId=][&projectId=]`). The card and a cycle **add up**: see "Filters add up" below. No numbered releases: no section.
 
 **Admins and Spark & Co developers** (not the ones a customer added, `developerType: "internal"`, nor clients) also get a warning there with the milestones that have no number (`unnumberedMilestones`), each with its project (no link to Linear or Jira: nobody gets one, so no role check is needed); not the ones of projects that are over (In Production, completed or canceled; in Jira, released versions). The same request brings them (`others`).
+
+### Approve Release (SPA-771)
+
+For customers with `customers.release_approval_required` (on by default; migration `20261217140000_customers_release_approval.sql`), the client approves a release before it's deployed.
+
+- **The button**: in the header (`components/headerDashboard.tsx` → `components/roadmap/approve-release-button.tsx`), left of the bell, on every `/{slug}/…` page. Shown to the customer, its stakeholders, and admins previewing it; never to developers. While a release is **Ready to deploy** (the table above) and not approved: an orange **Approve Release** button. Clicking it opens a "Congratulations!" modal with what's being deployed (the release's milestones and their finished tickets) and a **Deployment date**, defaulting to the release's target date (the latest of its milestones'), never before today. It's picked with `components/ui/date-picker.tsx`, a calendar in the project's colors.
+- **Approved**: the button becomes a quieter **Remove Approval** (ghost, gray) until the release is released (its target date passes with every ticket finished). Removing it brings back "Approve Release".
+- **Stored on the customer**: `approved_release` (the number, "2.1"), `approved_release_deploy_date`, `approved_release_by`, `approved_release_at`. One approval at a time: when the next release is ready, its number differs, so the button shows "Approve Release" again.
+- **For the developers**: the release cards (Monitor and the Developer Dashboard) show a green notice above the row, "Release 2.1 approved by … on …. Deploy it on Dec 20.", and the card says **Approved** with "Deploy on Dec 20". A ready release still waiting for the client says **Awaiting approval**. Approving or removing notifies the initiative's developers (linked to their dashboard), admins and the rest of the client's team (linked to Monitor): "approved "Release 2.1"" with "Deploy on …", or "removed the approval of "Release 2.1"".
+- **API** (`supabase/functions/roadmap`, `releaseApproval.ts`): `GET /roadmap?slug=&releases=1` also answers `approval: { required, release, deployDate, approvedAt, approvedBy }`. `POST /roadmap?slug=&approval=1 { email, release, deployDate }` approves; `DELETE /roadmap?slug=&approval=1 { email }` removes it. Both check that the caller is the customer, one of its stakeholders or an admin (403 otherwise) and that the customer uses approvals (400). The backend doesn't recheck that the release is the ready one; the button only offers that one.
+
+Past releases (released or past due) can't be picked for a **new** ticket: Request a Feature, Report a Bug, Bulk Import and a suggested feature's release picker list only releases dated today or later, or undated (`isUpcomingRelease`, `lib/issues-api.ts`). A suggestion keeps the release it already has.
 
 Creating a ticket (Request a Feature, Report a Bug, Bulk Import) in a release without a number asks first (`components/shared/release-number-warning.tsx`): Go back, or Create anyway.
 
@@ -41,7 +53,7 @@ Three independent queries fire when the page mounts:
 
 ### `GET /issues?slug={slug}` (via the shared `fetchIssues` helper)
 
-The same issue-list fetch the Client/Developer dashboards use. Feeds `allIssues`, which is passed straight into `ProgressPieChart` ("Project Stats" — see `app/docs/CLIENT_DASHBOARD_FLOWS.md`, it's the identical donut/legend component). Nothing on this page merges it with the roadmap/milestone data below — it's purely for that one chart.
+The same issue-list fetch the Client/Developer dashboards use. Feeds `allIssues`, which is passed straight into `ProgressPieChart` ("Project Progress" — see `app/docs/CLIENT_DASHBOARD_FLOWS.md`, it's the identical donut/legend component). Nothing on this page merges it with the roadmap/milestone data below — it's purely for that one chart.
 
 ### `GET /roadmap/?slug={slug}`
 
@@ -89,17 +101,17 @@ A second, distinct use of the same `roadmap` function — fetches the *real, com
 
 ## Page Layout
 
-The page renders these stacked sections. Project Stats, SDLC Metrics, the Timeline and Metrics are each individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below).
+The page renders these stacked sections. Project Progress, SDLC Metrics, the Timeline and Metrics are each individually **pinnable** to the viewer's own dashboard via a `PinButton` in its top-right corner (the Projects Timeline's sits next to its cycle arrows, in the same group: `headerButtons`) (see "Pinned panels" below).
 
-Project Stats and SDLC Metrics sit at the top, under one **"Project Stats & SDLC Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Opened, both panels sit inside that heading's card, side by side (one panel, not two loose cards); each keeps its own pin and expand. Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:stats`), like Suggested Features on Build.
+Project Progress and SDLC Metrics sit at the top, under one **"Delivery Quality Metrics"** heading that's minimized until clicked (SPA-759, `MonitorStats` in the page). Opened, both panels sit inside that heading's card, side by side (one panel, not two loose cards); each keeps its own pin and expand. Closed, neither panel renders, so SDLC Metrics isn't fetched. Open or closed is kept per user (`portal.user_layout`, key `monitor:delivery_quality`), like Suggested Features on Build.
 
 ```
 ┌─────────────────────────────────────────────┐
-│  ▸ Project Stats & SDLC Metrics  (minimized) │
+│  ▸ Delivery Quality Metrics      (minimized) │
 └─────────────────────────────────────────────┘
 ┌───────────────────────┬───────────────────────┐   (only when opened)
 │  ProgressPieChart      │  SoftwareKPIs (SDLC)   │
-│  ("Project Stats")     │                       │
+│  ("Project Progress")  │                       │
 └───────────────────────┴───────────────────────┘
 ┌─────────────────────────────────────┐
 │  ReleaseCards  (Releases)            │
@@ -213,7 +225,22 @@ This is computed from actual completion + due date, not from Linear's own `statu
 
 ### Cycle drill-down panel
 
-Clicking any cycle cell (project-level or milestone-level) opens a panel below the timeline showing the **real, complete set of issues in that cycle**, fetched fresh from Linear team-wide (`GET /roadmap?cycleId=...`, optionally narrowed by `projectId`/`milestoneId` depending on which cell was clicked) — not just whatever happened to already be loaded via the milestone's own (25-issue-capped) list. Clicking the same cell again, or the panel's ✕, closes it; clicking a different cell switches to it (resetting search/filters).
+Clicking any cycle cell (project-level or milestone-level) opens a panel below the timeline showing the **real, complete set of issues in that cycle**, fetched fresh from Linear team-wide (`GET /roadmap?cycleId=...`, optionally narrowed by `projectId`/`milestoneId` depending on which cell was clicked) — not just whatever happened to already be loaded via the milestone's own (25-issue-capped) list. The panel's ✕ closes it.
+
+Clicking a **cycle's column header** ("Cycle N" and its dates) opens the same panel with **every ticket of the customer in that cycle**, across all its projects (`GET /roadmap?cycleId=...&slug=...`). Cycles are the team's, and a team can hold other clients' projects, so the backend narrows a whole cycle to the initiative's own projects (Linear: `project.id in` the initiative's projects; Jira's sprint query is already limited to the customer's project). The picked cycle's header is highlighted; clicking it again takes it out of the filter.
+
+#### Filters add up
+
+What's picked is shown on the panel as chips (`RoadmapFilterChips`, `components/roadmap/roadmap-filters.tsx`), each with its ✕, plus **Clear filters**, which takes everything out and closes the panel.
+
+| Click | What happens to the rest |
+|---|---|
+| A cycle's column header | Added to what's picked (release card, project or timeline release); replaces another cycle |
+| A project's cycle cell | Added to the release card picked |
+| A release card | Keeps the cycle; replaces the project or timeline release |
+| A project, a timeline release, or a cycle of one | Starts over: replaces everything |
+
+The search and the status / priority filters stay while the selection changes, and go when the panel closes.
 
 - **Pagination:** "Load more issues" appends the next page via the cursor Linear returns (`pageInfo.endCursor`/`hasNextPage`).
 - **Search + filters:** a text search (title or identifier) plus status and priority pill filters, all client-side over whatever's currently loaded — options are derived from the loaded issues themselves, so only statuses/priorities actually present in this cycle show up as filter buttons.
@@ -263,7 +290,7 @@ This gives an immediate visual of whether the team is consistently completing wh
 
 **Source:** `components/metrics/issues-metrics.tsx`
 
-A **stacked area chart** showing how issues were distributed across statuses over time for the selected cycle (or across cycles — see "Which control wins" above). Statuses are drawn in a fixed order/color (`STATUS_ORDER`, `CHART_STATUS_COLORS` — the same lookup "Project Stats" uses on the Client Dashboard, so a status is always the same color everywhere) — **except `Backlog`, which is excluded here**: this chart is always scoped to a cycle (or cycles), and Backlog issues never belong to a cycle, so it would only ever render as a flat zero line/legend entry.
+A **stacked area chart** showing how issues were distributed across statuses over time for the selected cycle (or across cycles — see "Which control wins" above). Statuses are drawn in a fixed order/color (`STATUS_ORDER`, `CHART_STATUS_COLORS` — the same lookup "Project Progress" uses on the Client Dashboard, so a status is always the same color everywhere) — **except `Backlog`, which is excluded here**: this chart is always scoped to a cycle (or cycles), and Backlog issues never belong to a cycle, so it would only ever render as a flat zero line/legend entry.
 
 The X axis is time (dates), the Y axis is the count of issues in each status on that day. This lets you see the flow of work through the pipeline — for example, whether issues piled up in QA or moved smoothly into Done.
 
@@ -292,7 +319,7 @@ User lands on /{slug}/monitor
           │
           ├── AuthGate checks Supabase session → if invalid, redirect to /
           │
-          ├── GET /issues?slug={slug}  →  allIssues  →  ProgressPieChart ("Project Stats")
+          ├── GET /issues?slug={slug}  →  allIssues  →  ProgressPieChart ("Project Progress")
           │
           ├── GET /roadmap/?slug={slug}
           │     → initiative.projects.nodes[] + cycles.nodes[] loaded
@@ -324,7 +351,7 @@ User lands on /{slug}/monitor
 | File | Responsibility |
 |---|---|
 | `app/[slug]/(portal)/monitor/page.tsx` | Main roadmap page — fetches issues/roadmap data, renders all sections |
-| `components/client/progress-pie-chart.tsx` | "Project Stats" donut chart, shared with the Client Dashboard |
+| `components/client/progress-pie-chart.tsx` | "Project Progress" donut chart, shared with the Client Dashboard |
 | `components/roadmap/software-kpis.tsx` | Software KPIs — fetches and renders the 9 SDLC metric tiles |
 | `components/roadmap/roadmap-timeline.tsx` | Timeline shell — cycle-column windowing, project grouping, cycle-drill-down fetch/state, issue modals |
 | `components/roadmap/ProjectRow.tsx` | Single project row — toggles between collapsed and expanded view, computes per-milestone cycle membership |

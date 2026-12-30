@@ -9,7 +9,7 @@ import {
   MENU_ITEM_BASE_CLASSES,
   POPOVER_ANIMATION_CLASSES,
 } from "@/lib/utils"
-import { FIELD_LIGHT_CLASSES } from "./field-classes"
+import { FIELD_CLASSES } from "./field-classes"
 
 const Select = SelectPrimitive.Root
 
@@ -19,13 +19,18 @@ const SelectValue = SelectPrimitive.Value
 
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
+    // false for a trigger that isn't a form field and has its own colors
+    // (the sidebar's workspace switcher): it doesn't take the white field
+    // look (FIELD_CLASSES).
+    field?: boolean
+  }
+>(({ className, children, field = true, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
-      FIELD_LIGHT_CLASSES,
+      "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-field-placeholder focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+      field && FIELD_CLASSES,
       className
     )}
     {...props}

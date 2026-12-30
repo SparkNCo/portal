@@ -74,6 +74,7 @@ import {
   type TicketEditDraft,
 } from "./issue-inline-edit";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
+import { useIssueTabUpdates } from "./use-issue-tab-updates";
 import { useVisualViewportFit } from "@/hooks/use-visual-viewport-fit";
 import { TestPicker } from "@/components/shared/test-picker";
 import { useProxiedImageUrl, LINEAR_UPLOAD_HOST } from "@/hooks/use-proxied-image-url";
@@ -83,6 +84,7 @@ import { DemoTab } from "./demo-tab";
 import { FilePreviewModal, docxToHtml, previewFormatOf } from "@/components/documents/document-preview-modal";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { issueCodeOf, issueShareUrl } from "@/hooks/use-issue-deep-link";
+import { FIELD_CLASSES } from "@/components/ui/field-classes";
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
@@ -412,10 +414,9 @@ function TabButton({
   activeTab,
   onClick,
   badge,
-  // Turns the badge itself orange — e.g. Decisions' unanswered-question
-  // count — a lightweight "something here needs attention" flag without
-  // needing its own separate warning banner elsewhere in the modal.
-  warning,
+  // SPA-766: an orange dot in its top-right corner while it has a change this
+  // user hasn't seen (use-issue-tab-updates.ts).
+  unseen,
   className,
 }: {
   label: string;
@@ -423,13 +424,13 @@ function TabButton({
   activeTab: string;
   onClick: () => void;
   badge?: number;
-  warning?: boolean;
+  unseen?: boolean;
   className?: string;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`py-2.5 px-1 smalltext font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${className ?? ""} ${
+      className={`relative py-2.5 px-1 smalltext font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${className ?? ""} ${
         activeTab === tab
           ? "border-primary text-foreground"
           : "border-transparent text-muted-foreground hover:text-foreground"
@@ -437,13 +438,18 @@ function TabButton({
     >
       {label}
       {badge != null && badge > 0 && (
-        <span
-          className={`rounded-full smalltext px-1.5 py-0.5 font-medium ${
-            warning ? "bg-warning/20 text-warning" : "bg-muted text-muted-foreground"
-          }`}
-        >
+        <span className="rounded-full smalltext px-1.5 py-0.5 font-medium bg-muted text-muted-foreground">
           {badge}
         </span>
+      )}
+      {unseen && (
+        <>
+          <span
+            className="absolute top-1.5 -right-1.5 h-2 w-2 rounded-full bg-orange-500"
+            aria-hidden="true"
+          />
+          <span className="sr-only">(new updates)</span>
+        </>
       )}
     </button>
   );
@@ -561,9 +567,10 @@ function DecisionsTab({
   ownerEmail: string | undefined;
   canAnswer: boolean;
   canAsk: boolean;
-  // Admin/developer only, and only while a question has no decision yet —
-  // see handleDeleteDecision on the backend, which enforces the same rule
-  // server-side rather than trusting this prop alone.
+  // Admins and developers delete any question with no decision yet. Apart
+  // from it, a clarification's creator edits and deletes their own (a
+  // question while unanswered, a requirement update any time). The backend
+  // (handleDeleteDecision, handleEditClarification) enforces the same rules.
   canDelete: boolean;
   decisions: Decision[];
   setDecisions: React.Dispatch<React.SetStateAction<Decision[]>>;
@@ -578,6 +585,45 @@ function DecisionsTab({
   const [answerText, setAnswerText] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // The clarification being rewritten by its creator, and its new text.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const isOwn = (d: Decision) =>
+    !!ownerEmail && d.owner_email?.trim().toLowerCase() === ownerEmail.trim().toLowerCase();
+  // An answered question is part of the record: nobody changes it.
+  const isAnsweredQuestion = (d: Decision) => d.type !== "requirement_update" && d.decision != null;
+  const canEditEntry = (d: Decision) => isOwn(d) && !isAnsweredQuestion(d);
+  const canDeleteEntry = (d: Decision) =>
+    !isAnsweredQuestion(d) && (isOwn(d) || (canDelete && d.type !== "requirement_update"));
+  const pendingDelete = decisions.find((d) => d.id === pendingDeleteId);
+  const pendingDeleteKind = pendingDelete?.type === "requirement_update" ? "requirement update" : "question";
+
+  async function handleSaveEdit(decisionId: string) {
+    if (!editText.trim() || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/issues/clarification`,
+        {
+          method: "PATCH",
+          headers: API_JSON_HEADERS,
+          body: JSON.stringify({ decisionId, question: editText.trim(), requesterEmail: ownerEmail }),
+        },
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.id) {
+        toast.error(body?.error ?? "Couldn't save the change. Please try again.");
+        return;
+      }
+      setDecisions((prev) => prev.map((d) => (d.id === body.id ? { ...d, ...body } : d)));
+      setEditingId(null);
+      setEditText("");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function handleCreateEntry(text: string, type: "question" | "requirement_update") {
     if (!text.trim() || submitting) return;
@@ -659,7 +705,7 @@ function DecisionsTab({
       );
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        toast.error(body?.error ?? "Failed to delete question. Please try again.");
+        toast.error(body?.error ?? `Failed to delete the ${pendingDeleteKind}. Please try again.`);
         return;
       }
       setDecisions((prev) => prev.filter((d) => d.id !== pendingDeleteId));
@@ -689,21 +735,73 @@ function DecisionsTab({
         return (
           <div key={d.id} className="rounded-lg bg-muted/40 p-3 space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="smalltext font-semibold text-muted-foreground mb-0.5">
                   {isRequirementUpdate ? "Requirement update" : "Question"}
                 </p>
-                <ClarificationText text={d.question} className="text-foreground" />
+                {editingId === d.id ? (
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <RichTextEditor
+                      ariaLabel={isRequirementUpdate ? "Edit requirement update" : "Edit question"}
+                      value={editText}
+                      onChange={setEditText}
+                      minHeight="80px"
+                      resizable
+                      onSubmitShortcut={() => handleSaveEdit(d.id)}
+                    />
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditText("");
+                        }}
+                        disabled={savingEdit}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={!editText.trim() || savingEdit}
+                        onClick={() => handleSaveEdit(d.id)}
+                      >
+                        {savingEdit ? "Saving…" : "Save"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <ClarificationText text={d.question} className="text-foreground" />
+                )}
               </div>
-              {canDelete && !isRequirementUpdate && !d.decision && (
-                <button
-                  type="button"
-                  onClick={() => setPendingDeleteId(d.id)}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-destructive hover:bg-background"
-                  aria-label="Delete question"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+              {editingId !== d.id && (canEditEntry(d) || canDeleteEntry(d)) && (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  {canEditEntry(d) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(d.id);
+                        setEditText(d.question);
+                      }}
+                      className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-background"
+                      aria-label={isRequirementUpdate ? "Edit requirement update" : "Edit question"}
+                      title="Edit"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {canDeleteEntry(d) && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(d.id)}
+                      className="rounded-md p-1 text-muted-foreground hover:text-destructive hover:bg-background"
+                      aria-label={isRequirementUpdate ? "Delete requirement update" : "Delete question"}
+                      title="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -907,7 +1005,9 @@ function DecisionsTab({
               <Trash2 className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <DialogTitle className="truncate text-red-400">Delete Question?</DialogTitle>
+              <DialogTitle className="truncate text-red-400">
+                {pendingDeleteKind === "question" ? "Delete Question?" : "Delete Requirement Update?"}
+              </DialogTitle>
               <p className="smalltext text-muted-foreground">
                 This can't be undone.
               </p>
@@ -917,7 +1017,7 @@ function DecisionsTab({
 
         <div className="space-y-5 pt-4 mt-1 border-t border-border">
           <p className="smalltext text-foreground">
-            Delete this question from the Clarifications tab?
+            Delete this {pendingDeleteKind} from the Clarifications tab?
           </p>
 
           <div className="flex justify-end gap-2">
@@ -1196,7 +1296,7 @@ function TestUatSection({
   return (
     <div className="flex flex-col gap-1.5">
       <textarea
-        className="w-full rounded-lg border border-border bg-secondary smalltext p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring text-secondary-foreground placeholder:text-secondary-foreground/40"
+        className={`w-full rounded-lg border border-border bg-secondary smalltext p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring text-secondary-foreground placeholder:text-secondary-foreground/40 ${FIELD_CLASSES}`}
         rows={2}
         placeholder="Describe what actually happened…"
         value={uatForm.result}
@@ -1707,7 +1807,7 @@ function TestsTab({
                   Expected Result
                 </p>
                 <textarea
-                  className="w-full rounded-lg border border-border bg-secondary/30 smalltext text-foreground placeholder:text-muted-foreground p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className={`w-full rounded-lg border border-border bg-secondary/30 smalltext text-foreground placeholder:text-muted-foreground p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring ${FIELD_CLASSES}`}
                   rows={2}
                   placeholder="Expected result…"
                   value={editForm.expected}
@@ -1889,7 +1989,7 @@ function TestsTab({
                   Expected Result
                 </p>
                 <textarea
-                  className="w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className={`w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring ${FIELD_CLASSES}`}
                   rows={2}
                   placeholder="Expected result…"
                   value={testForm.expected}
@@ -1949,7 +2049,7 @@ function TestsTab({
                   Expected Result on This Ticket
                 </p>
                 <textarea
-                  className="w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className={`w-full rounded-lg border-0 bg-secondary smalltext text-card-foreground placeholder:text-card-foreground/40 p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-ring ${FIELD_CLASSES}`}
                   rows={2}
                   placeholder="Expected result…"
                   value={pendingExisting.expected}
@@ -2157,16 +2257,6 @@ export function IssueDetailModal({
   // Approved / Fixes Required) are hidden. Every other tab shows them.
   const compactChatHeader = activeTab === "chat";
 
-  // "Complete Review" stays available even with open questions (blocking it
-  // entirely was confusing — adding a question made the button vanish with
-  // no explanation). The count instead flags the Clarifications tab itself
-  // with an orange X (see the "warning" prop on its TabButton below).
-  // Requirement updates are statements, not questions — they never get a
-  // `decision` and shouldn't count as "unanswered".
-  const unansweredDecisionsCount = loadingDecisions
-    ? 0
-    : decisions.filter((d) => d.decision == null && d.type !== "requirement_update").length;
-
   // Bug tickets don't go through design — the Design tab isn't relevant for them.
   const isBugIssue =
     issue.labels?.nodes?.some((l) => l.name?.toLowerCase() === "bug") ?? false;
@@ -2201,6 +2291,8 @@ export function IssueDetailModal({
 
   const queryClient = useQueryClient();
   const { isOwnUnseenUpdate } = useIssueUpdateBadge();
+  // SPA-766: the orange dot on a tab with a change this user hasn't seen.
+  const isTabUnseen = useIssueTabUpdates(issue.id, activeTab);
   const seenMarkedForIssueRef = useRef<string | null>(null);
 
   // Fires once per issue.id (not on every render): isOwnUnseenUpdate is
@@ -2531,18 +2623,21 @@ export function IssueDetailModal({
             tab="description"
             activeTab={activeTab}
             onClick={() => setActiveTab("description")}
+            unseen={isTabUnseen("description")}
           />
           <TabButton
             label="Chat"
             tab="chat"
             activeTab={activeTab}
             onClick={() => setActiveTab("chat")}
+            unseen={isTabUnseen("chat")}
           />
           <TabButton
             label="Tests"
             tab="tests"
             activeTab={activeTab}
             onClick={() => setActiveTab("tests")}
+            unseen={isTabUnseen("tests")}
             badge={executions.length}
           />
           {/* Bug issues have exactly 5 tabs (no Design) — on narrow screens
@@ -2554,8 +2649,7 @@ export function IssueDetailModal({
             tab="decisions"
             activeTab={activeTab}
             onClick={() => setActiveTab("decisions")}
-            badge={decisions.length}
-            warning={unansweredDecisionsCount > 0}
+            unseen={isTabUnseen("decisions")}
           />
           {!isBugIssue && (
             <TabButton
@@ -2563,6 +2657,7 @@ export function IssueDetailModal({
               tab="design"
               activeTab={activeTab}
               onClick={() => setActiveTab("design")}
+              unseen={isTabUnseen("design")}
             />
           )}
           <TabButton
@@ -2570,6 +2665,7 @@ export function IssueDetailModal({
             tab="demo"
             activeTab={activeTab}
             onClick={() => setActiveTab("demo")}
+            unseen={isTabUnseen("demo")}
           />
         </div>
 

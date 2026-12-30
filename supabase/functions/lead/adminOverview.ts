@@ -9,6 +9,10 @@
 // - proposals: marketing.proposals
 // - accounts: the portal clients a proposal turned into
 //   (portal.customers.proposal_id)
+// - emails: their follow-up emails, sent or waiting (marketing.followup_emails,
+//   SPA-783), with each lead's cadence state on its row. The cadence is per
+//   email address, so they include the ones of other leads with the same one
+// - cadenceSteps: the cadence itself (marketing.followup_cadence_meta)
 // The funnel and each lead's timeline are built from these on the page
 // (lib/admin-leads.ts, unit-tested).
 import { supabase } from "../client.ts";
@@ -71,7 +75,7 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
     .schema("marketing")
     .from("leads")
     .select(
-      "lead_id, created_at, first_name, last_name, email, company, industry, budget_min, budget_max, role, stage, build_scale, booking_status, formatted_date, selected_date, selected_time",
+      "lead_id, created_at, first_name, last_name, email, company, industry, budget_min, budget_max, role, stage, build_scale, booking_status, formatted_date, selected_date, selected_time, cadence_eligible, cadence_stopped_at, cadence_stopped_by",
     )
     .gte("created_at", `${from}T00:00:00Z`)
     .lt("created_at", `${nextDay(to)}T00:00:00Z`)
@@ -80,10 +84,27 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
   if (error) throw new Error(`marketing.leads: ${error.message}`);
 
   const leadIds = (leads ?? []).map((l) => l.lead_id);
-  const [reviews, proposals] = await Promise.all([
+  // Every lead with one of these addresses, also outside the range.
+  const sameEmail = await rowsIn("marketing", "leads", "lead_id, email, created_at", "email", (leads ?? []).map((l) => l.email));
+  const address = (email: string | null) => (email ?? "").trim().toLowerCase();
+  const addressById = new Map([...(leads ?? []), ...sameEmail].map((l) => [l.lead_id, address(l.email)]));
+  const newestByAddress = new Map<string, string>();
+  for (const l of [...(leads ?? []), ...sameEmail].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    newestByAddress.set(address(l.email), l.lead_id);
+  }
+  const [reviews, proposals, allEmails, cadence] = await Promise.all([
     rowsIn("marketing", "technical_reviews", "lead_id, created_at, completed_at, overall_score", "lead_id", leadIds),
     rowsIn("marketing", "proposals", "proposal_id, lead_id, created_at, stage, signed_at", "lead_id", leadIds),
+    rowsIn("marketing", "followup_emails", "lead_id, step, intake, subject, status, scheduled_at, sent_at", "lead_id", [
+      ...addressById.keys(),
+    ]),
+    supabase.schema("marketing").from("followup_cadence_meta").select("order, delay, content, intake"),
   ]);
+  if (cadence.error) throw new Error(`marketing.followup_cadence_meta: ${cadence.error.message}`);
+  // An unsent email only counts on the newest lead: older ones don't go out.
+  const emails = allEmails
+    .map((e) => ({ ...e, address: addressById.get(e.lead_id) }))
+    .filter((e) => e.status === "sent" || newestByAddress.get(e.address) === e.lead_id);
   const accounts = await rowsIn(
     "portal",
     "customers",
@@ -92,5 +113,13 @@ export async function adminLeadsOverview(req: Request): Promise<Response> {
     proposals.map((p) => p.proposal_id),
   );
 
-  return json({ leads: leads ?? [], reviews, proposals, accounts, truncated: (leads ?? []).length >= MAX_LEADS });
+  return json({
+    leads: leads ?? [],
+    reviews,
+    proposals,
+    accounts,
+    emails,
+    cadenceSteps: cadence.data ?? [],
+    truncated: (leads ?? []).length >= MAX_LEADS,
+  });
 }

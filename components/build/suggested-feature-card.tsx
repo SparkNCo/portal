@@ -8,7 +8,7 @@ import { Button } from "@/components/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { priorityColors } from "@/components/client/issues.types";
-import { fetchMilestones, fetchProjects, releaseLabel } from "@/lib/issues-api";
+import { fetchMilestones, fetchProjects, isUpcomingRelease, localToday, releaseLabel } from "@/lib/issues-api";
 import { InlineSelect } from "@/components/shared/inline-select";
 import { FIELD_LIGHT_CLASSES } from "@/components/ui/field-classes";
 import {
@@ -213,7 +213,11 @@ export function SuggestedFeatureCard({
                   {...PICKER_STYLE}
                   label={feature.linear_milestone_name ?? "No release"}
                   loading={loadingMilestones}
-                  options={milestones.map((m) => ({ value: m.id, label: releaseLabel(m) }))}
+                  // Approving creates the ticket: only releases still ahead,
+                  // plus the one already picked (SPA-757).
+                  options={milestones
+                    .filter((m) => m.id === feature.linear_milestone_id || isUpcomingRelease(m, localToday()))
+                    .map((m) => ({ value: m.id, label: releaseLabel(m) }))}
                   value={feature.linear_milestone_id}
                   onOpenChange={setMilestoneOpen}
                   onSelect={(id) => milestoneMutation.mutate(id)}

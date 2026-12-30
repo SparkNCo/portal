@@ -32,10 +32,11 @@ import {
 } from "@/components/ui/select";
 import { useUser } from "context/UserContext";
 import { matchesIssueSearch } from "@/lib/issue-search";
-import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, type UnseenUpdate, statusColors } from "./issues.types";
+import { type Issue, type IssueDetailTab, type IssueViewMode, type PriorityTasksProps, statusColors } from "./issues.types";
 import { IssueDetailModal } from "./issue-detail-modal";
-import { IssueCard, IssueListRow } from "./issue-cards";
+import { IssueCard, IssueListRow, type IssueUpdateProps } from "./issue-cards";
 import { useIssueUpdateBadge } from "./use-issue-update-badge";
+import { useUnseenTabs } from "./use-issue-tab-updates";
 import { matchesIssueRef } from "@/hooks/use-issue-deep-link";
 import { TaskFilterPanel, ActiveFilterChips, hasFilterOptions } from "./task-filter-panel";
 import { cn } from "@/lib/utils";
@@ -100,8 +101,7 @@ function boardColumns(issues: Issue[], selectedStatuses: string[], moved: Record
 
 // What every ticket card/row needs from the page.
 type IssueItemProps = {
-  readonly onOpen: (issue: Issue) => void;
-  readonly update: (issue: Issue) => UnseenUpdate;
+  readonly updates: (issue: Issue) => IssueUpdateProps;
   readonly lightCard: boolean;
   readonly showProject: boolean;
   readonly showDates: boolean;
@@ -125,8 +125,7 @@ function IssueRows({ issues, className, ...item }: IssueItemProps & { readonly i
         <IssueListRow
           key={issue.id}
           issue={issue}
-          onOpen={() => item.onOpen(issue)}
-          update={item.update(issue)}
+          {...item.updates(issue)}
           lightCard={item.lightCard}
           showProject={item.showProject}
         />
@@ -152,8 +151,7 @@ function BoardCard({ issue, ...item }: IssueItemProps & { readonly issue: Issue 
   return (
     <IssueCard
       issue={issue}
-      onOpen={() => item.onOpen(issue)}
-      update={item.update(issue)}
+      {...item.updates(issue)}
       lightCard={item.lightCard}
       showProject={item.showProject}
       statusAndCycleOnly
@@ -352,8 +350,7 @@ function GridView({
         <IssueCard
           key={issue.id}
           issue={issue}
-          onOpen={() => item.onOpen(issue)}
-          update={item.update(issue)}
+          {...item.updates(issue)}
           lightCard={item.lightCard}
           showProject={item.showProject}
           dueDate={item.showDates ? issue.dueDate : undefined}
@@ -376,8 +373,7 @@ function RowView({ issues, wrap = false, ...item }: IssueItemProps & { readonly 
         <div key={issue.id} className="w-[280px] sm:w-80 shrink-0">
           <IssueCard
             issue={issue}
-            onOpen={() => item.onOpen(issue)}
-            update={item.update(issue)}
+            {...item.updates(issue)}
             lightCard={item.lightCard}
             showProject={item.showProject}
           />
@@ -488,12 +484,14 @@ export function PriorityTasks({
   };
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
-  // The tab its unseen update was made in, when opened from a card with the
-  // "Recently updated" badge (null: the modal's usual first tab).
+  // The tab to open it on, when opened from a card's "Recently updated" badge
+  // or one of its tab dots (null: the modal's usual first tab, where the dots
+  // of the tabs with something new can be seen).
   const [selectedTab, setSelectedTab] = useState<IssueDetailTab | null>(null);
   const [titleFilter, setTitleFilter] = useState("");
   const { profile } = useUser();
   const { unseenUpdate, unseenUpdateTab } = useIssueUpdateBadge();
+  const unseenTabsOf = useUnseenTabs();
 
   // Deep link from a notification — open once the target issue actually
   // shows up in issuesData (it may not be there on the very first render if
@@ -526,11 +524,22 @@ export function PriorityTasks({
   const visibleIssues = issuesData.filter((i) => matchesIssueSearch(i, searchQuery ?? titleFilter));
 
   const itemProps: IssueItemProps = {
-    onOpen: (issue) => {
-      setSelectedTab(unseenUpdateTab(issue, profile?.email));
-      setSelectedIssue(issue);
+    updates: (issue) => {
+      const unseenTabs = unseenTabsOf(issue);
+      const updateTab = unseenUpdateTab(issue, profile?.email);
+      const update = unseenUpdate(issue, profile?.email);
+      // Its tab's own dot already says it (a status change has no tab's).
+      const hasDot = update === "change" && !!updateTab && unseenTabs.includes(updateTab);
+      return {
+        onOpen: (tab = null) => {
+          setSelectedTab(tab);
+          setSelectedIssue(issue);
+        },
+        update: hasDot ? null : update,
+        updateTab,
+        unseenTabs,
+      };
     },
-    update: (issue) => unseenUpdate(issue, profile?.email),
     lightCard,
     showProject,
     showDates,
@@ -600,16 +609,15 @@ export function PriorityTasks({
           <div className={`flex items-center gap-2 ${hasOwnSearch ? "w-full sm:w-auto sm:shrink sm:min-w-0" : "shrink-0"}`}>
             {hasOwnSearch && (
               <div className="relative flex-1 min-w-[120px] sm:flex-none sm:w-52 sm:shrink">
-                <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-field-placeholder pointer-events-none" />
                 <Input
                   type="text"
                   aria-label="Search by title or issue code"
                   placeholder="Search by title or code..."
                   value={titleFilter}
                   onChange={(e) => setTitleFilter(e.target.value)}
-                  // Darker than the panel (like every search box), edged in
-                  // the cards' color.
-                  className="h-7 pl-8 bg-secondary text-secondary-foreground dark:bg-background dark:text-foreground border-surface-raised smalltext shadow-none"
+                  // Edged in the cards' color.
+                  className="h-7 pl-8 border-surface-raised smalltext shadow-none"
                 />
               </div>
             )}

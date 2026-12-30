@@ -9,14 +9,25 @@
 // Where a lead came from (UTM tags, Meta ads) isn't recorded yet; "Via" says
 // only whether it took the assessment.
 import { Fragment, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, UserPlus, Users, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, ClipboardCheck, Filter, Handshake, Mail, Search, UserPlus, Users, X } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LoadingDataPanel } from "@/components/loader";
 import { CARD, CARD_TITLE, DARK_BUTTON, ROW_HOVER, Empty, Kpi, InvalidRangeMessage, ShareRow } from "@/components/admin/dashboard-parts";
-import { STEPS, buildLeads, fetchAdminLeads, funnel, type Lead, type StepId } from "@/lib/admin-leads";
+import {
+  STEPS,
+  buildLeads,
+  fetchAdminLeads,
+  funnel,
+  setLeadCadence,
+  type CadenceStatus,
+  type Lead,
+  type StepId,
+} from "@/lib/admin-leads";
 import { supabase } from "@/lib/supabase-client";
 import { cn } from "@/lib/utils";
 
@@ -132,6 +143,12 @@ function LeadsCard({
 }: Readonly<{ leads: Lead[]; step: StepId | null; onClearStep: () => void }>) {
   const [shownCount, setShownCount] = useState(LEADS_PAGE);
   const [open, setOpen] = useState<string | null>(null);
+  // Matches the name, email or company, case ignored.
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const matching = q
+    ? leads.filter((l) => [l.name, l.email, l.company].some((v) => v?.toLowerCase().includes(q)))
+    : leads;
 
   return (
     <Card className={cn(CARD, "lg:col-span-2")}>
@@ -139,7 +156,9 @@ function LeadsCard({
         <CardTitle className={cn(CARD_TITLE, "flex-wrap")}>
           <Users className="h-4 w-4 text-primary" />
           Leads
-          <span className="smalltext font-normal text-muted-foreground">({leads.length})</span>
+          <span className="smalltext font-normal text-muted-foreground">
+            ({q ? `${matching.length} of ${leads.length}` : leads.length})
+          </span>
           {step && (
             <Button
               type="button"
@@ -151,11 +170,29 @@ function LeadsCard({
               <X className="h-3.5 w-3.5 mr-1" /> {STEP_LABEL.get(step)}
             </Button>
           )}
+          {leads.length > 0 && (
+            <div className="relative ml-auto w-full sm:w-56">
+              <Search className="absolute left-2.5 top-1/2 z-10 -translate-y-1/2 h-3.5 w-3.5 text-field-placeholder pointer-events-none" />
+              <Input
+                type="text"
+                aria-label="Search leads by name, email or company"
+                placeholder="Search by name, email..."
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setShownCount(LEADS_PAGE);
+                }}
+                className="h-7 pl-8 border-surface-raised smalltext font-normal shadow-none"
+              />
+            </div>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent>
         {leads.length === 0 ? (
           <Empty>No leads in this range</Empty>
+        ) : matching.length === 0 ? (
+          <Empty>No leads match "{query.trim()}"</Empty>
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -168,11 +205,12 @@ function LeadsCard({
                     <TableHead>Via</TableHead>
                     <TableHead>Budget</TableHead>
                     <TableHead>Furthest step</TableHead>
+                    <TableHead>Emails</TableHead>
                     <TableHead>Created</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {leads.slice(0, shownCount).map((l) => {
+                  {matching.slice(0, shownCount).map((l) => {
                     const isOpen = open === l.id;
                     const toggle = () => setOpen(isOpen ? null : l.id);
                     return (
@@ -205,13 +243,17 @@ function LeadsCard({
                             {STEP_LABEL.get(l.furthest)}
                             {l.account && <span className="text-muted-foreground"> · {l.account}</span>}
                           </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{cadenceSummary(l)}</TableCell>
                           <TableCell className="whitespace-nowrap text-muted-foreground">{day(l.createdAt)}</TableCell>
                         </TableRow>
                         {isOpen && (
                           <TableRow className="hover:bg-transparent">
                             <TableCell />
-                            <TableCell colSpan={6}>
-                              <Timeline lead={l} />
+                            <TableCell colSpan={7}>
+                              <div className="grid gap-6 md:grid-cols-2">
+                                <Timeline lead={l} />
+                                <CadencePanel lead={l} />
+                              </div>
                             </TableCell>
                           </TableRow>
                         )}
@@ -221,7 +263,7 @@ function LeadsCard({
                 </TableBody>
               </Table>
             </div>
-            {leads.length > shownCount && (
+            {matching.length > shownCount && (
               <div className="flex justify-center mt-3">
                 <Button
                   type="button"
@@ -256,5 +298,93 @@ function Timeline({ lead }: Readonly<{ lead: Lead }>) {
         </li>
       ))}
     </ol>
+  );
+}
+
+// SPA-783: the follow-up emails, in the leads table ("2 of 5", "Stopped").
+const CADENCE_LABEL: Record<CadenceStatus, string> = {
+  active: "Active",
+  stopped: "Stopped",
+  booked: "Booked a call",
+  off: "Not in the cadence",
+  done: "All sent",
+};
+
+function cadenceSummary(l: Lead): string {
+  const { status, sentCount, steps } = l.cadence;
+  if (status === "off") return "—";
+  if (status === "active") return `${sentCount} of ${steps.length}`;
+  return `${CADENCE_LABEL[status]}${sentCount ? ` · ${sentCount} sent` : ""}`;
+}
+
+// Where one email is. An unsent one only goes out while the cadence is active.
+function emailState({ status, at }: Lead["cadence"]["steps"][number], active: boolean): string {
+  if (status === "sent") return when(at);
+  if (!status || !active) return "Not sent";
+  return `${status === "approved" ? "Approved" : "Needs approval"} · ${when(at)}`;
+}
+
+// The lead's follow-up emails, which went out and when, and the button to stop
+// them (or start again). Stopping applies to every lead with the same email.
+// They're reviewed in the card above (followups-card.tsx).
+function CadencePanel({ lead }: Readonly<{ lead: Lead }>) {
+  const queryClient = useQueryClient();
+  const { status, steps, stoppedAt, stoppedBy } = lead.cadence;
+  const mutation = useMutation({
+    mutationFn: async (stop: boolean) => {
+      const { data: auth } = await supabase.auth.getSession();
+      await setLeadCadence(lead.id, stop, auth.session?.access_token ?? "");
+    },
+    onSuccess: (_data, stop) => {
+      toast.success(stop ? "Email cadence stopped" : "Email cadence resumed");
+      void queryClient.invalidateQueries({ queryKey: ["admin-leads"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-followups"] });
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
+  let stoppedNote: string | null = null;
+  if (status === "stopped") {
+    const by = stoppedBy === "unsubscribed" ? "Unsubscribed" : `Stopped by ${stoppedBy ?? "an admin"}`;
+    stoppedNote = `${by} · ${when(stoppedAt)}`;
+  }
+
+  return (
+    <section aria-label="Email cadence" className="smalltext space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
+        <span className="font-medium text-foreground">Email cadence</span>
+        <span className="text-muted-foreground">· {CADENCE_LABEL[status]}</span>
+        {/* Unsubscribed by the lead: never resumed (CAN-SPAM, CASL). */}
+        {(status === "active" || (status === "stopped" && stoppedBy !== "unsubscribed")) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn("smalltext ml-auto h-7", DARK_BUTTON)}
+            disabled={mutation.isPending}
+            onClick={(e) => {
+              e.stopPropagation();
+              mutation.mutate(status === "active");
+            }}
+          >
+            {status === "active" ? "Stop emails" : "Resume emails"}
+          </Button>
+        )}
+      </div>
+      {stoppedNote && <p className="text-xs text-muted-foreground">{stoppedNote}</p>}
+      {status === "off" ? (
+        <p className="text-xs text-muted-foreground">This lead came in before the cadence started.</p>
+      ) : (
+        <ul className="space-y-1">
+          {steps.map((s) => (
+            <li key={s.step} className="flex items-baseline gap-2">
+              <span className="w-4 shrink-0 text-muted-foreground">{s.step}</span>
+              <span className={s.status === "sent" ? "text-foreground" : "text-muted-foreground"}>{s.label}</span>
+              <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{emailState(s, status === "active")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

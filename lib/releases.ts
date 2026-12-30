@@ -10,6 +10,8 @@ export type ReleaseMilestone = {
   projectName: string | null;
   total: number;
   closed: number;
+  // Done only: deployed (SPA-776). Missing from older answers.
+  done?: number;
   // Where it's renamed in the ticket system.
   url?: string | null;
   // Its project is over.
@@ -20,7 +22,8 @@ export type ReleaseMilestone = {
 export type UnnumberedMilestone = Pick<ReleaseMilestone, "id" | "name" | "projectName" | "url" | "finished">;
 
 // past-due: its date passed with tickets still open · released: passed, all
-// finished · ready / in-progress: the next one · planned: any later one.
+// finished, or every ticket Done (deployed, SPA-776) whatever the date ·
+// ready / in-progress: the next one · planned: any later one.
 export type ReleaseStatus = "past-due" | "released" | "ready" | "in-progress" | "planned";
 
 export type Release = {
@@ -35,6 +38,7 @@ export type Release = {
   milestones: Pick<ReleaseMilestone, "id" | "name" | "projectName" | "targetDate">[];
   total: number;
   closed: number;
+  done: number;
   status: ReleaseStatus;
 };
 
@@ -104,14 +108,19 @@ export function buildReleases(milestones: ReleaseMilestone[], today: string): Re
     milestones: group.map(({ id, name, projectName, targetDate }) => ({ id, name, projectName, targetDate: targetDate?.slice(0, 10) ?? null })),
     total: group.reduce((sum, m) => sum + m.total, 0),
     closed: group.reduce((sum, m) => sum + m.closed, 0),
+    done: group.reduce((sum, m) => sum + (m.done ?? 0), 0),
   }));
   releases.sort(byDate);
 
-  const nextDate = releases.find((r) => r.targetDate && r.targetDate >= today)?.targetDate ?? null;
+  // Deployed ones aren't the next one, whatever their date.
+  const deployed = (r: { total: number; done: number }) => r.total > 0 && r.done === r.total;
+  const nextDate = releases.find((r) => r.targetDate && r.targetDate >= today && !deployed(r))?.targetDate ?? null;
   return releases.map((r) => {
     const allClosed = r.closed === r.total;
     let status: ReleaseStatus = "planned";
-    if (r.targetDate && r.targetDate < today) {
+    if (deployed(r)) {
+      status = "released";
+    } else if (r.targetDate && r.targetDate < today) {
       status = allClosed ? "released" : "past-due";
     } else if (r.targetDate && r.targetDate === nextDate) {
       // Without tickets there's nothing ready to deploy.

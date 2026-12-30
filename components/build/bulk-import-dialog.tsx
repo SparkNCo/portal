@@ -37,7 +37,7 @@ import {
 import { SimilarTicketsWarning } from "@/components/shared/similar-tickets-warning";
 import { ReleaseNumberWarning } from "@/components/shared/release-number-warning";
 import { releaseNumber } from "@/lib/releases";
-import { fetchMilestones, isProjectRequired, postCreateIssue, rememberLastProject } from "@/lib/issues-api";
+import { fetchMilestones, isProjectRequired, isUpcomingRelease, localToday, postCreateIssue, rememberLastProject } from "@/lib/issues-api";
 import {
   MAX_BULK_NOTES_CHARS,
   analyzeBulkNotes,
@@ -723,6 +723,8 @@ function DraftCard({
     queryKey: ["milestones", row.projectId],
     queryFn: () => fetchMilestones(row.projectId),
     enabled: !!row.projectId,
+    // Only releases still ahead, as in the one-ticket forms (SPA-757).
+    select: (data) => data.filter((m) => isUpcomingRelease(m, localToday())),
   });
 
   const isBug = row.type === "bug";
