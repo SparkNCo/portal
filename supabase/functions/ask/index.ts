@@ -38,6 +38,8 @@ import {
   ticketList,
   withLastQuestion,
   withLiveTickets,
+  asksAboutRelease,
+  releaseAskedAbout,
   narrowToCodes,
   lastAnswerCodes,
   buildScopePrompt,
@@ -368,13 +370,16 @@ serveWithCors("ask API Error", async (req) => {
   // Only these questions need the releases (an extra request).
   const aboutStatus = isTicketStatusQuestion(searchText);
   const lastCodes = lastAnswerCodes(history);
+  const aboutRelease = asksAboutRelease(question);
   const [exact, similar, tickets, releases, narrows] = await Promise.all([
     issuesByCode(client.linearSlug, codesText),
     searchProject(client.linearSlug, searchText),
     liveTickets(client.clientName),
     aboutStatus ? liveReleases(client.clientName) : undefined,
-    lastCodes.length > 0 ? followUpNarrows(question, history, lastCodes) : false,
+    // About a whole release, it's about all its tickets.
+    lastCodes.length > 0 && !aboutRelease ? followUpNarrows(question, history, lastCodes) : false,
   ]);
+  const release = aboutRelease ? releaseAskedAbout(question, history, tickets) : null;
   const matches = withExactMatches(exact, relevantSources(similar), matchKey);
   // A follow-up about what the last answer listed ("and in QA?"): only the
   // tickets it named (prompt.ts narrowToCodes). About their statuses, the
@@ -398,9 +403,10 @@ serveWithCors("ask API Error", async (req) => {
     buildAskPrompt(
       question,
       sources,
-      [narrowed ? NARROWED_LIST_NOTE : "", ticketList(scoped, Date.now(), releases, searchText)].filter(Boolean).join("\n\n"),
+      [narrowed ? NARROWED_LIST_NOTE : "", ticketList(scoped, Date.now(), releases, release ? `Release ${release}` : searchText)].filter(Boolean).join("\n\n"),
       client.clientName,
       history,
+      release,
     ),
   );
   if (reply instanceof Response) {

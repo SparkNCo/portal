@@ -432,6 +432,38 @@ export function narrowToCodes<T extends { code: string }>(tickets: T[], codes: s
   return narrowed.length > 0 ? narrowed : null;
 }
 
+// "that release", "the release", "ese release"… and what limits a question to
+// the tickets just listed ("which of those are in that release?").
+const RELEASE_REFERENCE = /\b(that|this|the|same|its|ese|esa|este|esta|el|la|del)\s+(release|versi[oó]n)(?![\wáéíóú])/i;
+const LISTED_TICKETS = /\b(those|these|them|esos|esas|estos|estas|ellos)\b/i;
+const NAMED_RELEASE = /\breleases?[\s*:]+v?(\d+(?:\.\d+){1,3})/gi;
+
+// Whether a question is about a release as a whole ("what's left before that
+// release goes out?"): then it's about all its tickets, even when the last
+// answer named only one of them, so it's never narrowed to that one.
+export function asksAboutRelease(question: string): boolean {
+  return !LISTED_TICKETS.test(question) && (RELEASE_REFERENCE.test(question) || releaseNumbersIn(question).length > 0);
+}
+
+// Which release that is: the number the question names, else the one last
+// named in the conversation, else the one the last answer's tickets are in.
+// Null when there's none, or several to choose from.
+export function releaseAskedAbout(question: string, history: AskTurn[], rows: TicketRow[]): string | null {
+  const only = (numbers: string[]) => (new Set(numbers).size === 1 ? numbers[0]! : null);
+  const inQuestion = releaseNumbersIn(question);
+  if (inQuestion.length > 0) {
+    return only(inQuestion);
+  }
+  for (const turn of [...history].reverse()) {
+    const named = [...`${turn.question}\n${turn.answer}`.matchAll(NAMED_RELEASE)].map((m) => m[1]!);
+    if (named.length > 0) {
+      return only(named);
+    }
+  }
+  const listed = narrowToCodes(rows, lastAnswerCodes(history)) ?? [];
+  return only(listed.map((row) => releaseNumber(row.milestone?.name)).filter((n): n is string => !!n));
+}
+
 // Whether a follow-up is about the tickets the last answer named: decided by
 // the AI (a short call of its own), not by the words used, since "and in
 // QA?", "how many are done?" or "which of those…" all mean it, and a new
@@ -460,12 +492,14 @@ If it asks about a different or wider set (other tickets, all tickets, a new top
 export const NARROWED_LIST_NOTE =
   "This list has only the tickets the last answer named, which the question is about; answer from these alone.";
 
+// `release`: the one a question about a whole release means (releaseAskedAbout).
 export function buildAskPrompt(
   question: string,
   sources: Source[],
   tickets = "",
   projectName?: string | null,
   history: AskTurn[] = [],
+  release: string | null = null,
 ): string {
   const project = projectLabel(projectName);
   const today = new Date().toISOString().slice(0, 10);
@@ -500,8 +534,12 @@ ${history.map((turn) => `Question: ${turn.question}\nAnswer: ${turn.answer}`).jo
   // The tickets the last answer named: what "those" means in a follow-up.
   const lastAnswer = history.at(-1)?.answer;
   const lastCodes = lastAnswer ? ticketCodesIn(lastAnswer) : [];
-  const thoseRule = lastCodes.length
+  const thoseRule = lastCodes.length && !asksAboutRelease(question)
     ? ` When it narrows down what was discussed ("which of those…", "and of them…", "those in QA"), consider only the tickets the last answer named (${lastCodes.join(", ")}) and leave out any other ticket, even one that would also match.`
+    : "";
+  const releaseRule = release
+    ? `
+- The question is about Release ${release} as a whole: go through every ticket of Release ${release} in the ticket list, not only the ones named earlier in the conversation. What's left in it is its tickets that aren't finished yet (Done, Approved and canceled ones aren't left).`
     : "";
   const followUpRule = history.length
     ? `
@@ -515,7 +553,7 @@ ${sections.join("\n\n---\n\n")}${conversation}
 Rules:
 - Answer only from the information above. Don't use outside knowledge and don't guess. If it doesn't contain the answer, set found to false and say briefly, in answer, that the project's documents, tests and issues don't cover it.
 - For questions about tickets as a whole (statuses, the current cycle, priorities, who's working on what, due dates, how many), use the ticket list. When it says it shows only some of the tickets, say your answer covers those.
-- When the question asks which tickets, or how many, meet something (in a release or milestone, in a cycle, in a status, assigned to someone, of a type), go through the whole ticket list and include every ticket that meets it, not just the first one, and put all their codes in tickets.${otherProjectRule}${followUpRule}
+- When the question asks which tickets, or how many, meet something (in a release or milestone, in a cycle, in a status, assigned to someone, of a type), go through the whole ticket list and include every ticket that meets it, not just the first one, and put all their codes in tickets.${otherProjectRule}${releaseRule}${followUpRule}
 - For questions about what something is or how it works, use the numbered project information.
 - In title, a short heading for the answer: 3 to 8 words, no period at the end (e.g. "Login with SSO — what's left"). Empty when found is false.
 ${aboutStatus ? PROSE_FORMAT : POINTS_FORMAT}

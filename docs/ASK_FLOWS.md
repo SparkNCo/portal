@@ -148,6 +148,12 @@ The releases come from the roadmap adapter (`releases()`, Linear or Jira), fetch
 
 For the cycle dates, the ticket list's header has a `Cycles:` line with every cycle the tickets are in, its dates and whether it's past, current or upcoming (`cycleCalendar`).
 
+### Follow-ups
+
+The page sends the earlier questions and answers with each new one. When a follow-up is about the tickets the last answer named ("which of those are in QA?"), the AI only gets those tickets (`followUpNarrows`, `narrowToCodes`).
+
+**A question about a whole release is never narrowed** (`asksAboutRelease`): "What's left before that release goes out?" is about all its tickets, even if the last answer named one. `releaseAskedAbout` finds which release it means: the number in the question, else the one last named in the conversation, else the one the last answer's tickets are in. With "those" or "these" in the question, it's still about the tickets just listed.
+
 ---
 
 ## Known limits
@@ -156,7 +162,7 @@ For the cycle dates, the ticket list's header has a `Cycles:` line with every cy
 - Every question now calls the AI and the ticket system (about a second more), even when no document or test matches.
 - The threshold (0.8) is the same first-pass value as similar issues (`FEATURES_FLOWS.md` → "Similarity thresholds"), not calibrated for questions.
 - PDFs and images aren't read.
-- Each question is independent: there's no conversation history.
+- When a client has over 100 tickets, the oldest finished ones may be missing from the list, so a release's list can be shorter than its count (the count comes from the release itself).
 
 ---
 
